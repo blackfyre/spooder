@@ -21,7 +21,7 @@ The tolerances SHALL be stated in the documentation with their justification aga
 
 #### Scenario: A large-radius face is meshed to the chordal tolerance
 - **WHEN** a part has a curved face of large radius, such as an arc wall of r 250 mm
-- **THEN** every vertex and facet centroid of the part's mesh on that face lies within the stated chordal tolerance of the exact surface
+- **THEN** every vertex, edge midpoint and facet centroid of the part's mesh on that face lies within the stated chordal tolerance of the exact surface
 
 #### Scenario: Documented exception
 - **WHEN** a part declares an exception for one gate
@@ -47,3 +47,7 @@ The Aecert source SHALL include the tibia group: Tibia Left, Tibia Right and Tib
 #### Scenario: A side's own hole
 - **WHEN** Tibia Right's foot-end insert hole dimension is changed and both plates are rebuilt
 - **THEN** Tibia Right's solid changes and Tibia Left's does not
+
+#### Scenario: Tibia Support's bridge documented
+- **WHEN** Tibia Support's model joins its STL's touching regions with a bridge
+- **THEN** the bridge's size is a named dimension in its part file, changing that dimension changes Tibia Support's solid, and the source README's tibia section names it with the same size

@@ -8,7 +8,7 @@ A first tibia attempt (change `parametric-tibia-parts`, worktree `.claude/worktr
 
 | STL | Triangles | Volume (mm³) | Bounding box (mm) | Chord error (mm) |
 |---|---|---|---|---|
-| Tibia Left | 5738 | 26 164.5 | x 679.84 to 881.20, y 70.60 to 118.65, z −16.02 to −7.82 | 0.010 (r 4.00, n 44) |
+| Tibia Left | 5738 | 26 164.5 | x 679.83 to 881.20, y 70.60 to 118.65, z −16.02 to −7.82 | 0.010 (r 4.00, n 44) |
 | Tibia Right | 5808 | 26 135.0 | x 670.28 to 872.76, y 9.24 to 65.76, z −16.02 to −7.82 | 0.108 (r 65.07, n 55) |
 | Tibia Support | 3658 | 15 242.6 | x 172.72 to 229.25, y 165.40 to 207.10, z 0 to 14.90 | 0.004 (r 4.00, n 74) |
 
@@ -34,9 +34,9 @@ The block: `gates.solid_mesh` calls `solid.tessellate(TESSELLATION_TOL, TESSELLA
 
 Before reading the triangulation, mesh the solid with `BRepMesh_IncrementalMesh(solid.wrapped, TESSELLATION_TOL, False, TESSELLATION_ANGULAR)` (the third argument `isRelative` false), then read the triangles per face (as build123d's `tessellate` does after its own meshing, or through it once the shape holds the finer triangulation). The chordal bound then holds for every face whatever its radius; the angular limit stays as a second bound. An equivalent call that meshes with an absolute deflection is acceptable; the unit test, not the call, is the gate.
 
-The unit test builds a solid with a large-radius arc face (an arc wall of r 250 mm, the tibia walls' order), meshes it with `gates.solid_mesh`, and checks that every mesh vertex and facet centroid on the arc face lies within `TESSELLATION_TOL` (plus floating-point slack) of the exact radius. Under the relative deflection the centroids stand about 0.05 mm inside, so the test fails on the old code.
+The unit test builds a solid with a large-radius arc face (an arc wall of r 250 mm, the tibia walls' order), meshes it with `gates.solid_mesh`, and checks that every mesh vertex, edge midpoint and facet centroid on the arc face lies within `TESSELLATION_TOL` (plus floating-point slack) of the exact radius. On a cylindrical face every facet projects, along the axis, onto a chord whose midpoint is the facet's furthest point from the surface, and an edge joining the facet's two angular extremes passes through that midpoint; so the edge midpoints bound the whole facet's sag, and the vertices and centroids add only checks of the same bound. Under the relative deflection the edge midpoints and centroids stand about 0.05 mm inside, so the test fails on the old code.
 
-A finer mesh changes only the part side of the deviation measurement; the committed STEP files are written from the solids, not the mesh, so they do not change. The frame group's `--check` already takes about ten minutes; the finer mesh adds triangles on curved faces only, and the run time is recorded if it rises noticeably.
+A finer mesh changes only the part side of the deviation measurement; the committed STEP files are written from the solids, not the mesh, so they do not change. The frame group's `--check` already takes about ten minutes; the finer mesh adds triangles on curved faces only. Task 1.2 times `build.py --check` with `/usr/bin/time` (or the shell's `time`) on the base commit and after the change, on the same machine, and records both wall times in the folder README; up to twice the base time is accepted, and more stops the change as blocked, since the run time of `mise run cad-reference` is then a decision for the user.
 
 ### Shared statements
 
@@ -53,7 +53,7 @@ The mirrored-pair mechanism takes a plane only; the two STLs are the same plate 
 
 ### Tibia Support
 
-Modelled in `tibia_support.py` from its own measurements: the plate's middle section, 14.9 mm tall, with a cradle with nubs, pilot holes and a trapezoid tunnel, following `_tibia.py`'s plan geometry where it shares it. Where the STL's regions touch along the line at z 5.0, the solid must still be one valid closed `Solid`: if OpenCascade gives one with the contact as modelled, that is used; otherwise the regions are joined across the contact by a bridge as narrow as gives a valid solid, a named constant with its size in the comment and in the source README, which must still pass every global gate.
+Modelled in `tibia_support.py` from its own measurements: the plate's middle section, 14.9 mm tall, with a cradle with nubs, pilot holes and a trapezoid tunnel, following `_tibia.py`'s plan geometry where it shares it. Where the STL's regions touch along the line at z 5.0, the solid must still be one valid closed `Solid`: if OpenCascade gives one with the contact as modelled, that is used; otherwise the regions are joined across the contact by a bridge as narrow as gives a valid solid, a named constant with its size in the comment and in the source README, which must still pass every global gate. Task 2.2 records in this design which of the two was needed. If a bridge was, `test_tibia.py` changes its constant and asserts that Tibia Support's solid changes (so the bridge is driven by the named dimension, not an inline literal), and task 2.4 checks that the README's tibia section names it with the same size.
 
 ### Exceptions
 
@@ -61,12 +61,12 @@ None is expected: every tibia STL's chord error is under 0.15 mm, and with the a
 
 ### Tests
 
-`test_tibia.py`, run by `build.py --test` like `test_femur.py` and `test_feet.py`: the three tibia parts are declared, naming a missing one; a shared plate constant in `_tibia.py` changed changes both sides' solids; Tibia Right's insert radius changed changes Tibia Right and leaves Tibia Left unchanged. Changes are measured as the symmetric boolean difference of the solids, and each constant is restored in-process.
+`test_tibia.py`, run by `build.py --test` like `test_femur.py` and `test_feet.py`: the three tibia parts are declared, naming a missing one; a shared plate constant in `_tibia.py` changed changes both sides' solids; Tibia Right's insert radius changed changes Tibia Right and leaves Tibia Left unchanged; and, if Tibia Support has a bridge, its bridge constant changed changes Tibia Support. Changes are measured as the symmetric boolean difference of the solids, and each constant is restored in-process.
 
 ## Risks / Trade-offs
 
 - **An existing part's result moves past a limit with the finer mesh.** → The re-run in task 1.2 catches it; the part's own model is then corrected only if the measurement shows it wrong, and otherwise the change stops as blocked (an existing part's geometry is not this change's to rework widely).
-- **Run time** of the gates rises with the finer mesh. → Measured in task 1.2; acceptable unless it makes `mise run cad-reference` impractical, which would be surfaced.
+- **Run time** of the gates rises with the finer mesh. → Measured in task 1.2 against the base commit; accepted up to twice the base time, and above that the change stops as blocked.
 - **The line contact in Tibia Support** may not give a valid solid. → The bridge above, sized and documented.
 
 ## Assumptions
@@ -77,6 +77,9 @@ None is expected: every tibia STL's chord error is under 0.15 mm, and with the a
 - The mirrored-pair example uses generic names rather than a real part, since no part is a true mirrored pair.
 - The amount over the global limit is written in an exception's row as `<amount> mm over` (or `<amount> % over` for volume), with the amount rounded to 0.01; no part declares an exception today, so no existing row changes.
 - Step 1's CHANGELOG line goes under Unreleased, Fixed; step 2's under Added.
+
+- Commits are part of the OpenSpec tasks, as in the earlier group changes: the deliver-changes workflow authorises them on the delivery branch.
+- The named, sourced dimensions of the main requirement "Parts built from named dimensions" are checked by review, as for every earlier group; no deterministic source check is added for them here.
 
 ## Follow-ups
 
