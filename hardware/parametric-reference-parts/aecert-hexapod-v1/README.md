@@ -16,11 +16,11 @@ Every part passes the global gates (`../README.md`, "Gates and tolerances"); non
 
 | Part | Part file | STL | STEP | Volume | Max deviation | 95th percentile | Exception |
 |---|---|---|---|---|---|---|---|
-| Frame Top | `parts/frame_top.py` | `hardware/aecert-hexapod-v1/stl/Frame Top.stl` | `step/Frame Top.step` | 0.109 % | 0.067 mm | 0.028 mm | none |
-| Frame Bottom | `parts/frame_bottom.py` | `hardware/aecert-hexapod-v1/stl/Frame Bottom.stl` | `step/Frame Bottom.step` | 0.106 % | 0.122 mm | 0.029 mm | none |
+| Frame Top | `parts/frame_top.py` | `hardware/aecert-hexapod-v1/stl/Frame Top.stl` | `step/Frame Top.step` | 0.109 % | 0.067 mm | 0.032 mm | none |
+| Frame Bottom | `parts/frame_bottom.py` | `hardware/aecert-hexapod-v1/stl/Frame Bottom.stl` | `step/Frame Bottom.step` | 0.106 % | 0.123 mm | 0.032 mm | none |
 | Servo Mount | `parts/servo_mount.py` | `hardware/aecert-hexapod-v1/stl/Servo Mount.stl` | `step/Servo Mount.step` | 0.001 % | 0.100 mm | 0.002 mm | none |
-| Bearing Axle Mount | `parts/bearing_axle_mount.py` | `hardware/aecert-hexapod-v1/stl/Bearing Axle Mount.stl` | `step/Bearing Axle Mount.step` | 0.003 % | 0.006 mm | 0.002 mm | none |
-| Hubcap | `parts/hubcap.py` | `hardware/aecert-hexapod-v1/stl/Hubcap.stl` | `step/Hubcap.step` | 0.019 % | 0.011 mm | 0.003 mm | none |
+| Bearing Axle Mount | `parts/bearing_axle_mount.py` | `hardware/aecert-hexapod-v1/stl/Bearing Axle Mount.stl` | `step/Bearing Axle Mount.step` | 0.003 % | 0.004 mm | 0.002 mm | none |
+| Hubcap | `parts/hubcap.py` | `hardware/aecert-hexapod-v1/stl/Hubcap.stl` | `step/Hubcap.step` | 0.019 % | 0.003 mm | 0.001 mm | none |
 
 Limits: volume 0.5 %, maximum deviation 0.20 mm, 95th percentile 0.05 mm, bounding box 0.15 mm (every frame part within 0.025 mm).
 
@@ -36,10 +36,10 @@ Every part passes the global gates (`../README.md`, "Gates and tolerances"); non
 
 | Part | Part file | STL | STEP | Volume | Max deviation | 95th percentile | Exception |
 |---|---|---|---|---|---|---|---|
-| Coxa Horn Connector | `parts/coxa_horn_connector.py` | `hardware/aecert-hexapod-v1/stl/Coxa Horn Connector.stl` | `step/Coxa Horn Connector.step` | 0.022 % | 0.013 mm | 0.002 mm | none |
-| Coxa Horn Side | `parts/coxa_horn_side.py` | `hardware/aecert-hexapod-v1/stl/Coxa Horn Side.stl` | `step/Coxa Horn Side.step` | 0.001 % | 0.006 mm | 0.003 mm | none |
-| Coxa Bearing Connector | `parts/coxa_bearing_connector.py` | `hardware/aecert-hexapod-v1/stl/Coxa Bearing Connector.stl` | `step/Coxa Bearing Connector.step` | 0.021 % | 0.013 mm | 0.003 mm | none |
-| Coxa Bearing Side | `parts/coxa_bearing_side.py` | `hardware/aecert-hexapod-v1/stl/Coxa Bearing Side.stl` | `step/Coxa Bearing Side.step` | 0.003 % | 0.006 mm | 0.003 mm | none |
+| Coxa Horn Connector | `parts/coxa_horn_connector.py` | `hardware/aecert-hexapod-v1/stl/Coxa Horn Connector.stl` | `step/Coxa Horn Connector.step` | 0.022 % | 0.017 mm | 0.002 mm | none |
+| Coxa Horn Side | `parts/coxa_horn_side.py` | `hardware/aecert-hexapod-v1/stl/Coxa Horn Side.stl` | `step/Coxa Horn Side.step` | 0.001 % | 0.004 mm | 0.003 mm | none |
+| Coxa Bearing Connector | `parts/coxa_bearing_connector.py` | `hardware/aecert-hexapod-v1/stl/Coxa Bearing Connector.stl` | `step/Coxa Bearing Connector.step` | 0.021 % | 0.018 mm | 0.002 mm | none |
+| Coxa Bearing Side | `parts/coxa_bearing_side.py` | `hardware/aecert-hexapod-v1/stl/Coxa Bearing Side.stl` | `step/Coxa Bearing Side.step` | 0.003 % | 0.004 mm | 0.003 mm | none |
 
 Limits: volume 0.5 %, maximum deviation 0.20 mm, 95th percentile 0.05 mm, bounding box 0.15 mm (every coxa part within 0.004 mm).
 
@@ -79,9 +79,9 @@ Every part passes the global gates; none declares an exception. The measured val
 
 | Part | Part file | STL | STEP | Volume | Max deviation | 95th percentile | Exception |
 |---|---|---|---|---|---|---|---|
-| Femur Horn Side | `parts/femur_horn_side.py` | `hardware/aecert-hexapod-v1/stl/Femur Horn Side.stl` | `step/Femur Horn Side.step` | 0.000 % | 0.026 mm | 0.004 mm | none |
-| Femur Bearing Side | `parts/femur_bearing_side.py` | `hardware/aecert-hexapod-v1/stl/Femur Bearing Side.stl` | `step/Femur Bearing Side.step` | 0.013 % | 0.032 mm | 0.004 mm | none |
-| Femur Support | `parts/femur_support.py` | `hardware/aecert-hexapod-v1/stl/Femur Support.stl` | `step/Femur Support.step` | 0.022 % | 0.035 mm | 0.013 mm | none |
+| Femur Horn Side | `parts/femur_horn_side.py` | `hardware/aecert-hexapod-v1/stl/Femur Horn Side.stl` | `step/Femur Horn Side.step` | 0.000 % | 0.013 mm | 0.004 mm | none |
+| Femur Bearing Side | `parts/femur_bearing_side.py` | `hardware/aecert-hexapod-v1/stl/Femur Bearing Side.stl` | `step/Femur Bearing Side.step` | 0.013 % | 0.013 mm | 0.005 mm | none |
+| Femur Support | `parts/femur_support.py` | `hardware/aecert-hexapod-v1/stl/Femur Support.stl` | `step/Femur Support.step` | 0.022 % | 0.007 mm | 0.004 mm | none |
 
 Limits: volume 0.5 %, maximum deviation 0.20 mm, 95th percentile 0.05 mm, bounding box 0.15 mm (every femur part within 0.007 mm). The STLs' chord error (`build.py --chord-error`) is 0.007 mm on both side plates and 0.003 mm on Femur Support, well under the 0.15 mm above which a tessellation exception would be declared.
 
@@ -98,7 +98,7 @@ Every part passes the global gates (`../README.md`, "Gates and tolerances"); non
 | Foot Shaft | `parts/foot_shaft.py` | `hardware/aecert-hexapod-v1/stl/Foot Shaft.stl` | `step/Foot Shaft.step` | 0.022 % | 0.003 mm | 0.002 mm | none |
 | Foot Left | `parts/foot_left.py` | `hardware/aecert-hexapod-v1/stl/Foot Left.stl` | `step/Foot Left.step` | 0.037 % | 0.035 mm | 0.002 mm | none |
 | Foot Right | `parts/foot_right.py` | `hardware/aecert-hexapod-v1/stl/Foot Right.stl` | `step/Foot Right.step` | 0.037 % | 0.035 mm | 0.002 mm | none |
-| Foot Tip | `parts/foot_tip.py` | `hardware/aecert-hexapod-v1/stl/Foot Tip.stl` | `step/Foot Tip.step` | 0.188 % | 0.012 mm | 0.005 mm | none |
+| Foot Tip | `parts/foot_tip.py` | `hardware/aecert-hexapod-v1/stl/Foot Tip.stl` | `step/Foot Tip.step` | 0.188 % | 0.007 mm | 0.004 mm | none |
 
 Limits: volume 0.5 %, maximum deviation 0.20 mm, 95th percentile 0.05 mm, bounding box 0.15 mm (every part within 0.003 mm).
 

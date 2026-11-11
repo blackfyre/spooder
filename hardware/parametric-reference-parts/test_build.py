@@ -18,11 +18,13 @@ import io
 import json
 import math
 import os
+import re
 import shutil
 import tempfile
 import textwrap
 import unittest
 from contextlib import redirect_stdout
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 from unittest import mock
 
@@ -62,6 +64,32 @@ def quiet(fn, *a, **kw):
     with redirect_stdout(out):
         value = fn(*a, **kw)
     return value, out.getvalue()
+
+
+EXCEPTION_ENTRY = re.compile(r"^(?P<feature>.+), limit (?P<limit>\d+(?:\.\d+)?) (?P<unit>mm|%), "
+                             r"(?P<amount>\d+\.\d\d) (?P=unit) over$")
+
+
+def exception_entry(gate: str, spec) -> tuple:
+    """How a source README states one exception (README.md, "Per-part
+    exceptions"): `<feature>, limit <limit> <unit>, <amount> <unit> over`, the
+    unit `%` for the volume and `mm` otherwise, the amount over the global
+    limit rounded half up to 0.01 in decimal (0.255 less 0.20 is 0.06, where
+    binary floats give 0.05); as (feature, limit, unit, amount)."""
+    unit = "%" if gate == "volume" else "mm"
+    over = Decimal(str(spec["limit"])) - Decimal(str(gates.GLOBAL_LIMITS[gate]))
+    return (spec["feature"], float(spec["limit"]), unit, str(over.quantize(Decimal("0.01"), ROUND_HALF_UP)))
+
+
+def readme_exception_entries(row: str) -> list:
+    """The exception cell's entries, separated by ";", each parsed as
+    `exception_entry` gives it, or the raw text where it does not parse."""
+    cell = row.rstrip().rstrip("|").rsplit("|", 1)[-1]
+    entries = []
+    for text in (e.strip() for e in cell.split(";")):
+        m = EXCEPTION_ENTRY.match(text)
+        entries.append((m["feature"], float(m["limit"]), m["unit"], m["amount"]) if m else text)
+    return entries
 
 
 def failed(report, gate: str) -> bool:
@@ -418,6 +446,40 @@ class Gates(Temp):
         probe = u[:, None] * tri[0, 1] + v[:, None] * tri[0, 2]
         nearest = np.min(np.linalg.norm(probe[:, None, :] - points[None, :, :], axis=2), axis=1)
         self.assertLessEqual(nearest.max(), gates.SAMPLE_BOUND + 1e-9)
+
+
+class SolidMesh(unittest.TestCase):
+    RADIUS = 250.0  # mm, the order of the tibia plates' long walls
+
+    def test_a_large_radius_arc_is_meshed_to_the_chordal_tolerance(self):
+        # A slice of an r 250 cylinder about the z axis: its arc face spans
+        # y -40 to 40, x 230 to the arc, z -5 to 5. On a cylinder every facet
+        # projects onto a chord whose midpoint is its point furthest from the
+        # surface, and the edge between its angular extremes passes through
+        # that midpoint, so the edge midpoints bound the facet's sag; under a
+        # relative deflection they stand about 0.06 mm inside.
+        import numpy as np
+
+        arc = Cylinder(self.RADIUS, 10) & Pos(245, 0, 0) * Box(30, 80, 10)
+        self.assertEqual(len(arc.solids()), 1)
+        mesh = gates.solid_mesh(arc.solids()[0])
+        tris = mesh.triangles
+        radius = np.linalg.norm(tris[:, :, :2], axis=2)
+        # The arc face's facets: every corner on the arc, the normal radial
+        # (the top and bottom faces' facets along the arc have a z normal).
+        on_arc = (np.abs(radius - self.RADIUS) < 0.5).all(axis=1) & (np.abs(mesh.face_normals[:, 2]) < 0.5)
+        self.assertGreater(on_arc.sum(), 10)
+        tris = tris[on_arc]
+        points = {
+            "vertex": tris.reshape(-1, 3),
+            "edge midpoint": np.concatenate([(tris[:, i] + tris[:, (i + 1) % 3]) / 2 for i in range(3)]),
+            "facet centroid": tris.mean(axis=1),
+        }
+        for kind, p in points.items():
+            with self.subTest(kind=kind):
+                off = np.abs(np.linalg.norm(p[:, :2], axis=1) - self.RADIUS).max()
+                self.assertLessEqual(off, gates.TESSELLATION_TOL + 1e-6,
+                                     f"the worst {kind} is {off:.4f} mm off the arc")
 
 
 class Exceptions(Temp):
@@ -817,6 +879,31 @@ class Documentation(unittest.TestCase):
     """Each source README lists every declared part with its STL and STEP
     file, every STEP file, and each exception's feature and limit."""
 
+    def test_exception_entries_are_compared_by_value(self):
+        rim = {"deviation_max": {"limit": 0.25, "feature": "the rim"}, "bbox": {"limit": 0.2, "feature": "the rim"}}
+        expected = sorted((exception_entry(g, s) for g, s in rim.items()), key=str)
+        cells = {
+            "the rim, limit 0.25 mm, 0.05 mm over; the rim, limit 0.20 mm, 0.05 mm over": True,
+            "the rim, limit 0.2 mm, 0.05 mm over; the rim, limit 0.25 mm, 0.05 mm over": True,
+            # One complete entry cannot stand for both exceptions.
+            "the rim, limit 0.25 mm and limit 0.2 mm, 0.05 mm over; incomplete": False,
+            # A number does not pass by containing the expected one.
+            "the rim, limit 0.25 mm, 0.05 mm over; the rim, limit 0.25 mm, 0.05 mm over": False,
+            "the rim, limit 0.25 mm, 10.05 mm over; the rim, limit 0.2 mm, 0.05 mm over": False,
+            "the rim, limit 0.25 mm, 0.05 mm over; the rim, limit 0.2 mm": False,
+            "the rim, limit 0.25 %, 0.05 % over; the rim, limit 0.2 mm, 0.05 mm over": False,
+            "the rim, limit 0.25 mm, 0.05 mm over, the rim, limit 0.2 mm, 0.05 mm over": False,
+        }
+        for cell, ok in cells.items():
+            with self.subTest(cell=cell):
+                found = sorted(readme_exception_entries(f"| Part | x | {cell} |"), key=str)
+                self.assertEqual(found == expected, ok)
+
+    def test_an_exceptions_amount_rounds_half_up(self):
+        # 0.255 less 0.20 is 0.055, which rounds to 0.06 (binary floats give 0.0549...).
+        self.assertEqual(exception_entry("deviation_max", {"limit": 0.255, "feature": "f"})[3], "0.06")
+        self.assertEqual(exception_entry("volume", {"limit": 0.7, "feature": "f"})[2:], ("%", "0.20"))
+
     def test_source_readmes_list_their_parts(self):
         sources, failures = discover(HERE, build.REPO)
         self.assertEqual(failures, [])
@@ -831,9 +918,14 @@ class Documentation(unittest.TestCase):
                     self.assertIn(f"`{part.stl.relative_to(build.REPO)}`", row)
                     self.assertIn(f"`step/{export.step_name(part.name)}`", row)
                     self.assertIn(f"`parts/{part.file.name}`", row)
-                    for gate, spec in part.exceptions.items():
-                        self.assertIn(spec["feature"], row, f"exception {gate} names no feature")
-                        self.assertIn(str(spec["limit"]), row, f"exception {gate} gives no amount")
+                    if part.exceptions:
+                        # One entry per exception, each giving its own feature,
+                        # limit and amount, compared as values, not substrings.
+                        expected = sorted((exception_entry(g, spec) for g, spec in part.exceptions.items()), key=str)
+                        found = readme_exception_entries(row)
+                        self.assertEqual(sorted(found, key=str), expected,
+                                         "the exception cell must give one entry per exception: "
+                                         "<feature>, limit <limit> <unit>, <amount> <unit> over; separated by ;")
                     if not part.exceptions:
                         self.assertTrue(row.rstrip().endswith("| none |"), row)
             step = source.path / export.STEP_DIR

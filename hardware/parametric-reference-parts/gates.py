@@ -35,7 +35,7 @@ GLOBAL_LIMITS = {"volume": VOLUME_PCT, "deviation_max": DEVIATION_MAX, "deviatio
 EXCEPTION_GATES = frozenset(GLOBAL_LIMITS)
 
 # Measurement. Source: design.md, "Gates".
-TESSELLATION_TOL = 0.005  # mm, chordal: the solid's own chord error is negligible
+TESSELLATION_TOL = 0.005  # mm, absolute chordal deflection: the solid's own chord error is negligible
 TESSELLATION_ANGULAR = 0.1  # rad, build123d's default
 SUBDIVIDE_EDGE = 0.5  # mm, the longest edge after bisection
 SAMPLE_BOUND = SUBDIVIDE_EDGE / math.sqrt(3)  # mm, the unsampled deviation's bound
@@ -112,10 +112,38 @@ def direction(points: tuple[np.ndarray, np.ndarray], other) -> Direction:
 
 
 def solid_mesh(solid):
+    """The solid's mesh, every face within TESSELLATION_TOL of its exact
+    surface. build123d's `tessellate` passes its tolerance to OpenCascade as a
+    relative deflection (scaled by each edge's size), which on a long arc wall
+    leaves only the angular limit binding; so the solid is meshed here with an
+    absolute deflection, the angular limit kept as a second bound, after any
+    coarser triangulation it already holds is cleared."""
     import trimesh
+    from OCP.BRep import BRep_Tool
+    from OCP.BRepMesh import BRepMesh_IncrementalMesh
+    from OCP.BRepTools import BRepTools
+    from OCP.TopAbs import TopAbs_Orientation
+    from OCP.TopLoc import TopLoc_Location
 
-    verts, tris = solid.tessellate(TESSELLATION_TOL, TESSELLATION_ANGULAR)
-    return trimesh.Trimesh(np.array([(v.X, v.Y, v.Z) for v in verts]), np.array(tris), process=True)
+    BRepTools.Clean_s(solid.wrapped)
+    BRepMesh_IncrementalMesh(solid.wrapped, TESSELLATION_TOL, False, TESSELLATION_ANGULAR, True)
+    verts, tris, offset = [], [], 0
+    for face in solid.faces():
+        loc = TopLoc_Location()
+        poly = BRep_Tool.Triangulation_s(face.wrapped, loc)
+        if poly is None:
+            raise ValueError(f"a face of the solid has no triangulation at {TESSELLATION_TOL} mm")
+        trsf = loc.Transformation()
+        for i in range(1, poly.NbNodes() + 1):
+            p = poly.Node(i).Transformed(trsf)
+            verts.append((p.X(), p.Y(), p.Z()))
+        reverse = face.wrapped.Orientation() == TopAbs_Orientation.TopAbs_REVERSED
+        for t in poly.Triangles():
+            a, b, c = (t.Value(k) + offset - 1 for k in (1, 2, 3))
+            tris.append((a, c, b) if reverse else (a, b, c))
+        offset += poly.NbNodes()
+    return trimesh.Trimesh(np.array(verts, dtype=float).reshape(-1, 3), np.array(tris, dtype=int).reshape(-1, 3),
+                           process=True)
 
 
 def load_stl(path: Path):

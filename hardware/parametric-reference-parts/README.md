@@ -89,19 +89,19 @@ Each dimension is a module-level constant with a comment saying how it was measu
 
 No other file changes: there is no registry of parts. Helpers that only one group needs go in that group's `parts/_<group>.py`; the shared tooling is not edited for a group.
 
-A **mirrored pair** (such as Tibia Left and Tibia Right) is one file declaring both sides, each with its own STL. The first is modelled; the second is the build's mirror of it:
+A **mirrored pair** is one file declaring both sides, each with its own STL. The first is modelled; the second is the build's mirror of it (the names here are placeholders):
 
 ```python
 from build123d import Plane
 
 PARTS = [
-    {"name": "Tibia Left", "stl": "hardware/aecert-hexapod-v1/stl/Tibia Left.stl", "build": build},
-    {"name": "Tibia Right", "stl": "hardware/aecert-hexapod-v1/stl/Tibia Right.stl",
-     "mirror_of": "Tibia Left", "plane": Plane.YZ.offset(MIRROR_X)},
+    {"name": "Part Left", "stl": "hardware/<source>/stl/Part Left.stl", "build": build},
+    {"name": "Part Right", "stl": "hardware/<source>/stl/Part Right.stl",
+     "mirror_of": "Part Left", "plane": Plane.YZ.offset(MIRROR_X)},
 ]
 ```
 
-The plane is found from the two STLs' bounding boxes, and the gates check it: each side is checked against its own STL.
+The plane is found from the two STLs' bounding boxes, and the gates check it: each side is checked against its own STL. No part uses the mechanism yet: the Aecert sides that look mirrored are mirrored and moved, which a plane cannot express. Such a side is a part file of its own that mirrors and moves the first side's solid, as `aecert-hexapod-v1/parts/foot_right.py` does.
 
 An **arrangement plate** (Leg Parts A, Leg Parts B, Foot Left Right) is one file declaring one part whose `build` imports the single parts' modules from `parts/` and places their solids; its gates run against the plate's STL like any part.
 
@@ -111,7 +111,7 @@ For each part, in order, the build checks, and collects every failure before it 
 
 1. **Solid:** the result is exactly one valid `Solid` with a closed shell, and holds no face, edge or vertex besides it. When this fails, the other gates are not run for that part.
 2. **Volume:** within **0.5 %** of the STL's.
-3. **Surface deviation**, both ways: the solid is tessellated at 0.005 mm chordal tolerance. On each side, the points are every vertex of that side's mesh after longest-edge bisection until no edge exceeds 0.5 mm, plus 100 000 points sampled by area (seed 20261110 on the part, 20261111 on the STL), each measured to the other mesh's closest point. Over both directions, the maximum (vertices and samples) must be at most **0.20 mm** and the 95th percentile (area samples) at most **0.05 mm**. The report gives each direction: STL to part shows a missing feature, part to STL an extra one.
+3. **Surface deviation**, both ways: the solid is meshed with an absolute chordal deflection of 0.005 mm (and an angular one of 0.1 rad), so every face's mesh lies within 0.005 mm of its exact surface whatever its radius (`gates.solid_mesh`; build123d's own `tessellate` takes the tolerance as relative to each edge's size, which on a long arc wall leaves its mesh up to 0.09 mm inside). On each side, the points are every vertex of that side's mesh after longest-edge bisection until no edge exceeds 0.5 mm, plus 100 000 points sampled by area (seed 20261110 on the part, 20261111 on the STL), each measured to the other mesh's closest point. Over both directions, the maximum (vertices and samples) must be at most **0.20 mm** and the 95th percentile (area samples) at most **0.05 mm**. The report gives each direction: STL to part shows a missing feature, part to STL an extra one.
 4. **Bounding box:** each of its six faces within **0.15 mm** of the STL's.
 
 Then, in the default mode, each staged STEP file must re-read as one solid with volume within 0.1 % and each bounding-box face within 0.05 mm of the built part's.
@@ -126,7 +126,7 @@ Then, in the default mode, each staged STEP file must re-read as one solid with 
 | Bearing Axle Mount | 0.003 | r 1.60, n 54 (the boss foot's 1 mm round, which no section sees, fits to 0.003 mm too) |
 | Hubcap | 0.002 | r 13.00, n 187 |
 
-- **Maximum 0.20 mm:** above the worst chord error (0.053 mm measured; 0.13 mm in the first, cruder estimate), with room for measurement rounding, since dimensions are measured to 0.01 mm.
+- **Maximum 0.20 mm:** above the worst chord error of every part declared once the tibia group is in (Tibia Right's 0.108 mm, an r 65.07 arc in 55 segments to the turn; Frame Bottom's 0.053 mm before it), with room for measurement rounding, since dimensions are measured to 0.01 mm. Arcs longer than r 100 (the feet's sides, the tibia plates' long walls) count as straight in that measurement (`chord_error.MAX_RADIUS`); the deviation gate, meshing the part to 0.005 mm, checks them directly.
 - **95th percentile 0.05 mm:** flat faces cover most of every frame part's area, and a correctly measured flat face deviates by nothing; a face 0.1 mm off over more than 5 % of the area fails.
 - **Volume 0.5 %:** facets cost a bore only a fraction of its own cross-section, a small part of a part's volume; a wrong wall or a missing hole that matters exceeds it.
 - **Bounding box 0.15 mm:** a true arc at the part's extreme can stand past the STL's vertices by its chord error.
@@ -147,7 +147,7 @@ A part whose STL's own chord error exceeds 0.15 mm, or that has an organic or fr
 },
 ```
 
-The gate is one of `volume` (limit in %), `deviation_max`, `deviation_p95` or `bbox` (mm); the solid gate has none. For a tessellation exception the limit is the STL's chord error plus 0.05 mm. The build prints every exception it applies, every other part keeps the global limits, and the global limits are never loosened. The source README names each exception's feature and the amount by which it exceeds the global limit.
+The gate is one of `volume` (limit in %), `deviation_max`, `deviation_p95` or `bbox` (mm); the solid gate has none. For a tessellation exception the limit is the STL's chord error plus 0.05 mm. The build prints every exception it applies, every other part keeps the global limits, and the global limits are never loosened. The source README's row for the part gives, in its last cell, one entry per exception, separated by `;`, each written as `<feature>, limit <limit> <unit>, <amount> <unit> over`: the exception's feature, its limit, and the amount by which it exceeds the global limit rounded half up to 0.01, the unit `%` for the volume and `mm` otherwise, such as `the toe's spline profile, limit 0.25 mm, 0.05 mm over`; `test_build.py` compares each entry's values with the part's declaration.
 
 No part declares an exception yet.
 
@@ -173,7 +173,7 @@ uv run --locked --quiet --script build.py                # the gates, then STEP 
 uv run --locked --quiet --script build.py --chord-error  # each STL's chord error; nothing written
 ```
 
-From the repository root, `mise run cad-reference` runs the tests and then the default build. It is a verification gate when this folder changes. The frame group's `--check` takes about ten minutes, most of it in the surface deviation's closest-point queries. A run that leaves `git status` clean has reproduced the committed STEP files byte for byte (their header time is fixed).
+From the repository root, `mise run cad-reference` runs the tests and then the default build. It is a verification gate when this folder changes. `--check` of every part takes about twenty minutes, most of it in the surface deviation's closest-point queries: 1140 s before the absolute-deflection mesh and 1204 s with it, each measured alone with `/usr/bin/time` on the same 16-thread Linux machine on 2026-11-11 (frame, coxa, femur and feet groups). A run that leaves `git status` clean has reproduced the committed STEP files byte for byte (their header time is fixed).
 
 Dependencies are pinned inline in `build.py` (Python 3.12, build123d 0.13.0, numpy 2.1.3, trimesh 4.5.3, rtree 1.4.1 for trimesh's closest-point query, `exclude-newer`) and locked in `build.py.lock` (`uv lock --script build.py` after a reviewed change of pins).
 

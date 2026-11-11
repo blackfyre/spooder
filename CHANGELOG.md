@@ -4,6 +4,10 @@ All notable changes to Spooder are recorded here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Fixed
+
+- **Parametric parts' deviation gate meshes to its stated tolerance.** `hardware/parametric-reference-parts/gates.py` meshed each part through build123d's `tessellate`, whose 0.005 mm tolerance is relative to each edge's size, so on long arc walls the part's mesh stood up to 0.09 mm inside the true surface and the gate measured its own mesh. It now meshes with an absolute 0.005 mm deflection, which a unit test on an r 250 mm arc holds; every existing part still passes, and the folder README's mirrored-pair example, worst chord error and exception format are corrected.
+
 ## [1.0.0] - 2026-11-30
 
 The first release: the robot on the Servo 2040, the T-Display bridge with Bluetooth and WiFi drive, the desktop calibrator, the TrimUI handheld pak and the current electronics mount, confirmed working on the assembled robot. Link protocol version 4.

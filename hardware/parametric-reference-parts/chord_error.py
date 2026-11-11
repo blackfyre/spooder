@@ -39,7 +39,11 @@ import numpy as np
 SECTION_STEP = 0.5  # mm between sections, along each axis
 MIN_SEGMENTS = 4  # segments in a run before it counts as a curve
 FIT_TOLERANCE = 0.002  # mm: a run's vertices' largest distance from its circle (the STL is float32)
-MAX_RADIUS = 100.0  # mm: a longer radius is a straight line (the parts' largest arc is r 44.22)
+# mm: a longer radius is a straight line. The largest arc counted is r 65.07
+# (Tibia Right); the feet's sides (r 194.42, r 296.47) and the tibia plates'
+# long walls (r 196.6 to 290.3) lie beyond it, so their chord error is not in
+# the measured figure; the deviation gate, meshing them to 0.005 mm, checks them.
+MAX_RADIUS = 100.0
 TURN_TOLERANCE = 0.1  # a curve's vertex turns by its two segments' half angles, to this fraction
 COLLINEAR = math.radians(0.02)  # turns below this are a section's split points, not vertices
 IN_PLANE = 0.05  # largest |facet normal . section normal| for a vertical section's run
