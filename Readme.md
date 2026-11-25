@@ -70,6 +70,7 @@ mise run desktop-sim  # the virtual robot and the calibrator, no hardware needed
 ## Documentation
 
 - [Getting started](docs/getting-started.md)
+- [Assembly guide](docs/assembly/index.html): build a leg, the body, fit the legs and wire it, step by step
 - [Controls](docs/controls.md)
 - [The handheld controller](docs/handheld.md)
 - [Screenshots](docs/screenshots.md)

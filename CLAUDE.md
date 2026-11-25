@@ -57,6 +57,7 @@ mise run cad             # check the electronics mount, then write its print/ an
 mise run cad-preview     # render the electronics mount to hardware/spooder-electronics-mount/images/
 mise run cad-reference   # check the parametric reference parts against their STLs, then write their STEP files
 mise run cad-assembly    # build Spooder's FreeCAD assembly from the parts, check it, then write hardware/spooder-assembly/spooder.FCStd
+mise run assembly-page   # the interactive assembly guide, docs/assembly/index.html, drawn from the CAD sources (tools/assembly-page)
 mise run vulncheck       # govulncheck of desktop/ against desktop/vulncheck-baseline.txt (shrink-only)
 mise run worktree-add <name>     # delivery worktree .claude/worktrees/<name> on deliver/<name>, from origin/main
 mise run worktree-remove <name>  # remove it and its local branch
@@ -64,7 +65,7 @@ mise run worktree-init           # ready a worktree another tool made (Orca's se
 mise run clean
 ```
 
-**Verification gates:** `mise run lint`, `mise run test`, `mise run build` (with and without `--serial`), `mise run build-bridge`, `mise run desktop-test`, `mise run desktop-build`, `mise run e2e`, `mise run handheld-test`, `mise run handheld-build`, `mise run handheld-package` and, when `hardware/spooder-electronics-mount/` changes, `mise run cad`, when `hardware/parametric-reference-parts/` changes, `mise run cad-reference`, and when `hardware/spooder-assembly/` or a part it places changes, `mise run cad-assembly`. Compiler warnings in Spooder's own sources are errors in the robot build, the bridge build and the host tests (each area's `CLAUDE.md` says how); SDK warnings are not. Hardware behaviour can only be checked on the boards (the `spooder-hardware-check` skill).
+**Verification gates:** `mise run lint`, `mise run test`, `mise run build` (with and without `--serial`), `mise run build-bridge`, `mise run desktop-test`, `mise run desktop-build`, `mise run e2e`, `mise run handheld-test`, `mise run handheld-build`, `mise run handheld-package` and, when `hardware/spooder-electronics-mount/` changes, `mise run cad`, when `hardware/parametric-reference-parts/` changes, `mise run cad-reference`, and when `hardware/spooder-assembly/` or a part it places changes, `mise run cad-assembly`, and `mise run assembly-page` to regenerate the assembly guide. Compiler warnings in Spooder's own sources are errors in the robot build, the bridge build and the host tests (each area's `CLAUDE.md` says how); SDK warnings are not. Hardware behaviour can only be checked on the boards (the `spooder-hardware-check` skill).
 
 **CI** (`.github/workflows/ci.yml`) runs the same gates, except `mise run cad`, `mise run cad-reference`, `mise run cad-assembly` and `mise run handheld-package` (the emulated arm64 build), on a clean Ubuntu runner on every push to `main` and `deliver/*` and every pull request, and nightly with `mise run vulncheck`. It is an independent check, not a merge gate: the delivery workflow's own gates decide merges. Actions are pinned to commit SHAs.
 
@@ -76,7 +77,7 @@ mise run clean
 - `firmware/servo2040/`: the robot's pico-sdk CMake project.
 - `firmware/bridge/`: the bridge's ESP-IDF PlatformIO project.
 - `desktop/`: the desktop calibrator (Go module); `desktop/handheld/`, the handheld's pak (a nested Go module).
-- `tools/`: the virtual robot, the bridge screenshot renderer, the delivery worktree and risk-tier scripts.
+- `tools/`: the virtual robot, the bridge screenshot renderer, the assembly guide's builder, the delivery worktree and risk-tier scripts.
 - `test/`: Unity host tests, and `test/golden/`, the fixtures other implementations test against.
 - `cmake/build_identity.cmake`: the build identity (`git describe --always --dirty --abbrev=12`, or `unknown`), written as a generated source by the robot's, the virtual robot's and the bridge's builds, rewritten only when it changes.
 - `hardware/`: Spooder's own printed parts, and reference files copied unchanged.
@@ -88,7 +89,7 @@ mise run clean
     - `lilygo-t-display/`: the bridge board's STEP model, case shell, schematic and KiCad/Eagle libraries;
     - `pimoroni-servo2040/`: the robot board's schematic and mechanical drawing, with its key dimensions;
     - `mg996r/`: the servo's STEP model (MIT).
-- `docs/`: the user documentation (getting started, controls, the handheld, screenshots, development) and its images; `Readme.md` keeps the overview and links to it.
+- `docs/`: the user documentation (getting started, controls, the handheld, screenshots, development) and its images, and `docs/assembly/`, the generated assembly guide (`mise run assembly-page`; served as is by GitHub Pages from `docs/`); `Readme.md` keeps the overview and links to it.
 - `openspec/`: specifications (`specs/`) and changes (`changes/`). This is the source of truth for intended behaviour.
 
 ## Rules

@@ -15,6 +15,8 @@ go = "1.27.1"
 # builds from PyPI, both from the same LLVM release.
 "pipx:clang-format" = "22.1.8"
 "pipx:clang-tidy" = "22.1.8"
+# The assembly page (tools/assembly-page): its figures are built with Node.
+node = "24.15.0"
 
 [env]
 PICO_SDK_PATH = "{{config_root}}/external/pico-sdk"
@@ -208,6 +210,14 @@ dir = "hardware/spooder-assembly"
 run = [
   "uv run --locked --quiet --script build.py --test",
   "uv run --locked --quiet --script build.py",
+]
+
+[tasks.assembly-page]
+description = "Build the assembly guide docs/assembly/index.html from the CAD sources (tools/assembly-page)"
+run = [
+  "node --test tools/assembly-page/*.test.mjs",
+  "uv run --locked --quiet --script tools/assembly-page/extract.py",
+  "node tools/assembly-page/build.mjs",
 ]
 
 [tasks.cad-preview]

@@ -3,6 +3,7 @@
 - [Getting started](getting-started.md): the toolchains, trying it without hardware, flashing the boards, bench simulation and wiring the link.
 - [Bill of materials](bom.md): the electronics, the power train, the controllers, and the printed parts with their hardware.
 - [Wiring](wiring.md): the power and signal diagrams, the bridge link, the J6 header and the servo outputs.
+- [Assembly guide](assembly/index.html): an interactive page that builds one leg, the body, fits the legs and wires the electronics, step by step, drawn from the CAD sources (`mise run assembly-page`).
 - [Controls](controls.md): the gamepad through the bridge, and the TrimUI handheld.
 - [The handheld controller](handheld.md): installing `Spooder.pak` on the TrimUI Smart Pro, joining the bridge, its two pages and leaving.
 - [Screenshots](screenshots.md): the desktop calibrator, the bridge screen and the handheld's drive screen.
