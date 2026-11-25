@@ -1,0 +1,14 @@
+---
+# Spooder's accent filament (hardware/spooder-assembly/finish.py).
+General:
+  UUID: "9523efa4-c516-47b2-9cb7-58bb5dce5d55"
+  Name: "PETG-Red"
+  Description: "PETG, red: Spooder's printed accents. Density of solid PETG; a printed part with infill weighs less."
+Models:
+  Density:
+    UUID: '454661e5-265b-4320-8e6f-fcf6223ac3af'
+    Density: "1270 kg/m^3"
+AppearanceModels:
+  BasicRendering:
+    UUID: 'f006c7e4-35b7-43d5-bbf9-c5d572309e6e'
+    DiffuseColor: "(0.80, 0.05, 0.10, 1.0)"

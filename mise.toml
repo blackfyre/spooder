@@ -202,6 +202,14 @@ run = [
   "uv run --locked --quiet --script build.py",
 ]
 
+[tasks.cad-assembly]
+description = "Build Spooder's FreeCAD assembly, check it and write hardware/spooder-assembly/spooder.FCStd"
+dir = "hardware/spooder-assembly"
+run = [
+  "uv run --locked --quiet --script build.py --test",
+  "uv run --locked --quiet --script build.py",
+]
+
 [tasks.cad-preview]
 description = "Render the electronics mount on the frame top to hardware/spooder-electronics-mount/images"
 dir = "hardware/spooder-electronics-mount"
