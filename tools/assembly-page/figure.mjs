@@ -2,36 +2,36 @@
 // as settled, depth-keyed items for the live page.
 import { fitProjection, figureSvg, iso } from "./kit/iso-kit.mjs";
 import * as A from "./kit/audit.mjs";
-import { chunkSvg, frameOf, pointsOf, centreOf, add3, sub3, mul3, dot3, unit3, viewOf } from "./render.mjs";
+import { chunkSvg, frameOf, pointsOf, dot3, viewOf } from "./render.mjs";
 
-export const SPRING = { stagger: 0.06, stiffness: 46, damping: 12.5, substeps: 4 };
+// The page's springs (critically damped); gate: in the explode, a step starts
+// once the step after it (taking apart) or before it (putting together) is
+// within this share of where it is going, so steps never cross in flight.
+export const SPRING = { stiffness: 90, damping: 19, substeps: 4, gate: 0.01 };
 
 /**
  * spec: { id, width, height, azimuth, elevation, pad, steps: [{ id, name, parts: [{ part, m, def, move?, tone? }] }],
  *         extras?: (P) => [{ at, svg, shapes, piece, move }] }
- * Each part's move is its explode vector in world units; parts without one
- * move along their print axis, away from what earlier steps have placed.
+ * Each part's move is its explode vector in world units, chosen by solve.py.
  */
-export function buildFigure(spec, { settle = true, log = () => {} } = {}) {
+export function buildFigure(spec, { settle = true, log = () => {}, moves = null, plan = false } = {}) {
   const { width, height } = spec;
   const all = spec.steps.flatMap((step) => step.parts.map((p) => ({ ...p, step: step.id })));
-  // Explode vectors.
-  let placed = [];
-  for (const step of spec.steps) {
-    const here = all.filter((p) => p.step === step.id);
-    const anchorPts = placed.length ? placed : here;
-    const anchor = mul3(anchorPts.reduce((s, p) => add3(s, p.centre ?? (p.centre = centreOf(p.def, p.m))), [0, 0, 0]), 1 / anchorPts.length);
-    for (const p of here) {
-      p.centre ??= centreOf(p.def, p.m);
-      if (!p.move && step.move) p.move = step.move;
-      if (!p.move) {
-        const a = frameOf(p.def, p.m).a;
-        const side = dot3(sub3(p.centre, anchor), a);
-        p.move = mul3(a, (Math.abs(side) < 1 ? 1 : Math.sign(side)) * (step.distance ?? 55));
-      }
-    }
-    placed = placed.concat(here);
+  // Ways on: solve.py chooses each part's straight path home on the exact
+  // CAD solids (build/assembly-page/moves.json); plan mode hands it the steps.
+  if (plan) {
+    return {
+      plan: {
+        order: spec.steps.map((s) => s.id),
+        gap: spec.gap ?? null,
+        units: all.some((p) => p.unit !== undefined),
+        steps: spec.steps.map((s) => ({ id: s.id, move: s.move ?? null, fixed: Boolean(s.fixed), together: Boolean(s.together), distance: s.distance ?? null })),
+        parts: all.map((p) => ({ step: p.step, source: p.part, m: p.m, move: p.move ?? null, axis: (p.check ?? p.def).axis, unit: p.unit ?? 0 })),
+      },
+    };
   }
+  if (!moves || moves.length !== all.length) throw new Error(`${spec.id}: no ways on for its ${all.length} parts in moves.json: run mise run assembly-page`);
+  all.forEach((p, i) => (p.move = moves[i]));
   // Camera: fit the assembled and the apart poses.
   const corners = (list) => {
     const lo = [0, 1, 2].map((i) => list.reduce((m, q) => Math.min(m, q[i]), Infinity));
@@ -108,15 +108,21 @@ export function buildFigure(spec, { settle = true, log = () => {} } = {}) {
   };
   const restOf = (parts) => [...parts.flatMap((p) => corners(pointsOf(p.def, p.m))), ...(spec.restFit ?? [])];
   const vb0 = frameOf2d(restOf(all));
+  // From spec.focusFrom on, a step frames only the parts from that step on (one
+  // leg going together on a fitted robot), with the step's own parts' way in.
   const vbSteps = order.map((id, k) => {
-    const upTo = all.filter((p) => order.indexOf(p.step) <= k);
-    return upTo.length ? frameOf2d(restOf(upTo)) : vb0;
+    const from = spec.focusFrom !== undefined && k >= spec.focusFrom ? spec.focusFrom : 0;
+    const upTo = all.filter((p) => order.indexOf(p.step) <= k && order.indexOf(p.step) >= from);
+    if (!upTo.length) return vb0;
+    const coming = from ? all.filter((p) => p.step === id).flatMap((p) => corners(pointsOf(p.def, p.m, p.move))) : [];
+    return frameOf2d([...restOf(upTo), ...coming]);
   });
   const svg = figureSvg({ width, height, label: spec.label, body: `${back.join("")}<g class="sp-parts">${groups.join("")}</g>` });
   return {
     svg,
     P,
     R,
+    parts: all,
     data: { id: spec.id, vb0, vbSteps, vb1: [0, 0, width, height], V, EX: unit([1, 0, 0]), EY: unit([0, 1, 0]), EZ: unit([0, 0, 1]), order, spring: SPRING },
   };
 }

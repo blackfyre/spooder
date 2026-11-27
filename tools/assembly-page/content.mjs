@@ -7,29 +7,27 @@ import { wiringSpec } from "./wiring.mjs";
 export const FIGURES = [
   {
     anchor: "leg",
-    kicker: "One leg",
-    title: "Build a leg.",
-    short: "ONE LEG · 3 JOINTS",
+    kicker: "Leg blocks",
+    title: "Build the leg blocks.",
+    short: "TWO BLOCKS PER LEG",
     spec: legSpec,
-    lede: "A leg is two servos and the printed parts between them: the coxa link holds the femur servo, the tibia holds the tibia servo and the foot, and the femur plates join the two. Build six. The coxa servo, the third joint, stays with the body.",
+    lede: "Off the robot, each leg is two blocks: the coxa block (the femur servo in its mount on the Coxa Bearing Side) and the tibia. The rest of the leg goes on at the robot (section 03), because it cannot go on any other way: the coxa connectors' tongues lock between the coxa plates' ears, and the femur plates straddle the coxa block and the tibia. Build six of each.",
     overview:
-      "<p>The assembled leg, its pivot on the right and its foot on the left, with the horns towards you. Pick a step to see its parts go on, or <b>Exploded</b> to see every part at once.</p><p>Every printed part is PETG: black, with the Servo Mounts, the Femur and Tibia Supports, the feet and the hubcaps in red (tinted here).</p>",
+      "<p>The two blocks of one leg, where they sit on the robot, the horns towards you. Pick a step to see its parts go on, or <b>Exploded</b> to see every part at once.</p><p>Every printed part is PETG: black, with the Servo Mounts, the Femur and Tibia Supports, the feet and the hubcaps in red (tinted here).</p>",
     apart:
-      "<p>Each part moves out along its own axis, away from the parts fitted before it. Screws, heat-set inserts, horns and 608 bearings are not drawn.</p>",
+      "<p>Each part comes on along a straight path that passes through nothing fitted before it: every path is checked on the CAD solids. Screws, heat-set inserts, horns and 608 bearings are not drawn.</p>",
     notes: {
       "femur-servo":
         "<p>Seat an MG996R in a <b>Servo Mount</b>, its ears on the mount's pads and its shaft away from the cable notch.</p><ul><li>Four self-tapping screws (about ST2.2–2.6 × 8–10, usually supplied with the servo) hold the ears in the Ø2.1 pilot holes.</li><li>Set the mount's four M3 heat-set inserts first: one at each end of its two through holes (BOM.md assumes two inserts per hole and names single long inserts as the open alternative).</li></ul>",
-      "coxa-plates":
-        "<p>Clamp the mount between <b>Coxa Horn Side</b> and <b>Coxa Bearing Side</b> on its 28.5 mm screw pair.</p><ul><li>Horn side: two M3 × 12 into the mount's inserts.</li><li>Bearing side: the <b>Bearing Axle Mount</b> sits on the plate, and two M3 × 22 go through both into the mount.</li><li>The axle mount's Ø7.9 axle lines up with the servo's shaft, 9.9 mm off the screw pair.</li></ul>",
-      "coxa-connectors":
-        "<p>Screw the two connectors to the side plates' ears: <b>Coxa Horn Connector</b> on the lower ears, <b>Coxa Bearing Connector</b> on the upper ears.</p><ul><li>Four M3 × 12 into the tongues' inserts (four inserts per leg).</li><li>Press one 608 bearing into the Coxa Bearing Connector.</li><li>These two rings later take the coxa servo's horn and the frame's axle.</li></ul>",
-      "tibia-servo": "<p>As for the femur servo: an MG996R in a second <b>Servo Mount</b>, four servo screws, four inserts in the mount.</p>",
-      "tibia-plates":
-        "<p>Clamp the mount between the tibia plates.</p><ul><li><b>Tibia Right</b> takes the horn side, on its countersunk pair: two M3 × 12 into the mount.</li><li><b>Tibia Left</b> takes a <b>Bearing Axle Mount</b> over its plain pair: two M3 × 22 through both into the mount.</li><li>The <b>Tibia Support</b> spaces the plates 15 mm apart: four M3 × 12 into its four inserts.</li></ul>",
+      "coxa-bearing":
+        "<p>Screw the <b>Coxa Bearing Side</b> to the mount's other side, with a <b>Bearing Axle Mount</b> on it: two M3 × 22 through both into the mount.</p><ul><li>The axle mount's Ø7.9 axle lines up with the servo's shaft, 9.9 mm off the screw pair.</li><li>The Coxa Horn Side, on the horn side, goes on at the robot, after the connectors.</li></ul>",
+      "tibia-servo": "<p>Seat the second MG996R in its <b>Servo Mount</b> off the leg, as for the femur servo (four servo screws, four inserts in the mount). Then lay the pair on Tibia Right, the mount on the plate's countersunk pair: two M3 × 12 through the plate into the mount.</p>",
+      "tibia-right": "<p>The tibia is built up from its horn plate, <b>Tibia Right</b>: the foot and the support go on before the servo, whose mount would be in their way.</p>",
       foot:
-        "<p>The foot's spring is printed: each half carries a serpentine flexure, so there is nothing to buy.</p><ul><li><b>Foot Left</b> lies against Tibia Right, its post in the plate's post hole; <b>Foot Right</b> against Tibia Left.</li><li>One M3 × 25 through Tibia Left and both halves into the insert at the foot end of Tibia Right.</li><li>The <b>Foot Shaft</b> runs out past the tibia's end, with the <b>Foot Tip</b> on its end.</li></ul>",
-      femur:
-        "<p>The femur joins the two servos: horns on one plate, bearings on the other.</p><ul><li><b>Femur Horn Side</b> carries both horns, four screws each, and a centre screw (M3 × 10–12) into each spline. Which horn screws fit is still open: see BOM.md, open question 1.</li><li>The <b>Femur Support</b> sits between the plates, in the recesses round their middle holes: one M3 × 10 through each plate into its two inserts.</li><li><b>Femur Bearing Side</b> takes two 608 bearings, which go over the two Bearing Axle Mounts' axles.</li><li>A <b>Hubcap</b> on each axle tip: M3 × 6 into the axle's insert.</li></ul><p>Centre both servos before fitting the horns; the desktop calibrator trims what is left.</p>",
+        "<p>Build the foot off the leg, then lay it on Tibia Right. Its spring is printed: each half carries a serpentine flexure, so there is nothing to buy.</p><ul><li>Lay the <b>Foot Shaft</b> in <b>Foot Left</b>'s channel, its collar in the pocket, the <b>Foot Tip</b> on its end; close it with <b>Foot Right</b>.</li><li>Foot Left goes against Tibia Right, its post in the plate's post hole.</li><li>The shaft's upper end points to the knee; the Tibia Support goes on over it next.</li></ul>",
+      "tibia-support": "<p>The <b>Tibia Support</b> spaces the plates 15 mm apart. Slide it down the tibia from the knee end until it sits over the shaft's upper end; four M3 × 12 hold it, two through each plate, into its four inserts.</p>",
+      "tibia-left":
+        "<p><b>Tibia Left</b> closes the tibia, with a <b>Bearing Axle Mount</b> over its plain pair: two M3 × 22 through both into the servo mount.</p><ul><li>One M3 × 25 through Tibia Left and both foot halves into the insert at the foot end of Tibia Right.</li><li>Screw the Tibia Support's other two M3 × 12.</li></ul>",
     },
   },
   {
@@ -63,18 +61,22 @@ export const FIGURES = [
     title: "Fit the legs.",
     short: "SIX LEGS · 18 SERVOS",
     spec: legsSpec,
-    lede: "Each leg's coxa link hangs between the frame's plates: the Coxa Horn Connector takes the coxa servo's horn under Frame Bottom, and the Coxa Bearing Connector's 608 bearing goes over the axle above Frame Top.",
+    lede: "Each leg goes together on the robot, from the coxa outwards: the connectors, the coxa block, the coxa link's other plate, then the femur round the coxa block and the tibia. The figure shows the right front leg going on, with the other five already fitted the same way.",
     overview:
       "<p>Spooder assembled, in the pose the CAD assembly is checked in: every foot 190 mm out from its pivot and 120 mm below it (femur 36.9°, tibia −110.4°).</p>",
-    apart: "<p>Each leg moves out from its pivot and up. Its coxa servo, mount and axle mount stay with the body.</p>",
+    apart: "<p>The stages come off in reverse, each part along the straight path it went on by. Every path is checked on the CAD solids: no part passes through another.</p>",
     notes: {
       body: "<p>The body from section 02, with its six coxa servos centred before any leg goes on.</p>",
-      ...Object.fromEntries(
-        [0, 1, 2, 3, 4, 5].map((k) => [
-          `leg${k}`,
-          `<p>Leg ${k + 1} plugs into servo output ${3 * k + 1} (coxa), ${3 * k + 2} (femur) and ${3 * k + 3} (tibia).</p><ul><li>Fit the coxa servo's horn into the <b>Coxa Horn Connector</b>: horn screws, and a centre screw into the spline.</li><li>The <b>Coxa Bearing Connector</b>'s bearing goes over the frame's axle.</li><li>A <b>Hubcap</b> on the axle tip: M3 × 6 into its insert.</li></ul>`,
-        ]),
-      ),
+      "other-legs": "<p>Five legs, each fitted by the stages that follow. The figure then shows the sixth, the right front, going on.</p>",
+      "horn-connectors": "<p>Push the <b>Coxa Horn Connector</b> up onto the coxa servo's spline under Frame Bottom: the horn sits in its recess (horn screws), and a centre screw goes into the spline.</p>",
+      "bearing-connectors": "<p>Press a 608 bearing into the <b>Coxa Bearing Connector</b> and lower it over the frame's axle above Frame Top.</p>",
+      "coxa-blocks": "<p>Bring the coxa block in from the side, its <b>Coxa Bearing Side</b> onto the two connectors' tongues: one M3 × 12 through each ear into the tongue's insert.</p>",
+      "coxa-horn": "<p>Close the coxa link with its <b>Coxa Horn Side</b>, from the other side: two M3 × 12 into the femur servo's mount, and one M3 × 12 through each ear into its tongue.</p>",
+      "femur-horn": "<p><b>Femur Horn Side</b> takes the femur servo's horn at the hip: four horn screws, and a centre screw (M3 × 10–12) into the spline; at the knee its second horn waits for the tibia servo. Which horn screws fit is still open: see BOM.md, open question 1.</p><p>Centre the servos before fitting the horns; the desktop calibrator trims what is left.</p>",
+      tibias: "<p>Bring the tibia in from the other side, its servo's spline into the horn at the knee: a centre screw into the spline.</p>",
+      "femur-supports": "<p>The <b>Femur Support</b> sits between the femur plates, in the recesses round their middle holes: one M3 × 10 through each plate into its two inserts.</p>",
+      "femur-bearing": "<p><b>Femur Bearing Side</b> closes the femur. Press two 608 bearings into it first; they go over the coxa block's and the tibia's axles.</p>",
+      hubcaps: "<p>A <b>Hubcap</b> on each axle tip, three per leg: over the coxa bearing connector, at the hip and at the knee. M3 × 6 into each axle's insert.</p><p>Leg <i>n</i>'s servos plug into outputs 3<i>n</i> − 2 (coxa), 3<i>n</i> − 1 (femur) and 3<i>n</i> (tibia).</p>",
     },
   },
   {

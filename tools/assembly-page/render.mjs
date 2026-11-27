@@ -27,24 +27,17 @@ export function frameOf(part, m) {
 
 const at = (F, s, [x, y]) => [F.o[0] + F.a[0] * s + F.u[0] * x + F.v[0] * y, F.o[1] + F.a[1] * s + F.u[1] * x + F.v[1] * y, F.o[2] + F.a[2] * s + F.u[2] * x + F.v[2] * y];
 
-/** One polygon of a chunk with its holes bridged in, for the audit's even-odd prism. */
-function keyhole(loops) {
-  let ring = loops[0].slice();
-  for (const hole of loops.slice(1)) {
-    // Bridge from the ring's nearest point to the hole's first point.
-    let best = 0;
-    let dist = Infinity;
-    for (let i = 0; i < ring.length; i++) {
-      const d = Math.hypot(ring[i][0] - hole[0][0], ring[i][1] - hole[0][1]);
-      if (d < dist) {
-        dist = d;
-        best = i;
-      }
-    }
-    ring = [...ring.slice(0, best + 1), ...hole, hole[0], ring[best], ...ring.slice(best + 1)];
-  }
-  return ring;
+/**
+ * A chunk as the audit's shape: its outline as a prism, with each hole cut
+ * out of it as a prism a little taller (holes are not bridged into the
+ * outline: a bridge can cross another hole or leave through a notch, and its
+ * line then reads as material where there is none).
+ */
+export function chunkShape(F, loops, s0, s1, name) {
+  const holes = loops.slice(1).map((h) => A.prism(F, h, s0 - 1, s1 + 1, { name: `${name} hole` }));
+  return A.prism(F, loops[0], s0, s1, holes.length ? { name, cut: holes } : { name });
 }
+
 
 export const SOLID = 'class="iso-solid" data-seamless';
 const round = (n) => Math.round(n * 10) / 10;
@@ -134,7 +127,7 @@ export function chunkSvg(F, s0, s1, chunk, P, { name, tone = "hi" } = {}) {
   return {
     svg: parts.join(""),
     centre: at(F, (s0 + s1) / 2, [cu, cv]),
-    shape: A.prism(F, keyhole(chunk.loops), s0, s1, { name }),
+    shape: chunkShape(F, chunk.loops, s0, s1, name),
   };
 }
 

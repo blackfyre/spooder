@@ -1,7 +1,9 @@
 // Build Spooder's assembly page: docs/assembly/index.html.
 //
 //   uv run --locked --quiet --script tools/assembly-page/extract.py   # geometry, from the CAD sources
-//   node tools/assembly-page/build.mjs [--audit]                       # the page
+//   node tools/assembly-page/build.mjs --plan                          # the figures' steps and parts
+//   uv run --locked --quiet --script tools/assembly-page/solve.py     # each part's way on, checked on the CAD solids
+//   node tools/assembly-page/build.mjs                                 # the page
 //
 // The figures are drawn with the anatomy kit (kit/, MIT) from the geometry
 // extract.py exports; the page follows the Blackfyre design system.
@@ -22,12 +24,29 @@ if (!existsSync(GEOMETRY)) {
 }
 const G = JSON.parse(readFileSync(GEOMETRY, "utf8"));
 const only = process.argv.find((a) => a.startsWith("--only="))?.slice(7);
+const PLAN = join(ROOT, "build/assembly-page/plan.json");
+const MOVES = join(ROOT, "build/assembly-page/moves.json");
+
+if (process.argv.includes("--plan")) {
+  const plan = Object.fromEntries(FIGURES.map((f) => {
+    const spec = f.spec(G);
+    return [spec.id, buildFigure(spec, { plan: true }).plan];
+  }));
+  writeFileSync(PLAN, JSON.stringify(plan));
+  console.log("wrote build/assembly-page/plan.json");
+  process.exit(0);
+}
+if (!existsSync(MOVES)) {
+  console.error("build/assembly-page/moves.json is missing: run mise run assembly-page");
+  process.exit(1);
+}
+const MOVED = JSON.parse(readFileSync(MOVES, "utf8"));
 
 const escape = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
 function figureSection(f, index) {
   const spec = f.spec(G);
-  const built = buildFigure(spec, { log: (m) => console.log(m) });
+  const built = buildFigure(spec, { log: (m) => console.log(m), moves: MOVED[spec.id]?.moves });
   const data = { ...built.data, names: spec.steps.map((s) => s.name), start: f.start ?? "assembled" };
   const num = String(index + 1).padStart(2, "0");
   const steps = spec.steps

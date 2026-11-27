@@ -217,6 +217,8 @@ description = "Build the assembly guide docs/assembly/index.html from the CAD so
 run = [
   "node --test tools/assembly-page/*.test.mjs",
   "uv run --locked --quiet --script tools/assembly-page/extract.py",
+  "node tools/assembly-page/build.mjs --plan",
+  "uv run --locked --quiet --script tools/assembly-page/solve.py",
   "node tools/assembly-page/build.mjs",
 ]
 

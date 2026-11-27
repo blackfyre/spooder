@@ -16,21 +16,28 @@ export function legSpec(G) {
     const p = find(leg, key);
     return { part: p.part, label: p.part, m: compose(local, p.m), def: G.parts[p.part], ...extra };
   };
+  // Off the robot, a leg is two blocks: the coxa block (the femur servo in its
+  // mount on the Coxa Bearing Side) and the tibia. The rest of the leg can only
+  // go on at the robot (Fig 3): the connectors' tongues lock between the coxa
+  // plates' ears, and the femur plates straddle the coxa block and the tibia.
   return {
     id: "leg",
-    label: "One leg of Spooder, exploded step by step: the femur servo in its mount between the coxa plates, the tibia servo between the tibia plates with the sprung foot, and the femur plates joining the two servos' horns and bearings.",
+    label: "The two blocks of one Spooder leg, built off the robot step by step: the femur servo in its mount on the Coxa Bearing Side, and the tibia, built up from its horn plate with the sprung foot, the support and the tibia servo.",
     width: 640,
     height: 470,
     azimuth: -45,
     elevation: 32,
     steps: [
       { id: "femur-servo", name: "Femur servo", parts: [part("Coxa/MG996R"), part("Coxa/Servo Mount", { accent: true, move: [0, 0, 0] })] },
-      { id: "coxa-plates", name: "Coxa plates", parts: [part("Coxa/Coxa Horn Side"), part("Coxa/Coxa Bearing Side"), part("Coxa/Bearing Axle Mount")] },
-      { id: "coxa-connectors", name: "Coxa connectors", parts: [part("Coxa/Coxa Horn Connector"), part("Coxa/Coxa Bearing Connector")] },
-      { id: "tibia-servo", name: "Tibia servo", parts: [part("Tibia/MG996R"), part("Tibia/Servo Mount", { accent: true, move: [0, 0, 0] })] },
-      { id: "tibia-plates", name: "Tibia plates", parts: [part("Tibia/Tibia Right"), part("Tibia/Tibia Left"), part("Tibia/Tibia Support", { accent: true }), part("Tibia/Bearing Axle Mount")] },
-      { id: "foot", name: "Foot", parts: [part("Tibia/Foot Left", { accent: true }), part("Tibia/Foot Right", { accent: true }), part("Tibia/Foot Shaft"), part("Tibia/Foot Tip")] },
-      { id: "femur", name: "Femur", distance: 85, parts: [part("Femur/Femur Horn Side"), part("Femur/Femur Support", { accent: true }), part("Femur/Femur Bearing Side"), part("Coxa/Hubcap", { accent: true }), part("Tibia/Hubcap", { accent: true })] },
+      { id: "coxa-bearing", name: "Coxa bearing plate", parts: [part("Coxa/Coxa Bearing Side"), part("Coxa/Bearing Axle Mount")] },
+      // The tibia is built up from its horn plate: the foot, then the support
+      // down the tibia from the knee end (the servo's mount would block it),
+      // then the servo in its mount (seated in it first, off the leg).
+      { id: "tibia-right", name: "Tibia horn plate", parts: [part("Tibia/Tibia Right")] },
+      { id: "foot", name: "Foot", together: true, parts: [part("Tibia/Foot Left", { accent: true }), part("Tibia/Foot Shaft"), part("Tibia/Foot Tip"), part("Tibia/Foot Right", { accent: true })] },
+      { id: "tibia-support", name: "Tibia support", parts: [part("Tibia/Tibia Support", { accent: true })] },
+      { id: "tibia-servo", name: "Tibia servo", together: true, parts: [part("Tibia/Servo Mount", { accent: true }), part("Tibia/MG996R")] },
+      { id: "tibia-left", name: "Tibia bearing plate", parts: [part("Tibia/Tibia Left"), part("Tibia/Bearing Axle Mount")] },
     ],
   };
 }
@@ -54,8 +61,11 @@ function bodyParts(G, defs, { boards = true, cover = true } = {}) {
     bottom: [{ part: "Frame Bottom", label: "Frame Bottom", m: IDENTITY, def: defs["Frame Bottom"] }],
     servos: [...fixed("Fixed/MG996R"), ...fixed("Fixed/Servo Mount")],
     top: [{ part: "Frame Top", label: "Frame Top", m: IDENTITY, def: defs["Frame Top"] }, ...fixed("Fixed/Bearing Axle Mount")],
-    deck: mount(["mount/deck", "mount/spacer", "mount/lm2596-standoff", "mount/imu-pad", "mount/t-display-holder", "mount/intake-fan-holder", "mount/exhaust-fan-holder-left", "mount/exhaust-fan-holder-right"]),
-    boards: boards ? held(["servo 2040", "szbk07", "lm2596", "t-display", "xt60", "fuse holder", "schottky diode", "exhaust fan", "intake fan"]) : [],
+    deck: mount(["mount/deck", "mount/spacer", "mount/lm2596-standoff", "mount/imu-pad", "mount/intake-fan-holder", "mount/exhaust-fan-holder-left", "mount/exhaust-fan-holder-right"]),
+    // In the mount's order: the T-Display's holder goes over the LM2596, so after it.
+    boards: boards
+      ? [...held(["szbk07", "servo 2040", "xt60", "fuse holder", "lm2596", "schottky diode"]), ...mount(["mount/t-display-holder"]), ...held(["t-display", "exhaust fan", "intake fan"])]
+      : mount(["mount/t-display-holder"]),
     cover: cover ? mount(["mount/cover", "mount/bumper"]) : [],
   };
 }
@@ -75,8 +85,8 @@ export function bodySpec(G) {
       { id: "servos", name: "Coxa servos", move: [0, 0, 70], parts: b.servos },
       { id: "top", name: "Frame Top", move: [0, 0, 120], parts: b.top },
       { id: "deck", name: "Electronics deck", move: [0, 0, 185], parts: b.deck },
-      { id: "boards", name: "Boards", move: [0, 0, 255], parts: b.boards },
-      { id: "cover", name: "Cover", move: [0, 0, 340], parts: b.cover },
+      { id: "boards", name: "Boards", move: [0, 0, 280], parts: b.boards },
+      { id: "cover", name: "Cover", move: [0, 0, 370], parts: b.cover },
     ],
   };
 }
@@ -85,23 +95,49 @@ export function bodySpec(G) {
 export function legsSpec(G) {
   const defs = G.coarse;
   const b = bodyParts(G, defs, { boards: false });
-  const body = [...b.bottom, ...b.servos, ...b.top, ...b.deck, ...b.cover];
-  const legSteps = G.legs.map((leg) => {
-    const r = Math.hypot(leg.pivot[0], leg.pivot[1]);
-    const out = [(leg.pivot[0] / r) * 120, (leg.pivot[1] / r) * 120, 70];
-    const parts = leg.parts
-      .filter((p) => p.group !== "Fixed" || p.part === "Hubcap")
-      .map((p) => ({ part: p.part, label: `${p.part} (leg ${leg.leg})`, m: p.m, def: defs[p.part], accent: ["Servo Mount", "Femur Support", "Tibia Support", "Foot Left", "Foot Right", "Hubcap"].includes(p.part) }));
-    return { id: `leg${leg.leg}`, name: `Leg ${leg.leg + 1}, ${SIDE[leg.leg]}`, move: out, parts };
-  });
+  const body = [...b.bottom, ...b.servos, ...b.top, ...b.deck, ...b.boards, ...b.cover].map((p) => ({ ...p, check: G.parts[p.part] }));
+  const accent = ["Servo Mount", "Femur Support", "Tibia Support", "Foot Left", "Foot Right", "Hubcap"];
+  // Drawn from the coarse cut; paths are found and checked on the exact solids (solve.py).
+  const placed = (leg, p) => ({ part: p.part, label: `${p.part} (leg ${leg.leg})`, m: p.m, def: defs[p.part], check: G.parts[p.part], unit: leg.leg, accent: accent.includes(p.part) });
+  // One leg (the right front, nearest the viewer) is shown going on, stage by
+  // stage; the other five, fitted the same way, are in place before it (they
+  // fade in: moving them as units would carry the coxa link through the frame).
+  const SHOWN = 5;
+  const each = (keys) => keys.map((k) => placed(G.legs[SHOWN], find(G.legs[SHOWN], k)));
+  const others = G.legs.filter((leg) => leg.leg !== SHOWN).flatMap((leg) => leg.parts.map((p) => placed(leg, p)));
+  const COXA_BLOCK = ["Coxa/MG996R", "Coxa/Servo Mount", "Coxa/Coxa Bearing Side", "Coxa/Bearing Axle Mount"];
+  const TIBIA = ["Tibia/Tibia Right", "Tibia/Foot Left", "Tibia/Foot Shaft", "Tibia/Foot Tip", "Tibia/Foot Right", "Tibia/Tibia Support", "Tibia/Servo Mount", "Tibia/MG996R", "Tibia/Tibia Left", "Tibia/Bearing Axle Mount"];
+  // A leg goes together on the robot: the connectors onto the coxa servo's
+  // spline and the frame's axle, the coxa block, the coxa link's other plate,
+  // then the femur round the coxa block and the tibia. Blocks move as one.
+  const legSteps = [
+    { id: "horn-connectors", name: "Coxa horn connector", move: [0, 0, -60], parts: each(["Coxa/Coxa Horn Connector"]) },
+    { id: "bearing-connectors", name: "Coxa bearing connector", move: [0, 0, 60], parts: each(["Coxa/Coxa Bearing Connector"]) },
+    { id: "coxa-blocks", name: "Coxa block", together: true, distance: 35, parts: each(COXA_BLOCK) },
+    { id: "coxa-horn", name: "Coxa horn plate", distance: 25, parts: each(["Coxa/Coxa Horn Side"]) },
+    { id: "femur-horn", name: "Femur horn plate", distance: 22, parts: each(["Femur/Femur Horn Side"]) },
+    { id: "tibias", name: "Tibia", together: true, distance: 25, parts: each(TIBIA) },
+    { id: "femur-supports", name: "Femur support", distance: 18, parts: each(["Femur/Femur Support"]) },
+    { id: "femur-bearing", name: "Femur bearing plate", distance: 22, parts: each(["Femur/Femur Bearing Side"]) },
+    { id: "hubcaps", name: "Hubcaps", distance: 20, parts: each(["Fixed/Hubcap", "Coxa/Hubcap", "Tibia/Hubcap"]) },
+  ];
   return {
     id: "legs",
-    label: "Spooder's body with its six legs going on, one by one: each leg's coxa connectors drop over its coxa servo's horn under the frame and the frame's axle above it, and a hubcap closes the axle.",
+    label: "Spooder's body with five legs fitted and the sixth, the right front, going together on it stage by stage: the coxa connectors onto the coxa servo's spline and the frame's axle, the coxa block, the coxa link's other plate, the femur's horn plate, the tibia, the femur support, the femur's bearing plate and the hubcaps.",
     width: 640,
     height: 520,
+    // Fitted legs on either side: parts leaving along a plate normal go short,
+    // and a step that leaves the way an earlier one did goes only gap further.
+    gap: 10,
     azimuth: 36,
     elevation: 30,
     step: 0.6,
-    steps: [{ id: "body", name: "Body", move: [0, 0, 0], parts: body }, ...legSteps],
+    focusFrom: 2,
+    leastZoom: 0.32,
+    steps: [
+      { id: "body", name: "Body", move: [0, 0, 0], parts: body },
+      { id: "other-legs", name: "Five legs fitted", move: [0, 0, 0], parts: others },
+      ...legSteps,
+    ],
   };
 }

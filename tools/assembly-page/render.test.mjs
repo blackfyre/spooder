@@ -34,6 +34,6 @@ test("a chunk's audit shape keeps its hole: inside the ring is solid, inside the
   const ring = [[0, 0], [20, 0], [20, 20], [0, 20]];
   const hole = [[8, 8], [8, 12], [12, 12], [12, 8]];
   const c = chunkSvg(F, 0, 4, { loops: [ring, hole], cuts: [[false, false, false, false], [false, false, false, false]], voids: [] }, P);
-  assert.ok(A.sdf(c.shape, [17, 3, 2]) < 0, "material is inside"); // off the bridge to the hole, which reads as surface
+  assert.ok(A.sdf(c.shape, [3, 3, 2]) < 0, "material is inside");
   assert.ok(A.sdf(c.shape, [10, 10, 2]) > 0, "the hole is empty");
 });

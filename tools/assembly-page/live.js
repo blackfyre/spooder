@@ -18,7 +18,7 @@ for (const root of document.querySelectorAll("[data-figure]")) {
   document.head.appendChild(sheet);
   const scope = `#${root.closest("section").id}`;
   let shownShares = "";
-  const piece = Object.fromEntries(D.order.map((id) => [id, { x: 0, v: 0, target: 0 }]));
+  const piece = Object.fromEntries(D.order.map((id) => [id, { x: 0, v: 0, target: 0, held: false }]));
   let order = nodes.map((_, i) => i);
   let mode = "assembled"; // assembled | apart | step
   let current = -1;
@@ -63,13 +63,9 @@ for (const root of document.querySelectorAll("[data-figure]")) {
     frame = 0;
     const dt = Math.min(0.05, last ? (now - last) / 1000 : 1 / 60);
     last = now;
-    let moving = false;
+    let moving = release();
     for (const state of Object.values(piece)) {
-      if (state.wait > 0) {
-        state.wait -= dt;
-        moving = true;
-        continue;
-      }
+      if (state.held) continue;
       for (let k = 0; k < SPRING.substeps; k++) {
         const h = dt / SPRING.substeps;
         state.v += ((state.target - state.x) * SPRING.stiffness - state.v * SPRING.damping) * h;
@@ -85,12 +81,39 @@ for (const root of document.querySelectorAll("[data-figure]")) {
     else last = 0;
   }
 
+  // The explode goes step by step, gated on progress rather than time: last
+  // on, first off, each step leaving once the one after it is out; first on,
+  // first back, each once the one before it is home (within SPRING.gate). So
+  // no part moves through another (solve.py checks these frames).
+  let sequence = null;
+  let goal = 0;
+  function release() {
+    if (!sequence) return false;
+    let waiting = false;
+    for (let i = 0; i < sequence.length; i++) {
+      const s = piece[sequence[i]];
+      if (!s.held) continue;
+      const prev = i ? piece[sequence[i - 1]] : null;
+      if (!prev || (!prev.held && Math.abs(prev.x - goal) <= SPRING.gate)) {
+        if (prev) {
+          // The step before arrives exactly, so the next never meets it on a tight fit.
+          prev.x = prev.target = goal;
+          prev.v = 0;
+        }
+        s.held = false;
+        s.target = goal;
+      } else waiting = true;
+    }
+    return waiting;
+  }
+
   function run() {
     if (still.matches) {
       for (const state of Object.values(piece)) {
+        if (state.held) state.target = goal;
+        state.held = false;
         state.x = state.target;
         state.v = 0;
-        state.wait = 0;
       }
       place();
       return;
@@ -126,22 +149,29 @@ for (const root of document.querySelectorAll("[data-figure]")) {
 
   function show(next) {
     if (next === "assembled" || next === "apart") {
-      const goal = next === "apart" ? 1 : 0;
+      goal = next === "apart" ? 1 : 0;
       mode = next;
-      D.order.forEach((id, k) => {
+      sequence = goal ? [...D.order].reverse() : [...D.order];
+      for (const id of D.order) {
         const s = piece[id];
-        s.target = goal;
-        s.wait = still.matches ? 0 : (goal ? k : D.order.length - 1 - k) * SPRING.stagger;
-      });
+        s.held = s.x !== goal;
+        s.target = s.x;
+      }
+      release();
     } else {
       const k = Number(next);
       const back = mode === "step" && k < current;
       mode = "step";
       current = k;
+      sequence = null;
       D.order.forEach((id, j) => {
         const s = piece[id];
-        s.wait = 0;
-        if (j < k) s.target = 0;
+        s.held = false;
+        if (j < k) {
+          // Earlier steps are home before this one moves: one step in flight at a time, as solve.py checks.
+          s.target = s.x = 0;
+          s.v = 0;
+        }
         else if (j > k) {
           s.target = 1;
           s.x = 1;

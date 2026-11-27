@@ -59,13 +59,14 @@ STL_PARTS = ["Tibia Left", "Tibia Right", "Tibia Support"]
 
 LEVEL_MERGE = 0.9  # mm: flat faces closer than this along the axis make one level
 LAYER_MIN = 0.3  # mm: thinner layers are dropped
-HOLE_CUT = 9.0  # mm: inner outlines wider than this are cut; smaller ones are drawn
+HOLE_CUT = 2.5  # mm: inner outlines wider than this are cut (a post or a screw goes through them); smaller ones are drawn
 SIMPLIFY = 0.08  # mm: outlines simplified to within this
 GRID = 12.0  # mm: layers are cut into cells this size, for depth sorting
 VOIDS = True  # draw the small holes
 # Parts whose most-flat axis is not the one they read best in layers: the
-# Servo Mount's ring stands along z, but its many small faces normal to x win.
-AXIS = {"Servo Mount": "z"}
+# Servo Mount's ring stands along z, but its many small faces normal to x win;
+# the feet lie flat against the tibia plates, their post standing along z.
+AXIS = {"Servo Mount": "z", "Foot Left": "z", "Foot Right": "z"}
 # Parts that pass through others (a servo through its plates' windows, the
 # foot shaft through the feet) are cut finer, so no cell straddles the other part.
 CELL = {"MG996R": 5.0, "Foot Shaft": 4.0, "Foot Tip": 4.0, "Servo Mount": 7.0,
@@ -312,8 +313,8 @@ def location_matrix(loc):
     return [[t.Value(i, j) for j in range(1, 5)] for i in range(1, 4)]
 
 
-def main():
-    started = time.time()
+def load_sources():
+    """Every source part by the name the page uses, and the mount's layout."""
     import layout  # noqa: PLC0415 - the mount's own module
 
     sources = {}
@@ -322,17 +323,20 @@ def main():
     for label in STL_PARTS:
         sources[label] = Mesher().read(str(STL_DIR / f"{label}.stl"))[0]
     sources["MG996R"] = import_step(str(SERVO_STEP))
-
     asm = layout.assembly()
-    mount = []
     for p in asm.parts:
         sources[f"mount/{p.name}"] = import_step(str(MOUNT / "step" / f"{p.name}.step"))
-        mount.append({"part": f"mount/{p.name}", "colour": p.colour,
-                      "placements": [matrix(g.IDENTITY)] + [location_matrix(loc) for loc in p.copies]})
-    held = []
     for h in asm.held:
         sources[f"held/{h.name}"] = h.shape
-        held.append({"part": f"held/{h.name}", "name": h.name})
+    return sources, asm
+
+
+def main():
+    started = time.time()
+    sources, asm = load_sources()
+    mount = [{"part": f"mount/{p.name}", "colour": p.colour,
+              "placements": [matrix(g.IDENTITY)] + [location_matrix(loc) for loc in p.copies]} for p in asm.parts]
+    held = [{"part": f"held/{h.name}", "name": h.name} for h in asm.held]
 
     parts, coarse = {}, {}
     detail(FINE)
