@@ -1187,6 +1187,37 @@ class Layout(unittest.TestCase):
         self.assertEqual(kinds, [("entry", 7), ("pass-through", 4)])
         self.assertTrue(any(e.name == "sensor header" for r in self.asm.routes for e in r.ends))
 
+    def test_the_t_display_s_wires_reach_its_5v_and_link_pins(self):
+        # The footprint puts 5V, GND, GPIO27 and GPIO26 on pins 1 to 4 of one
+        # row; the 5V lead and the link once ended on 3V3 and the other row.
+        import re
+        kicad = Path(__file__).resolve().parent.parent / "lilygo-t-display" / "kicad" / "TTGO_T_Display"
+        names = dict((n, name) for name, n in re.findall(
+            r'\(name "([^"]+)"[^\n]*\n\s*\(number "(\d+)"',
+            (kicad / "symbols" / "TTGO_T_Display.kicad_sym").read_text()))
+        pads = {n: float(x) for n, x in re.findall(
+            r'\(pad "(\d+)" thru_hole \w+ \(at ([-\d.]+) [-\d.]+\)',
+            (kicad / "footprints" / "TTGO_T_Display.pretty" / "TTGO-T-Display.kicad_mod").read_text())}
+        self.assertEqual([names[str(n)].split("/")[0] for n in range(1, 5)], ["5V", "GND", "GPIO27", "GPIO26"])
+        self.assertEqual(len({pads[str(n)] for n in range(1, 5)}), 1, "pins 1 to 4 on one row")
+        self.assertEqual(M.TD_PIN_5V, 1)
+        self.assertEqual(M.TD_PINS_LINK, (2, 4))
+
+        row = M.TD_HEADER_ROWS[M.TD_POWER_ROW]
+
+        def pin(n):
+            return L.td((row[0] + row[1]) / 2, row[2] + (n - 0.5) * M.TD_HEADER_PITCH)
+
+        ends = {e.name: e.region for r in self.asm.routes for e in r.ends}
+
+        def on(name, n):
+            x, y = pin(n)
+            b = ends[name]
+            return b[0] <= x <= b[1] and b[2] <= y <= b[3]
+
+        self.assertEqual([n for n in range(1, 13) if on("t-display 5v", n)], [1])
+        self.assertEqual([n for n in range(1, 13) if on("t-display link", n)], [2, 3, 4])
+
     def test_the_board_s_wire_sides_follow_the_measurements(self):
         # A wire side measured differently on the board turns its terminal,
         # and the route laid for the old side no longer reaches it.

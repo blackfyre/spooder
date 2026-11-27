@@ -40,7 +40,7 @@ Everything prints in PETG. Each file holds one copy of its part, in the robot's 
 | `print/intake-fan-holder.stl` | the intake fan's holder | 1 | white | standing, its foot on the bed, as in the file |
 | `print/exhaust-fan-holder-left.stl` | the exhaust fan's left column and cheek | 1 | white | standing, its foot on the bed, as in the file |
 | `print/exhaust-fan-holder-right.stl` | the exhaust fan's right column and cheek | 1 | white | standing, its foot on the bed, as in the file |
-| `print/t-display-holder.stl` | the T-Display's holder, a portal over the LM2596 | 1 | white | on its back: its rear face (−y) on the bed |
+| `print/t-display-holder.stl` | the T-Display's holder, a portal over the LM2596, with a slot in its right wall for the T-Display's 5V and link wires | 1 | white | on its back: its rear face (−y) on the bed |
 
 `images/print/<part>.png` shows each part as it stands on the plate. The CAD files are `step/<part>.step`, the same names. The overhang check uses each part's print orientation above; the cover's 3MF is one object of two parts, so assign the yellow filament to the inlays in the slicer.
 
@@ -85,7 +85,7 @@ The order follows what covers what: the floor screws lie under the SZBK07 and th
 8. Push the XT60 into its cradle against its back stops and tie it down; tie the fuse holder down at both ends.
 9. Screw the LM2596 onto its standoffs, and tie the diode down through its pair of holes in front of the module.
 10. Lay the wires in their routes (below) and connect the screw terminals and J6.
-11. Fit the T-Display's holder over the LM2596 and lay the T-Display on its pads between the lips, screen up.
+11. Fit the T-Display's holder over the LM2596, feeding the T-Display's 5V and link wires up through the slot in its right wall, and lay the T-Display on its pads between the lips, screen up.
 12. Fit the fans, if any, into their holders, the exhaust blowing out and the intake blowing in.
 13. Lower the cover straight down onto the deck's rim and drive its three M3 × 10 screws through the lid.
 14. Slide each bumper down onto its corner's rails until its slots stop on the wedges and its detents snap into the side walls.
@@ -101,8 +101,9 @@ Each run has a reserved route that no part enters (`routes()` in `layout.py`), r
 | `xt60 to fuse and szbk07 input` | 14–16 AWG | from the XT60's solder cups along the left side through the fuse holder to the SZBK07's input end |
 | `szbk07 output to ext` | 14–16 AWG | from the SZBK07's output end up the corridor on the right to the Servo 2040's EXT terminal, from its right edge |
 | `fused supply to lm2596` | 22–24 AWG | from the fuse holder's output beside the SZBK07's input end, along the band between the SZBK07 and the board, and up the corridor to the LM2596's input pads |
-| `lm2596 output` | 22–24 AWG | from the LM2596's output pads to the T-Display's 5V pin and, through the Schottky diode tied down in front of the module, under the board to J6's 5V pin; the only route a held part (the diode) lies in |
-| `t-display link to j6` | GND, TX, RX | from the T-Display's header row down the corridor and the band behind the board to J6 |
+| `lm2596 output` | 22–24 AWG | from the LM2596's output pads, through the Schottky diode tied down in front of the module, under the board to J6's 5V pin; the only route a held part (the diode) lies in |
+| `lm2596 output to t-display` | 22–24 AWG | from the LM2596's output pads down in front of the module, back under it and up the slot in the T-Display's holder to the T-Display's 5V pin (pin 1 of the header row by the right wall, at its USB end) |
+| `t-display link to j6` | GND, TX, RX | from the T-Display's pins 2 to 4 (GND, GPIO27, GPIO26) on the same row down the holder's slot, under the LM2596 to the corridor, and along the band behind the board to J6 |
 | `servo leads` | 18 servo plugs | from the servo header in front of the board down through the two lead slots to the open frame below |
 | `end-stop wires` | 7 (six end-stops and their ground) | up through the end-stop entry in the corridor to the sensor header, from its right edge |
 | `imu to j6` | 4 | from the LSM6DSO's rear edge under the board into the band, and up to J6 |

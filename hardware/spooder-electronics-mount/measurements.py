@@ -320,6 +320,18 @@ TD_UNDERSIDE_TALLEST = 3.4
 # The model's pins and spacers stand out of the -z face to z -8.5; the mount
 # keeps both faces clear along these strips. Source: T-Display.step.
 TD_HEADER_ROWS = ((-25.17, -22.63, 14.83, 45.31), (-2.26, 0.28, 14.83, 45.31))
+# Each row is 12 pins at this pitch, numbered from its y0 end (the USB end,
+# by the buttons): pin n spans y0 + (n - 1) * pitch to y0 + n * pitch. Row 0
+# carries 5V (pin 1), GND (2), GPIO27 (3) and GPIO26 (4): the link's TX, RX
+# and ground are pins 2 to 4. Source: hardware/lilygo-t-display/kicad (the
+# footprint's pads 1 to 4, next to its USB end, and the symbol's pin names)
+# and eagle/TTGO-TDisplay.lbr, which agree; seen screen up with the USB end
+# towards the viewer, that row is on the right, the model's row 0.
+TD_HEADER_PITCH = 2.54
+TD_HEADER_PINS = 12
+TD_POWER_ROW = 0
+TD_PIN_5V = 1
+TD_PINS_LINK = (2, 4)  # GND, GPIO27 (TX), GPIO26 (RX)
 # How far the pins and spacers stand out on the -z face, from the PCB's +z
 # face (the model's z 0). Source: T-Display.step, the pins' lowest z.
 TD_HEADER_PIN_DEPTH = 8.5

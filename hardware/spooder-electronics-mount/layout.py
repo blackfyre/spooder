@@ -34,7 +34,7 @@ from __future__ import annotations
 
 import math
 
-from build123d import Align, Axis, Cone, Location, Plane, Polygon, Solid, Sphere, extrude
+from build123d import Align, Axis, Cone, Keep, Location, Plane, Polygon, Solid, Sphere, extrude
 
 import measurements as M
 from model import (FANS, IMU, J6, LM2596_OUTPUT_ROUTE, SCHOTTKY, SENSOR_HEADER, SERVO_2040, SIDES, SZBK07, AirChannel,
@@ -525,6 +525,10 @@ def measurement_failures() -> list[str]:
         failures.append(f"LM2596_HOLE_D {M.LM2596_HOLE_D} is too small for its M{LM2596_SCREW_D:g} screws")
     if M.LSM6DSO_HOLE_D < IMU_SCREW_D:
         failures.append(f"LSM6DSO_HOLE_D {M.LSM6DSO_HOLE_D} is too small for its M{IMU_SCREW_D:g} screws")
+    for row in M.TD_HEADER_ROWS:
+        if abs(row[3] - row[2] - M.TD_HEADER_PINS * M.TD_HEADER_PITCH) > 0.05:
+            failures.append(f"TD_HEADER_ROWS {row} is not {M.TD_HEADER_PINS} pins at {M.TD_HEADER_PITCH}: "
+                            "td_pins() places the 5V and link wires by pin number")
     length, d = M.SCHOTTKY_BODY
     if d > M.SCHOTTKY_SLEEVE_D or length > M.SCHOTTKY_SLEEVE_LENGTH:
         failures.append(f"SCHOTTKY_BODY {M.SCHOTTKY_BODY} does not fit its sleeve "
@@ -614,6 +618,25 @@ def td_terminal(row: int, name: str, y_range: tuple[float, float] | None = None)
     return Terminal(name, "t-display", b, (0.0, 0.0, -1.0))
 
 
+def td_pins(first: int, last: int) -> tuple[float, float]:
+    """The robot-frame y range of the header's pins first to last (numbered
+    from the USB end, measurements' TD_HEADER_PITCH)."""
+    y0 = M.TD_HEADER_ROWS[M.TD_POWER_ROW][2]
+    a, b = td(0.0, y0 + (first - 1) * M.TD_HEADER_PITCH)[1], td(0.0, y0 + last * M.TD_HEADER_PITCH)[1]
+    return min(a, b), max(a, b)
+
+
+def td_wire_slot() -> tuple[float, float, float, float, float]:
+    """Where the 5V and link wires leave the power row's pins 1 to 4: down
+    beside the LM2596 through the holder's plate and right wall, to under the
+    module. Returns (x0, y0, y1, z0, z1): the slot's inner side (the row's
+    inner edge), its y range (the pins'), its floor (TD_SLOT_UNDER under the
+    LM2596) and its top (the holder's plate)."""
+    y0, y1 = td_pins(M.TD_PIN_5V, M.TD_PINS_LINK[1])
+    x0 = td_terminal(M.TD_POWER_ROW, "x").region[0] - 2 * TOUCH
+    return x0, y0 - TOUCH, y1 + TOUCH, LM_BOX[4] - TD_SLOT_UNDER, TDH_PLATE_Z1
+
+
 def imu() -> Held:
     """The breakout's envelope, clear above its mounting holes."""
     shape = box6(IMU_BOX)
@@ -666,11 +689,20 @@ def routes(t: dict[str, Terminal]) -> list[Route]:
     left_strip_cups = (col[0], S2_X0 - 0.35, XT_CUPS[2] - 0.5, XT_CUPS[3] + 0.5, RZ0, XT_BODY[5] + 0.5)
     fuse_rear = (FUSE_BOX[0], col[1], FUSE_BOX[2] - 3.0, FUSE_BOX[2] - FIT, RZ0, FUSE_BOX[5] + 1.0)
     lm_in = (COR_X[0], LM_BOX[1], LM_BOX[2] - 4.0, LM_BOX[2] - TOUCH, RZ0, LM_WIRE_Z1)
-    # Up to the inner header row, clear of the LM2596's boss beside it.
-    td_link = (COR_X[0], td_terminal(1, "x").region[1] + 0.02, *td_terminal(1, "x").region[2:4], RZ0, cz1)
     out_front = (COR_X[0], LM_BOX[1], LM_BOX[3] + TOUCH, OUT_FRONT_Y1, RZ0, LM_WIRE_Z1)
-    td_x = td_terminal(0, "x").region
-    out_td = (td_x[1] - 6.0, td_x[1] + 0.3, LM_BOX[3] + TOUCH, LM_BOX[3] + 6.1, RZ0, cz1)
+    # The T-Display's 5V and link wires: up the slot in its holder to the
+    # power row's pins 1 to 4 (td_wire_slot), the slot's lower part beside
+    # the LM2596, its upper part over the module up to the board; from its
+    # foot, under the LM2596 to the corridor (the link) and to the front of
+    # the module (5V, clear of its front standoff).
+    sx0, sy0, sy1, sz0, _ = td_wire_slot()
+    wy = (sy0 + TOUCH, sy1 - TOUCH)
+    slot_up = [(LM_BOX[1] + TOUCH, INNER_X - TOUCH, *wy, sz0 + TOUCH, cz1),
+               (sx0 + TOUCH, INNER_X - TOUCH, *wy, LM_BOX[5] + TOUCH, cz1)]
+    under_lm = (COR_X[0], INNER_X - TOUCH, *wy, sz0 + TOUCH, LM_BOX[4] - TOUCH)
+    fx, fy = lm(*M.LM2596_HOLES[1])
+    front_5v = (LM_BOX[0], LM_BOX[1], LM_BOX[3] + TOUCH, DIODE_Y - M.SCHOTTKY_SLEEVE_D / 2 - TOUCH, RZ0, LM_WIRE_Z1)
+    under_5v = (fx + LM_BOSS_D / 2 + FIT + TOUCH, LM_BOX[1], wy[0], LM_BOX[3] + 1.0, RZ0, LM_BOX[4] - TOUCH)
     lead_x = (t["servo header"].region[0] - 0.25, t["servo header"].region[1] + 0.25)
     plug_top = S2_Z1 + M.SERVO_PLUG_HEIGHT
     # The LM2596's output to J6 runs under the board, clear of the IMU and the
@@ -702,13 +734,16 @@ def routes(t: dict[str, Terminal]) -> list[Route]:
         ], ends=(fuse_terminal("out"), lm_terminal("input"))),
         Route.of(LM2596_OUTPUT_ROUTE, [
             out_front,
-            out_td,
             (j6x[0] - 0.2, COR_X[1] + 3.0, *under_y, RZ0, under_z1),
             (j6x[0] - 0.2, j6x[0] + 6.2, BAND_Y[0] - RIB_T - TOUCH - 0.1, under_y[1], RZ0, under_z1),
             (j6x[0] - 0.2, j6x[0] + 6.2, BAND_Y[0] - RIB_T - TOUCH - 0.1, S2_Y0 - TOUCH, RZ0, top),
-        ], ends=(lm_terminal("output"), t["j6 5v"], td_terminal(0, "t-display 5v", (LM_BOX[3] + 0.2, LM_BOX[3] + 1.6)))),
-        Route.of("t-display link to j6", [td_link, corridor, band, j6_approach],
-                 ends=(td_terminal(1, "t-display link"), t["j6"])),
+        ], ends=(lm_terminal("output"), t["j6 5v"])),
+        # A lead of its own from the output pads, with no diode in it.
+        Route.of("lm2596 output to t-display", [front_5v, under_5v, (under_5v[0], *under_lm[1:]), *slot_up],
+                 ends=(lm_terminal("output"),
+                       td_terminal(M.TD_POWER_ROW, "t-display 5v", td_pins(M.TD_PIN_5V, M.TD_PIN_5V)))),
+        Route.of("t-display link to j6", [*slot_up, under_lm, corridor, band, j6_approach],
+                 ends=(td_terminal(M.TD_POWER_ROW, "t-display link", td_pins(*M.TD_PINS_LINK)), t["j6"])),
         Route.of("servo leads", [
             # Over the header, and on past the board's edge, above its PCB, into the drop to the slots.
             (*lead_x, t["servo header"].region[2] - 0.3, S2_Y0 + M.S2040_BOARD[1] + 0.6, S2_Z1 + TOUCH, plug_top),
@@ -973,6 +1008,9 @@ def above(origin: tuple[float, float, float], normal: tuple[float, float, float]
 TDH_LIP_T = 1.6  # Source: chosen, four perimeters.
 TDH_LIP_H = 2.0  # the lips' top above the board's underside, higher than the lid lets it rise. Source: chosen.
 TDH_REAR_Y0 = -34.4  # the rear wall's back, clear of the rear-right cover post. Source: chosen.
+# The wire slot's floor under the LM2596's underside: room for the 5V and
+# link wires to turn in under the module. Source: chosen.
+TD_SLOT_UNDER = 6.0
 
 
 def td_holder() -> tuple[Part, list[Foot]]:
@@ -980,8 +1018,9 @@ def td_holder() -> tuple[Part, list[Foot]]:
     face = TD_Z0 - TOUCH  # the pads' tops, under the board's underside
     top = TD_Z0 + TDH_LIP_H
     pz0, pz1 = TDH_PLATE_Z0, TDH_PLATE_Z1
-    x0 = td_terminal(1, "x").region[1] + 0.02 + TOUCH  # clear of the T-Display's link route
-    x_front = (40.0 + FIT + TOUCH, td_terminal(0, "x").region[1] - 6.0 - TOUCH)  # clear of the air channel and the 5V wire
+    x0 = td_terminal(1, "x").region[1] + 0.02 + TOUCH  # clear of the inner header row's underside
+    ex1 = td_box(*M.TD_BARE[0], 0, 0)[1]
+    x_front = (40.0 + FIT + TOUCH, ex1 - FIT)  # clear of the air channel, to the end strip's far side
     xw = (LM_BOX[1] + FIT + TOUCH, INNER_X)  # the right wall
     yr = (TDH_REAR_Y0, LM_BOX[2] - 4.0 - TOUCH)  # the rear wall, behind the LM2596's input route
     zf = POCKET_Z + TOUCH
@@ -991,11 +1030,8 @@ def td_holder() -> tuple[Part, list[Foot]]:
     sx, sy = lm(*M.LM2596_HOLES[0])
     r = LM_BOSS_D / 2 + FIT
     shape = shape - box(xw[0] - 1.0, sx + r, sy - r, sy + r, zf - 1.0, LM_BOX[4] + FIT)
-    # The plate, short of the 5V wire up to the board's pin: the notch for it
-    # runs out through the plate's front end, so nothing hangs beyond it as
-    # printed (up +y).
+    # The plate.
     shape = shape + box(x0, xw[1], yr[0], pcb[3] + FIT - TOUCH, pz0, pz1)
-    shape = shape - box(x_front[1], xw[1] + 1.0, LM_BOX[3] - TOUCH, pcb[3] + FIT + 1.0, pz0 - 1.0, pz1 + 1.0)
     # The rear block, its front face the rear lip.
     shape = shape + box(x0, xw[1], yr[0], pcb[2] - FIT, pz1 - EMBED, top)
     # The pads: their tops FIT inside the bare spots, their rear faces at 45 degrees.
@@ -1012,8 +1048,29 @@ def td_holder() -> tuple[Part, list[Foot]]:
     notch = lip0 - y1  # down at 45 degrees from the pad's front edge to the lip's inner face
     shape = shape + yz_prism([(y0 + face - pz1 + EMBED, pz1 - EMBED), (y0, face), (y1, face), (lip0, face - notch),
                               (lip0, top), (lip1, top), (lip1, pz1 - EMBED)], x_front[0], x_front[1])
+    shape = shape - td_slot_cut()
     return Part("t-display-holder", shape & cavity(TOUCH), "holder", (0.0, 1.0, 0.0), "white",
                 held_down=POCKET_DEPTH, carries=("t-display",)), feet
+
+
+def td_slot_cut() -> Solid:
+    """The slot the T-Display's 5V and link wires run down (td_wire_slot),
+    cut through the holder's plate and right wall down to TD_SLOT_UNDER under
+    the LM2596; the wall's foot stays whole under it. Beyond the slot (up, as
+    printed) the holder closes again at 45 degrees, nothing hanging over
+    air: the wall rising from its foot, and the plate, with the wall below
+    it, growing out of the plate's inner part (a face looking down at about
+    35 degrees from upright)."""
+    sx0, sy0, sy1, sz0, sz1 = td_wire_slot()
+    x1 = INNER_X + 1.0
+    core = box(sx0, x1, sy0, sy1, sz0, sz1 + 1.0)
+    rise = sz1 + 1.0 - sz0 + (x1 - sx0)  # beyond this the 45-degree faces have closed it
+    # Above the wall's 45-degree rise from its foot ...
+    ahead = yz_prism([(sy1, sz0), (sy1 + rise, sz0 + rise), (sy1, sz0 + rise)], sx0, x1)
+    # ... and ahead of the plane through the slot's top inner edge at 45
+    # degrees in x and in z: (x - sx0) + (sz1 - z) > y - sy1.
+    ahead = ahead.split(Plane(origin=(sx0, sy1, sz1), x_dir=(1, 1, 0), z_dir=(1, -1, -1)), keep=Keep.TOP)
+    return core + ahead
 
 
 def yz_prism(pts, x0: float, x1: float) -> Solid:
