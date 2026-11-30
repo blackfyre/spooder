@@ -17,6 +17,10 @@ All notable changes to Spooder are recorded here. The format follows [Keep a Cha
 - **The bridge's power page shows 100 ms extremes.** Each 100 ms sample of the 60 s history is the lowest voltage and highest current of every telemetry window since the previous sample, so MIN, MAX and the traces show the peaks between frames; the note reads `100 MS EXTREMES · 60 S`. The drive bars' held peak and low follow the same window extremes, and with no new frame the held mark falls back as before instead of being re-armed by the repeated one.
 - **The handheld's leave keeps up with 25 Hz.** The bridge link's 75 frames per second wrap the 8-bit sequence's half-range in about 1.7 s, so a leave that compared every frame with the one at the press would stop counting newer frames and wait the full 3 s. The leave now advances its reference to each newer frame it takes during the wait, and is confirmed on time.
 
+### Removed
+
+- **Bridge rumble, Bluetooth boot mode and switch notice in `core/`** (change `waveshare-bridge`, stage 1). `core/gamepad_mapping/rumble` and its tests are gone; `drive_mode` decides only between WiFi drive and setup mode; the emergency stop the bridge's command frames carry is the handheld's flag in WiFi drive and none in setup mode; the bridge screen drops the gamepad, its battery and the switch notice, and the setup screen's e-stop line shows the robot's latched emergency-stop fault from fresh telemetry (`E-stop: --` without it).
+
 ### Fixed
 
 - **Parametric parts' deviation gate meshes to its stated tolerance.** `hardware/parametric-reference-parts/gates.py` meshed each part through build123d's `tessellate`, whose 0.005 mm tolerance is relative to each edge's size, so on long arc walls the part's mesh stood up to 0.09 mm inside the true surface and the gate measured its own mesh. It now meshes with an absolute 0.005 mm deflection, which a unit test on an r 250 mm arc holds; every existing part still passes, and the folder README's mirrored-pair example, worst chord error and exception format are corrected.
