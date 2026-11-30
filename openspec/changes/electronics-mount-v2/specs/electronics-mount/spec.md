@@ -52,14 +52,15 @@ Each cable run SHALL have a reserved route that no printed or held part enters, 
 - the + splitter to the switch, and the switch to the servo converter's input;
 - the − splitter to the servo converter's input;
 - the servo converter's output to the Servo 2040's EXT terminal;
-- the + splitter to the buck's input, and the buck's input and output negatives to a J6 logic GND pin;
-- the buck's output to J6 pin 17 (through the Schottky diode) and to the bridge's 5 V (VBUS) header pin;
+- the + splitter to the buck's input, the buck's input negative to J6 pin 1 and its output negative to J6 pin 3 (both logic GND);
+- the buck's output to J6 pin 17 (through the Schottky diode), and through the bridge feed's disconnect connector to the bridge's 5 V (VBUS) header pin;
+- the buck's output, before the Schottky diode, to the fans' positives, and the fans' negatives to the buck's output negative;
 - the bridge's GPIO17 TX header pin to J6 pin 13 (GPIO21, the robot's RX), its GPIO18 RX header pin to J6 pin 14 (GPIO20, the robot's TX), and its GND header pin to J6 pin 16;
 - the sense lead from the + splitter through the divider to J6's A2 (GPIO28) pin, with the divider's ground from J6's GND pin 16;
 - the 18 servo leads from below the deck to their headers;
-- the sensor wires: the six end-stop signal wires and their ground to the sensor header, and the I²C sensors' wires to J6.
+- the sensor wires: the six end-stop signal wires and their ground to the sensor header, and the I²C sensors' wires to J6 pins 10 (GPIO26, SDA), 9 (GPIO27, SCL), 12 (GPIO19, INT), 15 (3V3) and 5 (GND).
 
-Each route SHALL end at the terminals this list names, and the build SHALL fail, naming the route, when a route ends elsewhere. Each route SHALL reach its terminal from the side that terminal takes its wires from; at the bridge's header, that is the space behind the board, where the jumpers' plugs stand straight out of the header with their wires bent. Wherever a 12 AWG wire turns in its route, the bend's inner radius SHALL be at least the radius the documentation states for that wire. Every cable-tie hole and wire slot through the deck SHALL open onto at least 1.5 mm of free space under the deck, measured on the frame top's model.
+Each route SHALL end at the terminals this list names, and the build SHALL fail, naming the route, when a route ends elsewhere. No J6 pin SHALL take more than two wires, and the build SHALL fail, naming the pin, when more routes end at one. Each route SHALL reach its terminal from the side that terminal takes its wires from; at the bridge's header, that is the space behind the board, where the jumpers' plugs stand straight out of the header with their wires bent. Wherever a 12 AWG wire turns in its route, the bend's inner radius SHALL be at least the radius the documentation states for that wire. Every cable-tie hole and wire slot through the deck SHALL open onto at least 1.5 mm of free space under the deck, measured on the frame top's model.
 
 #### Scenario: Routes kept clear
 - **WHEN** the routes are checked
@@ -85,7 +86,7 @@ The cover SHALL be fastened with M3 screws into heat-set inserts. It SHALL lift 
 
 #### Scenario: Running with the cover off
 - **WHEN** the cover is off and the battery is plugged in
-- **THEN** a USB-C cable plugs into the Servo 2040 and another into the bridge without touching any part, a TF card goes in and out of the bridge's slot, and the robot runs
+- **THEN** a USB-C cable plugs into the Servo 2040 and, once the bridge's 5 V feed is disconnected, another into the bridge, without touching any part, a TF card goes in and out of the bridge's slot, and the robot runs
 
 #### Scenario: Pressing BOOT with the cover on
 - **WHEN** the cover is on and the operator presses the BOOT button's position from outside
@@ -204,11 +205,11 @@ The battery inlet and the servo power switch SHALL be held in a power panel. The
 - **THEN** they lie inside the legs' keep-clear region
 
 ### Requirement: Power chain with the servos switched off
-The mount's routes and terminals SHALL carry this power chain: the inlet, the fuse, the + splitter, the switch, the servo converter, and the Servo 2040's servo terminals, with the pack's negative through the − splitter. The buck converter SHALL take its input from the + splitter, before the switch, and SHALL return its input and output negatives to the Servo 2040's logic ground on J6. The pack's negative SHALL reach the Servo 2040 only through the − splitter, the servo converter and the screw terminals, so that no logic wire carries servo return current; the build SHALL fail, naming the route, when any route other than the inlet's negative and the servo converter's input ends at the − splitter. The buck SHALL feed both the Servo 2040's logic, on J6 pin 17 through the Schottky diode, and the bridge's 5 V (VBUS) header pin. The bridge board joins its USB-C VBUS to that header pin with nothing to block back-feed, so the bridge's 5 V feed SHALL have a plug or connector on its route that disconnects it, reachable with the cover off, and the documentation SHALL state that the feed is disconnected before the bridge's USB-C port goes to a computer. The divider SHALL take the pack voltage from the + splitter, before the switch. With the battery plugged in and the switch off, the Servo 2040 and the bridge SHALL stay powered, and the servo terminals SHALL carry no voltage.
+The mount's routes and terminals SHALL carry this power chain: the inlet, the fuse, the + splitter, the switch, the servo converter, and the Servo 2040's servo terminals, with the pack's negative through the − splitter. The buck converter SHALL take its input from the + splitter, before the switch, and SHALL return its input and output negatives to the Servo 2040's logic ground on J6. The pack's negative SHALL reach the Servo 2040 only through the − splitter, the servo converter and the screw terminals, so that no logic wire carries servo return current; the build SHALL fail, naming the route, when any route other than the inlet's negative and the servo converter's input ends at the − splitter. The buck SHALL feed both the Servo 2040's logic, on J6 pin 17 through the Schottky diode, and the bridge's 5 V (VBUS) header pin. The bridge board joins its USB-C VBUS to that header pin with nothing to block back-feed, so the bridge's 5 V feed SHALL have an inline connector on its route that disconnects it, outside the bridge board's footprint and reachable with the cover off without reaching under the board; the build SHALL fail when a part enters that connector's access envelope; and the documentation SHALL state that the feed is disconnected before the bridge's USB-C port goes to a computer. The divider SHALL take the pack voltage from the + splitter, before the switch. With the battery plugged in and the switch off, the Servo 2040 and the bridge SHALL stay powered, and the servo terminals SHALL carry no voltage. With the switch off the Servo 2040's reverse-polarity FET (Q2, gated from the servo supply) is off and the logic return current crosses its body diode, so the documentation SHALL state how far the reported pack voltage then lies below a meter's reading, as measured at the fit check.
 
 #### Scenario: Servos switched off
 - **WHEN** the battery is plugged in and the switch is off
-- **THEN** the Servo 2040 and the bridge run and link, the robot's telemetry still reports the pack voltage, and the servo terminals read 0 V
+- **THEN** the Servo 2040 and the bridge run and link, the robot's telemetry still reports the pack voltage, the servo terminals read 0 V, and the difference between the reported pack voltage and a meter's reading is recorded in the documentation
 
 #### Scenario: Logic negative on the − splitter
 - **WHEN** the layout ends the buck's negative route at the − splitter
@@ -224,7 +225,7 @@ The mount's routes and terminals SHALL carry this power chain: the inlet, the fu
 
 #### Scenario: Flashing the bridge
 - **WHEN** the cover is off and the bridge's USB-C port is to be connected to a computer
-- **THEN** the bridge's 5 V feed is first disconnected at its plug or connector without tools or soldering, the computer is connected, and the feed is reconnected after the computer is unplugged
+- **THEN** the bridge's 5 V feed is first disconnected at its inline connector without tools or soldering, and without reaching under the board, the computer is connected, and the feed is reconnected after the computer is unplugged
 
 ### Requirement: Bridge screen in a recessed bezel
 The bridge's screen SHALL show through a window in the lid, recessed below the lid's top inside a bezel whose sides slope at 45° to the lid. The window's opening at the screen SHALL be no smaller than the screen's active area. The screen SHALL sit below the bumpers' tops, and below the lid's top by at least the bezel depth the documentation states. The board SHALL rest on supports that bear only where the board has no parts. Pressing the screen SHALL NOT move the board.
@@ -253,7 +254,7 @@ The mount's markings SHALL be flush inlays or engravings, never raised on a face
 - **THEN** the switch's on and off positions and the words for servo power are marked next to the rocker
 
 ### Requirement: Splitter polarity
-Battery + and battery − SHALL each have their own WAGO 221-420 block: the + splitter and the − splitter. All ten clamps of a 221-420 are one potential, so one block SHALL never carry both polarities. Before the first wiring, a continuity check SHALL confirm that all ten clamps of each block are common. Each block SHALL sit in its own pocket, which seats it only with its levers towards the access side. A printed wall at least as high as the blocks SHALL separate the two pockets. The deck SHALL be marked `+` in orange beside the + splitter's pocket and `−` beside the − splitter's, each pocket on the side of the inlet's terminal of the same polarity, and the + splitter SHALL also carry an orange mark. The build SHALL check that every positive route ends at the + splitter and every negative route at the − splitter, and SHALL fail, naming the route, when a route ends at the other block.
+Battery + and battery − SHALL each have their own WAGO 221-420 block: the + splitter and the − splitter. All ten clamps of a 221-420 are one potential, so one block SHALL never carry both polarities. Before the first wiring, a continuity check SHALL confirm that all ten clamps of each block are common. Each block SHALL sit in its own pocket, which seats it only with its levers towards the access side. A printed wall at least as high as the blocks SHALL separate the two pockets. The deck, a single-colour part, SHALL carry an engraved `+` beside the + splitter's pocket and an engraved `−` beside the − splitter's, each pocket on the side of the inlet's terminal of the same polarity, and the + splitter block itself SHALL carry an orange mark (paint or tape, not a printed part). The build SHALL check that every positive route ends at the + splitter and every negative route at the − splitter, and SHALL fail, naming the route, when a route ends at the other block.
 
 #### Scenario: Route to the wrong block
 - **WHEN** the layout ends a positive route at a clamp of the − splitter
@@ -268,7 +269,7 @@ Battery + and battery − SHALL each have their own WAGO 221-420 block: the + sp
 - **THEN** the two pockets are separated by a wall at least as high as the blocks, and each is marked with its polarity
 
 ### Requirement: Heat-set insert holes
-Every hole that takes one of the ordered M3 × 4.6 × 4.0 heat-set inserts (knurl Ø4.6, core Ø4.00, lead-in Ø3.9, length 4.0, per the insert's datasheet) SHALL be a tapered cavity, as Markforged's heat-set insert guide describes: the depth of the insert (4.0 mm), Ø4.00 at the mouth (the insert's core) narrowing to Ø3.90 at the bottom (its lead-in), so the plastic the insert melts and displaces is pushed in round its knurl. Below the cavity a relief hole of the screw's clearance diameter (Ø3.4) SHALL continue at least 1.0 mm, for the screw's tip and the excess plastic. The cavity's mouth SHALL have no chamfer, so the installed insert sits flush with the face. At least 2.0 mm of material SHALL surround the cavity on every side and below it; where a part cannot give 2.0 mm, the design SHALL say why and use a smaller insert. A cavity whose axis is vertical as printed SHALL be preferred; a cavity whose axis is horizontal as printed SHALL be a teardrop pointing up as printed, as every horizontal hole is. Where a joint is pulled hard, the insert SHOULD go in from the side away from the mating part, so the load seats the insert's taper against the cavity's. The diameters and depths SHALL be named measurements, so the test print in the hardware checks can correct them. The build SHALL check each insert cavity's mouth and bottom diameters, depth, relief hole and surrounding material, and SHALL fail naming the cavity that misses one.
+Every hole that takes one of the ordered M3 × 4.6 × 4.0 heat-set inserts (knurl Ø4.6, core Ø4.00, lead-in Ø3.9, length 4.0, per the insert's datasheet) SHALL be a tapered cavity, as Markforged's heat-set insert guide describes: the depth of the insert (4.0 mm), Ø4.00 at the mouth (the insert's core) narrowing to Ø3.90 at the bottom (its lead-in), so the plastic the insert melts and displaces is pushed in round its knurl. Below the cavity a relief hole of the screw's clearance diameter (Ø3.4) SHALL continue at least 1.0 mm, for the screw's tip and the excess plastic. The cavity's mouth SHALL have no chamfer, so the installed insert sits flush with the face. At least 2.0 mm of material SHALL surround the cavity on every side, and below the relief hole's end unless the relief hole runs through the part; where a part cannot give 2.0 mm, the design SHALL say why and use a smaller insert. A cavity whose axis is vertical as printed SHALL be preferred; a cavity whose axis is horizontal as printed SHALL be a teardrop pointing up as printed, as every horizontal hole is. Where a joint is pulled hard, the insert SHOULD go in from the side away from the mating part, so the load seats the insert's taper against the cavity's. The diameters and depths SHALL be named measurements, so the test print in the hardware checks can correct them. Every such cavity SHALL be declared by name in the design, and every screw position that takes such an insert SHALL have one. The build SHALL check each declared cavity's mouth and bottom diameters, depth, relief hole and surrounding material, and SHALL fail naming the cavity that misses one, or naming the screw position that has no declared cavity.
 
 #### Scenario: Cavity without its taper
 - **WHEN** an insert cavity is modelled as a straight Ø4.00 bore
@@ -281,3 +282,7 @@ Every hole that takes one of the ordered M3 × 4.6 × 4.0 heat-set inserts (knur
 #### Scenario: Thin wall round an insert
 - **WHEN** an insert cavity sits 1.6 mm from a part's outer face
 - **THEN** the insert-hole check fails, naming the cavity and the 2.0 mm minimum
+
+#### Scenario: Insert position without a declared cavity
+- **WHEN** a screw position that takes an M3 × 4.6 × 4.0 insert has no declared insert cavity, for example a bumper's hole drawn as a straight Ø4.4 bore
+- **THEN** the insert-hole check fails, naming the screw position
