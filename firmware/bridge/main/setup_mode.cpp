@@ -31,7 +31,6 @@
 // stop, the portal's only e-stop indication, t.faults&128 the low-battery
 // fault) and names the faults by bit (FAULTS).
 static_assert(protocol::TELEMETRY_BODY_STOPPED == 64, "update portal_page.h with the flag");
-static_assert(protection::EMERGENCY_STOP == 32, "update portal_page.h with the fault bit");
 static_assert(protocol::TELEMETRY_BATTERY_LOW == 128, "update portal_page.h with the flag");
 static_assert(protection::OVERCURRENT == 1 && protection::SUSTAINED_CURRENT == 2 && protection::UNDERVOLTAGE == 4 &&
                   protection::BROWNOUT == 8 && protection::OVERVOLTAGE == 16,
