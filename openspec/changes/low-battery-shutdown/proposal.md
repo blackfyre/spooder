@@ -7,7 +7,7 @@ The robot senses only the BEC's 6 V output, never the 2S pack behind it, so it w
 ## What Changes
 
 - The robot judges the battery voltage that `telemetry-v5` measures, per cell, for a configured cell count (2S now), averaged over 1 s:
-  - below the **warning** voltage (3.60 V per cell) for 5 s, it raises a **low-battery warning**;
+  - below the **warning** voltage (3.60 V per cell), it raises a **low-battery warning**: while the body runs, after 5 s below it; while the body is not running, as soon as the first full 1 s average is below it;
   - below the **shutdown** voltage (3.50 V per cell) for 5 s, it latches a new protection fault, the **low-battery fault** (fault bit 7). The fault forces Sleep: the body folds its legs and servo output then stops, as for the existing undervoltage fault.
   - **Start gate:** while a battery is connected, the body starts (at power-up, or a restart after a stop) only once a full 1 s average is at or above the warning voltage and the warning is not raised. A low pack (below 3.60 V per cell at rest) never moves the robot, whatever is requested, and the front-ends show the warning telling the operator to charge it. Once the warning has been raised, a restart needs the restore voltage, so a pack resting just above the gate cannot cycle between starting and stopping. A running body is not affected by the gate.
   - The warning and the fault's condition end only once the averaged voltage reaches the **restore** voltage (3.80 V per cell), which a rested flat pack does not reach and a charged pack does. The fault then still needs a clear request, and the body a new mode request, as for every fault. A restart clears both.

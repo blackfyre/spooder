@@ -85,7 +85,7 @@ With no battery measurement configured, battery protection SHALL be inactive: it
 - **THEN** the status line reports no battery, and no battery warning or fault occurs
 
 ### Requirement: Low-battery indication
-The low-battery fault SHALL have its own LED indication, distinct from every other fault's, and SHALL be reported once on the debug output when it latches, with the averaged battery voltage that caused it, per cell and for the pack, and the instruction to unplug the battery. The warning SHALL be reported once on the debug output when it is raised and when it ends, with the instruction to charge the battery. A start held by the start gate SHALL be reported once per held request, with the averaged battery voltage and the instruction to charge the battery.
+The low-battery fault SHALL have its own LED indication, distinct from every other fault's, and SHALL be reported once on the debug output when it latches, with the averaged battery voltage that caused it, per cell and for the pack, and the instruction to unplug the battery. The warning SHALL be reported once on the debug output when it is raised and when it ends, with the instruction to charge the battery. A start held by the start gate SHALL be reported once per held start attempt, with the averaged battery voltage and the instruction to charge the battery; a start attempt is a mode request with a new request sequence number, so a request repeated with the same sequence number is not reported again, and a new attempt is reported at most once a second.
 
 #### Scenario: Shutdown reported
 - **WHEN** the low-battery fault latches
