@@ -66,6 +66,26 @@ func readyPage(device bool, network, addr string) startPage {
 	return startPage{kicker: "READY", message: on + " Nothing is sent until you press A to drive.", keys: readyKeys}
 }
 
+// eventSink takes SDL events: the pad, which reopens the controller when
+// one is added or removed.
+type eventSink interface{ event(sdl.Event) bool }
+
+// discardPresses empties SDL's queue after a start check. The check blocks
+// the main thread, so the presses queued meanwhile were made while the
+// check showed, not the screen it leads to: acted on, an A pressed during
+// the check would drive as soon as the ready state appeared. Every event
+// still reaches sink (controllers added or removed); a quit (Menu, Escape,
+// a signal) is kept and reported.
+func discardPresses(sink eventSink) (quit bool) {
+	for ev := sdl.PollEvent(); ev != nil; ev = sdl.PollEvent() {
+		sink.event(ev)
+		if startEvent(ev) == inQuit {
+			quit = true
+		}
+	}
+	return quit
+}
+
 // startEvent reads one SDL event on the start and settings screens (design
 // D6): presses of A, B, X and the D-pad, and Menu, closing the window or
 // Escape to quit; on a desktop keyboard Enter is A, Backspace B, X X and the

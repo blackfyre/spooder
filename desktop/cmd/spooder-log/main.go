@@ -246,6 +246,9 @@ func eventRow(e sessionlog.Event) []string {
 	return row
 }
 
+// csvMode is a written CSV file's mode.
+const csvMode = 0o644
+
 // writeWhole writes a table to path whole: to a temporary file in its
 // directory, synced, then renamed over path.
 func writeWhole(path string, t *table) error {
@@ -270,6 +273,11 @@ func writeWhole(path string, t *table) error {
 		}
 	}()
 	if _, err := f.Write(b.Bytes()); err != nil {
+		return err
+	}
+	// CreateTemp makes the file readable by its owner only; a CSV is
+	// shared like any file the user writes.
+	if err := f.Chmod(csvMode); err != nil {
 		return err
 	}
 	if err := f.Sync(); err != nil {

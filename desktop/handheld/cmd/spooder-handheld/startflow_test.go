@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/veandco/go-sdl2/sdl"
+
 	"github.com/blackfyre/spooder/desktop/handheld/internal/app"
 	"github.com/blackfyre/spooder/desktop/handheld/internal/feedback"
 	"github.com/blackfyre/spooder/desktop/handheld/internal/padmap"
@@ -445,3 +447,62 @@ func TestHeldAIgnoredWhenDrivingStarts(t *testing.T) {
 	cancel()
 	<-runErr
 }
+
+// A press queued while a check runs does not act on the screen the check
+// leads to: the flow discards it as soon as the check returns, before the
+// result shows, so an A pressed during the check does not drive; a quit
+// among those presses quits, holding nothing.
+func TestPressesDuringACheckDiscarded(t *testing.T) {
+	r := newFlowRig(t, "spooder-drive-1a2b")
+	start := r.flow.start
+	returned, discarded := false, false
+	r.flow.start = func(ctx context.Context) (*app.Session, error) {
+		s, err := start(ctx)
+		returned = true
+		return s, err
+	}
+	r.flow.afterCheck = func() bool {
+		if !returned || r.flow.m.state != startChecking {
+			t.Errorf("presses discarded before the check returned, or after its result showed (%v)", r.flow.m.state)
+		}
+		discarded = true
+		return false
+	}
+	if s, done := r.flow.check(context.Background()); s != nil || done || !discarded {
+		t.Fatalf("check: %v, %v; discarded %v", s, done, discarded)
+	}
+	r.flow.afterCheck = func() bool { return true } // Menu pressed during the check
+	if s, done := r.press(inA); s != nil || !done {
+		t.Fatalf("a quit pressed during the check: %v, %v; want quit with no session", s, done)
+	}
+	r.holdsNothing("quit during a check")
+	r.nothingSent("quit during a check")
+}
+
+// discardPresses empties SDL's queue, handing every event to the pad and
+// reporting a quit among them.
+func TestDiscardPresses(t *testing.T) {
+	if err := sdl.InitSubSystem(sdl.INIT_EVENTS); err != nil {
+		t.Skip("no SDL events:", err)
+	}
+	defer sdl.QuitSubSystem(sdl.INIT_EVENTS)
+	push := func(ev sdl.Event) {
+		if _, err := sdl.PushEvent(ev); err != nil {
+			t.Fatal(err)
+		}
+	}
+	push(&sdl.KeyboardEvent{Type: sdl.KEYDOWN, Keysym: sdl.Keysym{Sym: sdl.K_RETURN}})
+	push(&sdl.ControllerButtonEvent{Type: sdl.CONTROLLERBUTTONDOWN, Button: uint8(sdl.CONTROLLER_BUTTON_A)})
+	var sink countSink
+	if discardPresses(&sink) || sink.n != 2 || sdl.PollEvent() != nil {
+		t.Fatalf("A presses: %d events handed to the pad, queue left non-empty or read as a quit", sink.n)
+	}
+	push(&sdl.KeyboardEvent{Type: sdl.KEYDOWN, Keysym: sdl.Keysym{Sym: sdl.K_ESCAPE}})
+	if !discardPresses(&sink) || sdl.PollEvent() != nil {
+		t.Fatal("Escape during a check not reported as a quit")
+	}
+}
+
+type countSink struct{ n int }
+
+func (c *countSink) event(sdl.Event) bool { c.n++; return false }

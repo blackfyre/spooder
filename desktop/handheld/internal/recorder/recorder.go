@@ -338,9 +338,20 @@ func (r *Recorder) run() {
 				rec := <-r.q
 				err = r.write(w, &rec)
 			}
+			// Records dropped with no later record to carry the count are
+			// counted before the log end (put takes none after Close).
+			r.mu.Lock()
+			dropped := r.dropped
+			r.dropped = 0
+			r.mu.Unlock()
+			now := sessionlog.Millis(r.start, r.clock.Now())
+			if err == nil && dropped > 0 {
+				w.dirty = true
+				err = w.log.Event(now, sessionlog.Event{Code: sessionlog.EventRecordsDropped, Count: dropped})
+			}
 			if err == nil {
 				w.dirty = true
-				err = w.log.Event(sessionlog.Millis(r.start, r.clock.Now()), sessionlog.Event{Code: sessionlog.EventLogEnd})
+				err = w.log.Event(now, sessionlog.Event{Code: sessionlog.EventLogEnd})
 			}
 			if err == nil {
 				err = w.sync()

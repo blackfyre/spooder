@@ -207,6 +207,11 @@ type startFlow struct {
 	// screen nor a new check (which would read power saving as left off)
 	// starts while it holds something.
 	unreleased *app.Session
+	// afterCheck, when set, runs as soon as a check returns, before its
+	// result shows: it discards the presses made while the check blocked
+	// the main thread (none was made while the screen it leads to showed)
+	// and tells whether one of them was a quit.
+	afterCheck func() (quit bool)
 }
 
 // apply applies one press; before a check it calls checking (to draw the
@@ -231,7 +236,8 @@ func (f *startFlow) apply(ctx context.Context, ev startEv, checking func()) (s *
 // check runs the start check and applies its result.
 func (f *startFlow) check(ctx context.Context) (*app.Session, bool) {
 	s, err := f.start(ctx)
-	if ctx.Err() != nil {
+	quit := f.afterCheck != nil && f.afterCheck()
+	if ctx.Err() != nil || quit {
 		_ = f.close(s)
 		return nil, true
 	}

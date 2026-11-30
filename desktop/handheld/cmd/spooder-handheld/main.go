@@ -197,6 +197,7 @@ func join(ctx context.Context, cfg app.Config, scr *screen) (*app.Session, padma
 	sys := app.OS()
 	m := newStartModel(cfg.Device, cfg.Addr, func() *settings.Model { return openSettings(cfg, sys) })
 	flow := &startFlow{m: m, start: func(ctx context.Context) (*app.Session, error) { return app.Start(ctx, cfg, sys) }}
+	flow.afterCheck = func() bool { return discardPresses(pad) }
 	checking := func() { scr.start(m.view(), 0) }
 	checking()
 	s, done := flow.check(ctx)
@@ -247,7 +248,7 @@ func drive(a *app.App, runErr <-chan error, scr *screen) {
 	pad := newPad()
 	defer pad.close()
 
-	snd := startSound(a)
+	snd := startSound(a, app.OS().PakDir)
 	defer snd.close()
 
 	timing := newDrawTiming(os.Getenv, os.Stderr)

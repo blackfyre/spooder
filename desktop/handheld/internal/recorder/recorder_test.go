@@ -408,6 +408,35 @@ func TestDropsWithABlockingCard(t *testing.T) {
 	}
 }
 
+// Records dropped with no later record that finds room are still counted:
+// Close writes the records dropped event before the log end.
+func TestDroppedCountedAtClose(t *testing.T) {
+	f := newFixture(t)
+	f.fs.SetWriteDelay(time.Hour) // until Release
+	f.open()
+	const n = recorder.QueueSize + 50
+	for i := 0; i < n; i++ {
+		f.r.RobotFrame(telemetry(uint8(i)), t0.Add(time.Duration(i)*time.Millisecond))
+	}
+	f.fs.SetWriteDelay(0)
+	f.fs.Release()
+	waitFor(t, "the queue drained", 2*time.Second, func() bool { return recorder.Queued(f.r) == 0 })
+	if err := f.r.Close(); err != nil {
+		t.Fatal(err)
+	}
+	rd, recs := read(t, f.fs.Data(f.path()))
+	if rd.End() != sessionlog.EndClean {
+		t.Fatalf("end %v", rd.End())
+	}
+	if len(recs) < 2 || recs[len(recs)-1].Event.Code != sessionlog.EventLogEnd {
+		t.Fatal("no log end")
+	}
+	last := recs[len(recs)-2]
+	if last.Kind != sessionlog.KindEvent || last.Event.Code != sessionlog.EventRecordsDropped || last.Event.Count != n-recorder.QueueSize {
+		t.Fatalf("last record before the log end %+v; want records dropped (%d)", last, n-recorder.QueueSize)
+	}
+}
+
 // Sync flushes and syncs what was queued; a card holding the sync makes it
 // return after Bound, not later.
 func TestSyncBounded(t *testing.T) {

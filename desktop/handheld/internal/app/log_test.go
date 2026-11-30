@@ -13,6 +13,7 @@ import (
 
 	"github.com/blackfyre/spooder/desktop/handheld/internal/recorder"
 	"github.com/blackfyre/spooder/desktop/handheld/internal/recorder/recordertest"
+	"github.com/blackfyre/spooder/desktop/handheld/internal/udplink"
 	"github.com/blackfyre/spooder/desktop/internal/protocol"
 	"github.com/blackfyre/spooder/desktop/internal/session"
 	"github.com/blackfyre/spooder/desktop/internal/sessionlog"
@@ -542,5 +543,97 @@ func TestSessionCloseRestoresFirstAndIsBounded(t *testing.T) {
 	}
 	if restoredWhile != recorder.Recording || restoredAfter > 100*time.Millisecond {
 		t.Fatalf("power saving restored with the log %v, %v after the close began; want before the log's close, at once", restoredWhile, restoredAfter)
+	}
+}
+
+// A card that takes no record while the session drives (scenario "Card
+// stalls", scaled down): command frames go on leaving every 20 ms while
+// the robot's frames overflow the log's queue, and once the card takes
+// records again the log holds a records dropped event with the count.
+func TestCardStallKeepsSending(t *testing.T) {
+	bridge, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer bridge.Close()
+	cfg, err := ParseFlags([]string{"--addr", bridge.LocalAddr().String(), "--log-dir", testLogDir}, &strings.Builder{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fsys := recordertest.NewFS()
+	t.Cleanup(fsys.Release)
+	s, err := Start(context.Background(), cfg, System{Runner: refusingRunner{t}, LogFS: fsys})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- s.Run(ctx) }()
+	waitUntil(t, "the log recording", time.Second, func() bool {
+		rec := s.App.Recorder()
+		return rec != nil && rec.Status().State == recorder.Recording
+	})
+	fsys.SetWriteDelay(time.Hour) // the card stalls, until Release
+
+	// The first command frame gives the handheld's address; then the robot
+	// floods it with telemetry while the bridge times the command frames.
+	buf := make([]byte, 2048)
+	_ = bridge.SetReadDeadline(time.Now().Add(2 * time.Second))
+	_, handheld, err := bridge.ReadFromUDP(buf)
+	if err != nil {
+		t.Fatal("no command frame:", err)
+	}
+	const stall = 1500 * time.Millisecond
+	flooded := make(chan int, 1)
+	go func() {
+		n := 0
+		for end := time.Now().Add(stall); time.Now().Before(end); n++ {
+			_, _ = bridge.WriteToUDP(protocol.EncodeTelemetry(protocol.Telemetry{BodyMode: 2}, uint8(n)), handheld)
+			if n%8 == 7 {
+				time.Sleep(time.Millisecond)
+			}
+		}
+		flooded <- n
+	}()
+	var arrivals []time.Time
+	for end := time.Now().Add(stall); time.Now().Before(end); {
+		_ = bridge.SetReadDeadline(end)
+		_, from, err := bridge.ReadFromUDP(buf)
+		if err != nil {
+			break
+		}
+		if from.String() == handheld.String() { // only command frames come from it
+			arrivals = append(arrivals, time.Now())
+		}
+	}
+	robotFrames := <-flooded
+	if robotFrames <= recorder.QueueSize {
+		t.Fatalf("only %d robot frames sent: the queue did not overflow", robotFrames)
+	}
+	if want := int(stall / udplink.Period * 8 / 10); len(arrivals) < want {
+		t.Fatalf("%d command frames during a %v stall, want at least %d", len(arrivals), stall, want)
+	}
+	for i := 1; i < len(arrivals); i++ {
+		if gap := arrivals[i].Sub(arrivals[i-1]); gap > 100*time.Millisecond {
+			t.Fatalf("command frames %v apart during the stall", gap)
+		}
+	}
+	fsys.SetWriteDelay(0)
+	fsys.Release()
+	cancel()
+	<-done
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	names := fsys.Names(testLogDir)
+	end, recs := readLog(t, fsys.Data(filepath.Join(testLogDir, names[len(names)-1])))
+	dropped := uint32(0)
+	for _, x := range recs {
+		if x.Kind == sessionlog.KindEvent && x.Event.Code == sessionlog.EventRecordsDropped {
+			dropped += x.Event.Count
+		}
+	}
+	if end != sessionlog.EndClean || dropped == 0 {
+		t.Fatalf("%v with %d records dropped counted; want ended cleanly with the drops counted", end, dropped)
 	}
 }

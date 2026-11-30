@@ -4,7 +4,6 @@ import (
 	"encoding/binary"
 	"fmt"
 	"os"
-	"path/filepath"
 	"time"
 
 	"github.com/veandco/go-sdl2/sdl"
@@ -52,22 +51,29 @@ type sound struct {
 	on      bool
 }
 
-// startSound opens the audio device, sets a's toggle from the kept
-// setting, and logs the gesture judgements to a's session log.
-func startSound(a *app.App) *sound {
-	var setting feedback.Setting
-	on := true
-	if exe, err := os.Executable(); err == nil {
-		setting = feedback.SettingIn(filepath.Dir(exe))
-		on = setting.On()
-	}
-	a.SetSoundOn(on)
+// startSound opens the audio device, sets a's toggle from the setting kept
+// in pakDir (the binary's folder, the one the settings screen switches;
+// "" for none: sound on, not kept), and logs the gesture judgements to a's
+// session log.
+func startSound(a *app.App, pakDir string) *sound {
 	p, err := openPlayer()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "spooder-handheld: no sound:", err)
 		p = nil
 	}
-	return newSound(p, setting, on, logGestures(a))
+	return startSoundWith(a, pakDir, p)
+}
+
+// startSoundWith is startSound with the player given (nil: no audio).
+func startSoundWith(a *app.App, pakDir string, p *sdlPlayer) *sound {
+	var setting feedback.Setting
+	on := true
+	if pakDir != "" {
+		setting = feedback.SettingIn(pakDir)
+		on = setting.On()
+	}
+	a.SetSoundOn(on)
+	return newSound(p, setting, on, logGestures(a.Record))
 }
 
 // newSound is the feedback over p, nil for no audio device, with observe
@@ -82,15 +88,15 @@ func newSound(p *sdlPlayer, setting feedback.Setting, on bool, observe func(feed
 	return s
 }
 
-// logGestures hands each gesture accepted or refused, as detected, to a's
-// session log.
-func logGestures(a *app.App) func(feedback.Detected) {
+// logGestures hands each gesture accepted or refused, as detected, to
+// record (the app's session log).
+func logGestures(record func(sessionlog.Event, time.Time)) func(feedback.Detected) {
 	return func(d feedback.Detected) {
 		switch d.Event {
 		case feedback.GestureAccepted:
-			a.Record(sessionlog.Event{Code: sessionlog.EventGestureAccepted, Gesture: d.Gesture}, d.At)
+			record(sessionlog.Event{Code: sessionlog.EventGestureAccepted, Gesture: d.Gesture}, d.At)
 		case feedback.GestureRefused:
-			a.Record(sessionlog.Event{Code: sessionlog.EventGestureRefused, Gesture: d.Gesture}, d.At)
+			record(sessionlog.Event{Code: sessionlog.EventGestureRefused, Gesture: d.Gesture}, d.At)
 		}
 	}
 }
