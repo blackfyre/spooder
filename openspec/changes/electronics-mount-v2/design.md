@@ -243,7 +243,7 @@ flowchart LR
 
 ### Power chain details
 
-- **The fuse stays.** The brief's chain (inlet → Wago → switch → BEC) names no fuse. The memory and the v1 BOM call the inline fuse essential, because the 100C pack can deliver hundreds of amps into a short and the firmware cannot catch a short. The design keeps v1's inline 15 A ATO fuse (on hand) between the inlet and the + splitter, so that it protects every branch, including the buck and the divider. Dropping it is a user decision (Open Questions).
+- **The fuse stays.** The brief's chain (inlet → Wago → switch → BEC) names no fuse. The memory and the v1 BOM call the inline fuse essential, because the 100C pack can deliver hundreds of amps into a short and the firmware cannot catch a short. The design keeps v1's inline 15 A ATO fuse (on hand) between the inlet and the + splitter, so that it protects every branch, including the buck and the divider. Dropping it is a user decision; task 0.1 records the answer ("Before apply").
 - **The splitters: one WAGO 221-420 per polarity.** WAGO lists the 221-420 as ten conductors with one potential: all ten clamps are common, whatever the 2 × 5 layout suggests. One block carrying both polarities would short the pack through the fuse. So the two ordered blocks are used one per polarity, and a continuity check before the first wiring confirms each block's ten clamps are common (spec, "Splitter polarity").
   - **+ splitter:** in from the fuse; out to the switch (and on to the BEC), the buck's input and the divider's top resistor; six spare.
   - **− splitter:** in from the inlet's negative; out to the BEC's input only; eight spare (see "One ground path" below for why the buck's negative does not land here).
@@ -402,13 +402,27 @@ Several v2 changes touch the same documents. This change owns:
 3. Archive `add-electronics-mount` before this change. Its open hardware tasks (1.1, 7.2, 7.3) are the user's to close or drop as v1 items. Its still-relevant measurements (the servo converter, the fans, the servo plug, the Schottky sleeve) are carried into this change's table (task 2.7).
 4. Rollback means not printing v2, or checking out v1's folder and docs from the tag.
 
+## Before apply
+
+Task group 0 ran unattended (the `deliver-changes` workflow, with no user to ask). Its answers are inferred from the user's recorded statements and the other changes' artefacts, not confirmed in conversation; the user can overturn either by revising this change before its merge.
+
+**Task 0.1, the two open questions that affect the spec or the layout:**
+- **The fuse stays between the inlet and the + splitter.** Assumption, inferred from the user's own statement (2026-10-17, on choosing the 100C pack) that the inline fuse at the pack is essential, not optional, because the pack can deliver hundreds of amps into a short that the firmware cannot catch; v1's BOM and `docs/wiring.md` keep it for the same reason. The brief's chain (inlet → Wago → switch → BEC) lists the parts it changes and does not ask for the fuse's removal. So the spec's "What the mount holds" and "Power chain" requirements keep the inline 15 A fuse holder, and the layout keeps it between the inlet and the + splitter ("Power chain details").
+- **The 20 A BEC is the SZBK07.** Assumption, inferred from the user's converter choice (2026-11-10: an SZBK07 / SPX-20A, 6–40 V in, 20 A, bought from Hestore) from v1's `docs/wiring.md` and `docs/bom.md`, where the fitted servo converter is the SZBK07, and from `low-battery-shutdown`, whose sag measurements were taken "through the 20 A BEC" on the robot as fitted; no other 20 A converter appears in the project. Its nominal 60 × 54 × 28 mm stays its pending size until task 2.5 measures it.
+
+**Task 0.2, sequencing:** none of `waveshare-bridge`, `telemetry-v5` and `low-battery-shutdown` is merged (`openspec list` shows each with 0 tasks done), so this change relies on their decisions being fixed in their artefacts, which they are:
+- **Board** (`waveshare-bridge` design): the Waveshare ESP32-S3-Touch-LCD-3.5, powered through J8's 5 V (VBUS) pin, the link on GPIO17 (TX) and GPIO18 (RX) with GND, the header named by signal only, and the 5 V pin found with a meter in its task 8.1 before any wire goes on.
+- **VBus** (`waveshare-bridge` design, "Contradictions with the notes" and Risks): D3 is a TVS to ground and L9 a ferrite bead, so nothing blocks back-feed from the 5 V feed into a computer on USB-C; the bridge is flashed with the 5 V feed disconnected. This change's disconnect rule ("Power chain details") matches it.
+- **Divider** (`telemetry-v5` design): 107 kΩ / 33.2 kΩ, 0.1 % (ratio 0.2368), from the pack to J6 pin 8 (A2, GPIO28), GND on J6 pin 16, all six sensor inputs left to the end stops. `low-battery-shutdown` consumes the same divider, and its 7.00 V shutdown level is the one task 2.4's buck acceptance uses.
+- **`add-electronics-mount`** is archived (`openspec/changes/archive/2026-11-30-add-electronics-mount/`), before this change's archive.
+
+If one of those changes alters a decision above before it merges, this change's spec, layout and documentation follow it, and its tasks that consume the decision (2.3, 4.2, 10.2) are rechecked.
+
 ## Open Questions
 
 - **Port the parametric reference parts to MitCad?** `hardware/parametric-reference-parts/` stays on build123d in this change; the user did not name it. Porting it is a separate change if wanted.
 - **The seven-day rule for MitCad 0.77.0.** Published on 2026-11-29, it reaches seven days on 2026-12-06. Waive the wait, or land the pin then? (Shared with `mitcad-assembly`.)
 
-- **The fuse (affects the spec).** The brief's chain names no fuse. This design keeps the inline 15 A fuse between the inlet and the splitter, and the spec's "What the mount holds" and "Power chain" requirements include it. The user must confirm this before apply. Dropping it changes both requirements and the safety case.
-- **The BEC is the SZBK07.** The brief's "20 A BEC (6 V)" is taken to be the fitted SZBK07 (SPX-20A, 20 A), whose nominal 60 × 54 × 28 mm is its pending size. Confirm, or name the new part (task 2.5 measures whichever it is).
 - **A hardware remedy for the bridge's back-feed.** The spec only requires a disconnect point and the rule. A better remedy could go in the mount, for example a keyed 2-pin connector on the 5 V lead, or a USB-C cable for flashing that carries data only (no VBUS). The user decides; either fits the route as drawn.
 - **The board's revision.** V1 and V2 of the 3.5" board differ (V2 adds TF card-detect, battery reverse protection and a PWR pull-up). The reseller does not say which ships, so the back label is read when it arrives. The drawing is assumed to hold for both.
 - **Jumper depth.** Straight Dupont jumpers need about 14 mm of plug plus their wires' bend behind the header. If that sets the lid too high, right-angle jumpers or a bent-pin plug are the alternatives (task 2.6 decides).

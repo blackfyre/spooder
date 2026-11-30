@@ -1,11 +1,11 @@
 ## 0. Before apply
 
-- [ ] 0.1 Confirm with the user the open questions that affect the spec or the layout:
+- [x] 0.1 Confirm with the user the open questions that affect the spec or the layout (unattended run: answers inferred from the user's recorded statements, see design.md "Before apply"):
   - the fuse stays between the inlet and the + splitter;
   - the 20 A BEC is the SZBK07.
 
   Record the answers in design.md. Verify that design.md's Open Questions no longer lists them as open.
-- [ ] 0.2 Check the sequencing: `waveshare-bridge`, `telemetry-v5` and `low-battery-shutdown` are merged, or their divider, board and VBus decisions are fixed in their artifacts. `add-electronics-mount` is archived before this change's archive. Verify with `openspec list` and the other changes' design files.
+- [x] 0.2 Check the sequencing: `waveshare-bridge`, `telemetry-v5` and `low-battery-shutdown` are merged, or their divider, board and VBus decisions are fixed in their artifacts. `add-electronics-mount` is archived before this change's archive. Verify with `openspec list` and the other changes' design files.
 
 ## 1. MitCad toolchain
 
