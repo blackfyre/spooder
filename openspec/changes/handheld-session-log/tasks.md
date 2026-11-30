@@ -10,8 +10,8 @@ Apply after `telemetry-v5` is merged (design: Sequencing). Settle the open quest
 
 ## 2. Converter
 
-- [ ] 2.1 Add `desktop/cmd/spooder-log` (D7): CSV files per content, `-o`, `-f`, whole-file writes, the summary, the exit code. Verify with `go test ./cmd/spooder-log` the CSV text of a written log (the telemetry scenario's times and voltage column), no overwrite without `-f`, a cut-off log's files and summary (the duration being the largest record time), and a refused file (a bad header, and a log of protocol version `protocol.Version - 1` whose error names both versions, taken from `protocol.Version`) among good ones giving no CSV for it and a non-zero exit after the others are converted.
-- [ ] 2.2 Build it in `mise run desktop-build` (`CGO_ENABLED=0`, `build/desktop/spooder-log`). Verify `mise run desktop-build` writes the binary and `build/desktop/spooder-log` converts the handheld fixture's log.
+- [x] 2.1 Add `desktop/cmd/spooder-log` (D7): CSV files per content, `-o`, `-f`, whole-file writes, the summary, the exit code. Verify with `go test ./cmd/spooder-log` the CSV text of a written log (the telemetry scenario's times and voltage column), no overwrite without `-f`, a cut-off log's files and summary (the duration being the largest record time), and a refused file (a bad header, and a log of protocol version `protocol.Version - 1` whose error names both versions, taken from `protocol.Version`) among good ones giving no CSV for it and a non-zero exit after the others are converted.
+- [x] 2.2 Build it in `mise run desktop-build` (`CGO_ENABLED=0`, `build/desktop/spooder-log`). Verify `mise run desktop-build` writes the binary and `build/desktop/spooder-log` converts the handheld fixture's log.
 
 ## 3. Recorder
 
