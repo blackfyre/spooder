@@ -8,7 +8,8 @@ How Spooder's power and signals are wired. The parts are in the [bill of materia
 - **Set the converters before connecting a board:** the SZBK07 to 6.0 V (the MG996R's limit is 7.2 V), the LM2596 to 5.0 V, each with a multimeter.
 - **External ground goes only to logic GND:** J6 pins 1, 3, 5, 11 or 16. Never use the servo connectors' ground pins: the current shunt is in the servo ground return.
 - **J6 is 3.3 V logic only.** No pin is 5 V tolerant.
-- **Never join the two boards' 5 V rails.** Each takes 5 V from the LM2596 by its own path, and each has a diode from its USB port.
+- **Never join the two boards' 5 V rails.** Each takes 5 V from the LM2596 by its own path. The Servo 2040's comes through a Schottky diode; the bridge's goes straight to J8's 5 V pin, which is the same net as its USB-C VBUS.
+- **Unplug the bridge's 5 V feed before its USB-C port goes to a computer**, or the LM2596 back-feeds the computer's port. Flash and monitor the bridge on USB-C alone.
 - **The XT60 is the power switch.** Unplug the pack before opening the cover.
 
 ## Power
@@ -26,7 +27,7 @@ flowchart LR
         LOGIC["LM2596<br/>set to 5.0 V"]
         D1["1N5819<br/>Schottky diode"]
         DIV["Divider 107k / 33.2k<br/>0.1 %, 100 nF"]
-        TD["T-Display<br/>5V and GND pins"]
+        TD["Bridge J8<br/>5V pin"]
         FANS["3010 5 V fans<br/>(optional)"]
     end
     subgraph s2040["Servo 2040, trace cut"]
@@ -44,7 +45,7 @@ flowchart LR
     FUSE -- "+ 22–24 AWG" --> LOGIC
     FUSE -- "+" --> DIV
     LOGIC -- "5 V" --> D1 -- "about 4.7 V" --> J6
-    LOGIC -- "5 V" --> TD
+    LOGIC -- "5 V, no diode" --> TD
     LOGIC -- "5 V and OUT−" --> FANS
     LOGIC -- "IN− and OUT−" --> J6
     DIV -- "about 1.99 V at 8.4 V" --> A2
@@ -52,7 +53,7 @@ flowchart LR
 ```
 
 - **Servo current** flows pack → XT60 → fuse → SZBK07 → screw terminals → servos. The pack's negative reaches the board only through the SZBK07 and the screw terminals, so servo current never returns through the thin logic wires.
-- **One ground point:** the LM2596's input and output negatives, the T-Display's GND and the divider's ground all go to J6 logic GND. The fans' negatives go to the LM2596's OUT−.
+- **One ground point:** the LM2596's input and output negatives, the bridge's GND (J8) and the divider's ground all go to J6 logic GND. The fans' negatives go to the LM2596's OUT−.
 - **Battery sense:** 107 kΩ from the fused pack to J6 pin 8 (A2, GPIO28), 33.2 kΩ and 100 nF from pin 8 to pin 16 (GND), the resistors 0.1 %. A full 2S pack reads as about 1.99 V. The firmware reads it once `power_limits.h` configures it ([Getting started](getting-started.md)); telemetry then reports the pack voltage.
 - **The fans** take 5 V from the LM2596's output pads, before the diode, so their current does not pass through it.
 - **Near an empty pack** (about 6.4 V), the LM2596's output sags to about 4.9 V and J6 pin 17 to about 4.6 V. Power protection watches the servo rail, not the pack, and the battery voltage is only reported, so stop and charge before the pack gets that low.
@@ -61,9 +62,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    subgraph td["TTGO T-Display (bridge)"]
-        TX["GPIO27 TX"]
-        RX["GPIO26 RX"]
+    subgraph td["Waveshare bridge, header J8"]
+        TX["GPIO17 TX"]
+        RX["GPIO18 RX"]
         TDGND["GND"]
     end
     subgraph j6["Servo 2040 J6"]
@@ -100,15 +101,17 @@ flowchart LR
 
 ### Bridge link
 
-| TTGO T-Display | Servo 2040 (J6) |
+| Bridge, header J8 | Servo 2040 (J6) |
 |---|---|
-| GPIO27 (TX) | pin 13, GPIO21 (RX) |
-| GPIO26 (RX) | pin 14, GPIO20 (TX) |
+| GPIO17 (TX) | pin 13, GPIO21 (RX) |
+| GPIO18 (RX) | pin 14, GPIO20 (TX) |
 | GND | pin 16 (logic GND) |
 
-Cross TX to RX. With the bridge unplugged, the robot's RX pull-up keeps the line idle.
+Cross TX to RX, with male-to-female Dupont jumpers: the male ends into J8 (a 2×16, 2.54 mm female header), the female ends onto J6's pin header. The LM2596's 5 V lead to the bridge ends in a crimped male Dupont pin in J8's 5 V socket; the bridge's ground returns through the link's GND jumper to J6, the one ground point. With the bridge unplugged, the robot's RX pull-up keeps the line idle.
 
-The bridge has no other wires: it starts WiFi drive at every power-up and has no e-stop button. The drive mode switch on GPIO32 and the right button's e-stop on GPIO35 were removed after v1.0.0; if still wired, they do nothing.
+J8's pins are named here by signal. Waveshare's V1 schematic and pinout image put GPIO17 on pin 16 and GPIO18 on pin 18, with pin 1 BAT and pin 2 5 V; the V2 schematic swaps the two rows. Find the 5 V pin with a meter before wiring (continuity with USB-C VBUS on the unpowered board): the other pin of its pair (pins 1 and 2, across the header's two rows) is BAT, the battery input. Leave J8's GPIO9–11 (the TF card's lines) and GPIO43/44 (the ROM boot log) unwired. The [board's reference](../hardware/waveshare-esp32-s3-touch-lcd-3.5/README.md) has both pinouts.
+
+The bridge has no other wires: it starts WiFi drive at every power-up and has no e-stop button. v1.0.0's bridge, a TTGO T-Display, had a drive mode switch and an e-stop button; both were removed after it.
 
 ### J6 header
 

@@ -1,0 +1,837 @@
+{
+ "schema_version": 1,
+ "diagram_type": "architecture",
+ "meta": {
+  "title": "Spooder: robot, Waveshare bridge, handheld, desktop tools and virtual robot",
+  "output": ".archify/architecture-spooder-system-20261130-175924/spooder-system.html",
+  "quality_profile": "showcase",
+  "locale": "en",
+  "repository": {
+   "url": "git@github.com:blackfyre/spooder.git",
+   "provider": "github",
+   "link_mode": "local-only",
+   "revision": "97d2534a93ac30cf895f5b451b6a83254e5e5454"
+  }
+ },
+ "components": [
+  {
+   "id": "handheld",
+   "type": "external",
+   "label": "TrimUI handheld",
+   "sublabel": "Spooder.pak · or wifi-probe",
+   "pos": [
+    40,
+    200
+   ],
+   "size": [
+    140,
+    60
+   ],
+   "sources": [
+    {
+     "path": "desktop/handheld/internal/udplink/link.go",
+     "line": 62,
+     "end_line": 90,
+     "label": "UDP link to the bridge"
+    },
+    {
+     "path": "desktop/handheld/cmd/spooder-handheld/main.go",
+     "line": 49,
+     "end_line": 120,
+     "label": "the pak's entry"
+    },
+    {
+     "path": "desktop/cmd/spooder-wifi-probe/main.go",
+     "line": 18,
+     "end_line": 38,
+     "label": "bench stand-in"
+    }
+   ]
+  },
+  {
+   "id": "phone",
+   "type": "external",
+   "label": "Phone",
+   "sublabel": "WiFi, setup mode",
+   "pos": [
+    40,
+    880
+   ],
+   "size": [
+    140,
+    60
+   ]
+  },
+  {
+   "id": "desktop",
+   "type": "frontend",
+   "label": "spooder-calibrator",
+   "sublabel": "Go · Gio · USB link",
+   "pos": [
+    40,
+    1060
+   ],
+   "size": [
+    140,
+    60
+   ],
+   "sources": [
+    {
+     "path": "desktop/internal/link/link.go",
+     "line": 216,
+     "end_line": 291,
+     "label": "frames vs text, writer"
+    },
+    {
+     "path": "desktop/cmd/spooder-calibrator/main.go",
+     "line": 18,
+     "end_line": 45,
+     "label": "entry"
+    }
+   ]
+  },
+  {
+   "id": "monitor",
+   "type": "frontend",
+   "label": "spooder-monitor",
+   "sublabel": "read-only console",
+   "pos": [
+    40,
+    1160
+   ],
+   "size": [
+    140,
+    60
+   ],
+   "sources": [
+    {
+     "path": "desktop/cmd/spooder-monitor/main.go",
+     "line": 23,
+     "end_line": 52,
+     "label": "mise run monitor"
+    }
+   ]
+  },
+  {
+   "id": "supply",
+   "type": "external",
+   "label": "Servo supply",
+   "sublabel": "6 V · screw terminals",
+   "pos": [
+    40,
+    1420
+   ],
+   "size": [
+    140,
+    60
+   ]
+  },
+  {
+   "id": "udp",
+   "type": "backend",
+   "label": "WiFi drive UDP",
+   "sublabel": "port 52040 · checks",
+   "pos": [
+    280,
+    200
+   ],
+   "size": [
+    140,
+    60
+   ],
+   "sources": [
+    {
+     "path": "firmware/bridge/main/wifi_drive.cpp",
+     "line": 130,
+     "end_line": 151,
+     "label": "udp task"
+    },
+    {
+     "path": "core/wifi_drive/handheld_controller.cpp",
+     "line": 61,
+     "end_line": 127,
+     "label": "datagram checks, session"
+    },
+    {
+     "path": "firmware/bridge/main/wifi_drive.cpp",
+     "line": 220,
+     "end_line": 267,
+     "label": "WiFi drive boot path"
+    }
+   ]
+  },
+  {
+   "id": "rlink",
+   "type": "backend",
+   "label": "robot_link task",
+   "sublabel": "20 ms frames · UART1",
+   "pos": [
+    280,
+    380
+   ],
+   "size": [
+    140,
+    60
+   ],
+   "sources": [
+    {
+     "path": "firmware/bridge/main/link.cpp",
+     "line": 101,
+     "end_line": 139,
+     "label": "command frame"
+    },
+    {
+     "path": "firmware/bridge/main/link.cpp",
+     "line": 231,
+     "end_line": 262,
+     "label": "task, priority 5"
+    },
+    {
+     "path": "core/wifi_drive/handheld_controller.cpp",
+     "line": 170,
+     "end_line": 182,
+     "label": "commandStop"
+    }
+   ]
+  },
+  {
+   "id": "screen",
+   "type": "frontend",
+   "label": "Status screen",
+   "sublabel": "480×320 ST7796",
+   "pos": [
+    280,
+    560
+   ],
+   "size": [
+    140,
+    60
+   ],
+   "sources": [
+    {
+     "path": "firmware/bridge/main/display.cpp",
+     "line": 164,
+     "end_line": 235,
+     "label": "panel, start-up log"
+    },
+    {
+     "path": "firmware/bridge/main/display.cpp",
+     "line": 426,
+     "end_line": 464,
+     "label": "setup screen"
+    }
+   ]
+  },
+  {
+   "id": "board",
+   "type": "backend",
+   "label": "Board bring-up",
+   "sublabel": "AXP2101 · TCA9554 · I²C",
+   "pos": [
+    280,
+    720
+   ],
+   "size": [
+    140,
+    60
+   ],
+   "sources": [
+    {
+     "path": "firmware/bridge/main/board_power.cpp",
+     "line": 79,
+     "end_line": 111,
+     "label": "bring-up steps"
+    },
+    {
+     "path": "firmware/bridge/main/board_i2c.cpp",
+     "line": 97,
+     "end_line": 137,
+     "label": "one I²C owner"
+    }
+   ]
+  },
+  {
+   "id": "portal",
+   "type": "frontend",
+   "label": "Setup portal",
+   "sublabel": "AP · captive · editor",
+   "pos": [
+    280,
+    880
+   ],
+   "size": [
+    140,
+    60
+   ],
+   "sources": [
+    {
+     "path": "firmware/bridge/main/setup_mode.cpp",
+     "line": 359,
+     "end_line": 400,
+     "label": "setup boot path"
+    },
+    {
+     "path": "firmware/bridge/main/setup_mode.cpp",
+     "line": 295,
+     "end_line": 316,
+     "label": "HTTP routes"
+    },
+    {
+     "path": "firmware/bridge/main/main.c",
+     "line": 1,
+     "end_line": 34,
+     "label": "two boot paths"
+    }
+   ]
+  },
+  {
+   "id": "uart",
+   "type": "backend",
+   "label": "link (UART1)",
+   "sublabel": "GPIO20/21 · 115200",
+   "pos": [
+    520,
+    380
+   ],
+   "size": [
+    140,
+    60
+   ],
+   "sources": [
+    {
+     "path": "firmware/servo2040/src/link.cpp",
+     "line": 41,
+     "end_line": 128,
+     "label": "RX ring, TX queue"
+    }
+   ]
+  },
+  {
+   "id": "usb",
+   "type": "backend",
+   "label": "usb_link",
+   "sublabel": "frames, pose + text",
+   "pos": [
+    520,
+    1060
+   ],
+   "size": [
+    140,
+    60
+   ],
+   "sources": [
+    {
+     "path": "firmware/servo2040/src/usb_link.cpp",
+     "line": 15,
+     "end_line": 39,
+     "label": "frames whole or dropped"
+    }
+   ]
+  },
+  {
+   "id": "power",
+   "type": "backend",
+   "label": "power_monitor",
+   "sublabel": "ADC mux · A, V",
+   "pos": [
+    520,
+    1420
+   ],
+   "size": [
+    140,
+    60
+   ],
+   "sources": [
+    {
+     "path": "firmware/servo2040/src/power_monitor.cpp",
+     "line": 22,
+     "end_line": 45,
+     "label": "current and voltage"
+    },
+    {
+     "path": "core/robot/bench_model.cpp",
+     "line": 43,
+     "end_line": 57,
+     "label": "modelled supply in simulation"
+    }
+   ]
+  },
+  {
+   "id": "receiver",
+   "type": "security",
+   "label": "link_receiver",
+   "sublabel": "arbitration · guards",
+   "pos": [
+    760,
+    380
+   ],
+   "size": [
+    140,
+    240
+   ],
+   "sources": [
+    {
+     "path": "core/protocol/link_receiver.cpp",
+     "line": 189,
+     "end_line": 254,
+     "label": "arbitrate"
+    },
+    {
+     "path": "core/protocol/link_receiver.cpp",
+     "line": 81,
+     "end_line": 118,
+     "label": "calibration guards"
+    }
+   ]
+  },
+  {
+   "id": "supervisor",
+   "type": "security",
+   "label": "Supervisor",
+   "sublabel": "resume gate · start/stop",
+   "pos": [
+    760,
+    720
+   ],
+   "size": [
+    140,
+    60
+   ],
+   "sources": [
+    {
+     "path": "core/protection/supervisor.cpp",
+     "line": 6,
+     "end_line": 29,
+     "label": "run, stop or restart"
+    },
+    {
+     "path": "core/robot/robot_tick.cpp",
+     "line": 524,
+     "end_line": 535,
+     "label": "decision per tick"
+    }
+   ]
+  },
+  {
+   "id": "protection",
+   "type": "security",
+   "label": "Power protection",
+   "sublabel": "trips · e-stop fault",
+   "pos": [
+    760,
+    1420
+   ],
+   "size": [
+    140,
+    60
+   ],
+   "sources": [
+    {
+     "path": "core/protection/protection.cpp",
+     "line": 89,
+     "end_line": 187,
+     "label": "protection::step"
+    },
+    {
+     "path": "core/robot/robot_tick.cpp",
+     "line": 510,
+     "end_line": 520,
+     "label": "after input, every tick"
+    }
+   ]
+  },
+  {
+   "id": "leds",
+   "type": "frontend",
+   "label": "Status LEDs",
+   "sublabel": "6× WS2812 · PIO 1",
+   "pos": [
+    760,
+    1580
+   ],
+   "size": [
+    140,
+    60
+   ],
+   "sources": [
+    {
+     "path": "core/status/led_pattern.cpp",
+     "line": 160,
+     "end_line": 217,
+     "label": "LED patterns"
+    }
+   ]
+  },
+  {
+   "id": "servos",
+   "type": "external",
+   "label": "18 MG996R servos",
+   "sublabel": "GPIO0–17 · 50 Hz",
+   "pos": [
+    1000,
+    200
+   ],
+   "size": [
+    140,
+    60
+   ]
+  },
+  {
+   "id": "servoout",
+   "type": "backend",
+   "label": "servo_output",
+   "sublabel": "calibrated pulses",
+   "pos": [
+    1000,
+    380
+   ],
+   "size": [
+    140,
+    60
+   ],
+   "sources": [
+    {
+     "path": "firmware/servo2040/src/servo_output.cpp",
+     "line": 116,
+     "end_line": 174,
+     "label": "apply"
+    },
+    {
+     "path": "core/robot/bench_sim.cpp",
+     "line": 92,
+     "end_line": 128,
+     "label": "BenchBoard gate"
+    }
+   ]
+  },
+  {
+   "id": "calib",
+   "type": "backend",
+   "label": "Joint calibration",
+   "sublabel": "60°/s · RAM only",
+   "pos": [
+    1000,
+    560
+   ],
+   "size": [
+    140,
+    60
+   ],
+   "sources": [
+    {
+     "path": "core/movement/joint_calibration.cpp",
+     "line": 21,
+     "end_line": 121,
+     "label": "table, clamps, step, toPulse"
+    },
+    {
+     "path": "core/robot/robot_tick.cpp",
+     "line": 540,
+     "end_line": 555,
+     "label": "process sets, step"
+    }
+   ]
+  },
+  {
+   "id": "body",
+   "type": "backend",
+   "label": "Body + IK",
+   "sublabel": "5 ms steps · 6 gaits",
+   "pos": [
+    1000,
+    720
+   ],
+   "size": [
+    140,
+    60
+   ],
+   "sources": [
+    {
+     "path": "core/movement/body.cpp",
+     "line": 729,
+     "end_line": 839,
+     "label": "body::step"
+    }
+   ]
+  },
+  {
+   "id": "virtual",
+   "type": "backend",
+   "label": "Virtual robot",
+   "sublabel": "same robot_tick · pty",
+   "pos": [
+    280,
+    1260
+   ],
+   "size": [
+    140,
+    60
+   ],
+   "sources": [
+    {
+     "path": "tools/virtual-robot/src/main.cpp",
+     "line": 170,
+     "end_line": 210,
+     "label": "robot_tick behind a pty"
+    },
+    {
+     "path": "tools/virtual-robot/src/wifi_bridge.cpp",
+     "line": 138,
+     "end_line": 201,
+     "label": "virtual WiFi bridge"
+    },
+    {
+     "path": "tools/virtual-robot/src/pty.cpp",
+     "line": 1,
+     "end_line": 60,
+     "label": "pseudo-terminal USB port"
+    }
+   ]
+  }
+ ],
+ "boundaries": [
+  {
+   "kind": "region",
+   "label": "Waveshare ESP32-S3-Touch-LCD-3.5 bridge",
+   "wraps": [
+    "udp",
+    "rlink",
+    "screen",
+    "board",
+    "portal"
+   ]
+  },
+  {
+   "kind": "region",
+   "label": "Servo 2040",
+   "wraps": [
+    "uart",
+    "usb",
+    "power",
+    "receiver",
+    "supervisor",
+    "protection",
+    "leds",
+    "servoout",
+    "body",
+    "calib"
+   ]
+  },
+  {
+   "kind": "region",
+   "label": "Desktop (host)",
+   "wraps": [
+    "desktop",
+    "monitor",
+    "virtual"
+   ]
+  }
+ ],
+ "connections": [
+  {
+   "id": "udpin",
+   "from": "handheld",
+   "to": "udp",
+   "label": "UDP command frames",
+   "variant": "emphasis"
+  },
+  {
+   "id": "accepted",
+   "from": "udp",
+   "to": "rlink",
+   "label": "accepted, judged"
+  },
+  {
+   "id": "relay",
+   "from": "rlink",
+   "to": "udp",
+   "label": "robot frames to relay"
+  },
+  {
+   "id": "status",
+   "from": "rlink",
+   "to": "screen",
+   "label": "status"
+  },
+  {
+   "id": "reset",
+   "from": "board",
+   "to": "screen",
+   "label": "panel reset (EXIO1)"
+  },
+  {
+   "id": "wifi",
+   "from": "phone",
+   "to": "portal",
+   "label": "WiFi portal"
+  },
+  {
+   "id": "portalreq",
+   "from": "portal",
+   "to": "rlink",
+   "label": "mode, edits"
+  },
+  {
+   "id": "cmd",
+   "from": "rlink",
+   "to": "uart",
+   "label": "commands, sets",
+   "variant": "emphasis"
+  },
+  {
+   "id": "tele",
+   "from": "uart",
+   "to": "rlink",
+   "label": "telemetry, pose, reports"
+  },
+  {
+   "id": "usbframes",
+   "from": "desktop",
+   "to": "usb",
+   "label": "frames over USB",
+   "variant": "emphasis"
+  },
+  {
+   "id": "usbback",
+   "from": "usb",
+   "to": "desktop",
+   "label": "pose, reports, text"
+  },
+  {
+   "id": "bridgein",
+   "from": "uart",
+   "to": "receiver",
+   "label": "bridge input"
+  },
+  {
+   "id": "usbin",
+   "from": "usb",
+   "to": "receiver",
+   "label": "USB input"
+  },
+  {
+   "id": "gated",
+   "from": "receiver",
+   "to": "supervisor",
+   "label": "arbitrated mode",
+   "variant": "emphasis"
+  },
+  {
+   "id": "guarded",
+   "from": "receiver",
+   "to": "calib",
+   "label": "guarded sets",
+   "variant": "security"
+  },
+  {
+   "id": "mode",
+   "from": "supervisor",
+   "to": "body",
+   "label": "gated mode",
+   "variant": "emphasis"
+  },
+  {
+   "id": "offsets",
+   "from": "calib",
+   "to": "body",
+   "label": "offsets"
+  },
+  {
+   "id": "ranges",
+   "from": "calib",
+   "to": "servoout",
+   "label": "pulse ranges"
+  },
+  {
+   "id": "angles",
+   "from": "body",
+   "to": "servoout",
+   "label": "joint angles",
+   "variant": "emphasis"
+  },
+  {
+   "id": "pulses",
+   "from": "servoout",
+   "to": "servos",
+   "label": "pulses",
+   "variant": "emphasis"
+  },
+  {
+   "id": "sense",
+   "from": "supply",
+   "to": "power",
+   "label": "shunt, divider"
+  },
+  {
+   "id": "reading",
+   "from": "power",
+   "to": "protection",
+   "label": "A, V"
+  },
+  {
+   "id": "allow",
+   "from": "protection",
+   "to": "supervisor",
+   "label": "allow, Sleep",
+   "variant": "security"
+  },
+  {
+   "id": "inhibit",
+   "from": "protection",
+   "to": "servoout",
+   "label": "inhibit",
+   "variant": "security"
+  },
+  {
+   "id": "faults",
+   "from": "protection",
+   "to": "leds",
+   "label": "faults"
+  },
+  {
+   "id": "monread",
+   "from": "usb",
+   "to": "monitor",
+   "label": "text, frames"
+  },
+  {
+   "id": "sim",
+   "from": "desktop",
+   "to": "virtual",
+   "label": "same frames, pty",
+   "variant": "dashed"
+  }
+ ],
+ "cards": [
+  {
+   "dot": "slate",
+   "title": "How to read",
+   "items": [
+    "Pinned at 97d2534 (waveshare-bridge, stage 2); the bridge is not yet run on its board",
+    "Bridge boot paths: WiFi drive at every power-up, setup mode after BOOT held during the logo",
+    "The handheld, over the bridge's WiFi, is the only controller",
+    "Virtual robot: the robot's tick on the host; --wifi-bridge adds a virtual bridge for the handheld"
+   ]
+  },
+  {
+   "dot": "rose",
+   "title": "Safety rules",
+   "items": [
+    "Input, then protection, every 20 ms tick",
+    "WiFi drive: the handheld's e-stop flag, kept through a lapse; setup mode carries none",
+    "Both links claiming control: conflict, robot sleeps",
+    "Bench simulation: servo output forced off until restart, modelled supply"
+   ]
+  },
+  {
+   "dot": "violet",
+   "title": "Link protocol v4",
+   "items": [
+    "Commands 50 Hz; telemetry, pose and diagnostics 10 Hz; CRC-16 frames",
+    "Handheld datagrams: one command frame each, one sender, at most 8 per 20 ms",
+    "Calibration sets resent until a report confirms them",
+    "Golden vectors shared by the C++ and Go tests"
+   ]
+  }
+ ]
+}

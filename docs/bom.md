@@ -10,7 +10,9 @@ Everything needed to build Spooder: the electronics, the power train, the contro
 |---|---|---|---|
 | Pimoroni Servo 2040 (RP2040) | 1 | the robot board; cut its "Separate USB and Ext. Power" trace (the servo rail is above 5 V) | fitted |
 | 2.54 mm pin header for J6 | 1 | J6 has 17 pins and is unpopulated; solder a header | fitted |
-| LilyGO TTGO T-Display v1.1 (ESP32) | 1 | the bridge (WiFi drive and setup mode), on the deck under the cover | fitted |
+| Waveshare ESP32-S3-Touch-LCD-3.5 (ESP32-S3R8, V1 or V2) | 1 | the bridge (WiFi drive and setup mode), 92.44 × 61 × 11.5 mm, four M2 holes; [reference files](../hardware/waveshare-esp32-s3-touch-lcd-3.5/README.md). It replaces v1.0.0's LilyGO TTGO T-Display v1.1, which the current firmware no longer supports; the current mount still holds the T-Display, and the Waveshare board's holder comes with `electronics-mount-v2` | planned |
+| Dupont jumpers, 2.54 mm, male to female | 3 | the bridge link: male ends into J8 (a female header) at GPIO17, GPIO18 and GND, female ends onto J6 pins 13, 14 and 16 | planned |
+| Male Dupont pin, crimped | 1 | on the LM2596's 5 V lead to the bridge, plugged into J8's 5 V socket (the bridge's ground returns through the link's GND jumper) | planned |
 | MG996R servo, 180° | 18 | 4.8–7.2 V; check each clone's pulse end points before fitting horns | fitted |
 | 3010 fan, 5 V, 2-pin | up to 2 | exhaust (blowing out) and intake (blowing in) positions in the mount | optional |
 | LSM6DSO IMU breakout, with I²C pull-ups | 1 | on its pad under the Servo 2040 | planned |

@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "a4b68693-27c1-4596-ba0b-605402b52282",
+  "status": "current",
+  "command": "deliver",
+  "type": "architecture",
+  "input": "/home/meki/Projects/blackfyre/spooder/.claude/worktrees/waveshare-bridge/.archify/architecture-spooder-servo2040-20261130-180300/candidate.json",
+  "output": "/home/meki/Projects/blackfyre/spooder/.claude/worktrees/waveshare-bridge/.archify/architecture-spooder-servo2040-20261130-180300/spooder-servo2040.html",
+  "specification": {
+    "sha256": "1a60be101b524eb1dec9c570bfd2210f226b73f1a1d13773376c7c497a62485d",
+    "bytes": 9675
+  },
+  "artifact": {
+    "sha256": "b5453df9cda5af4ffc855f9b2330330dfad4a21f324622f6f36242c7a5a71aab",
+    "bytes": 847910
+  }
+}

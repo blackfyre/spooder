@@ -28,9 +28,11 @@ The handheld runs without hardware too: `build/virtual-robot/virtual-robot --wif
 ```sh
 mise run build && mise run upload      # robot: copy the .uf2 to the Servo 2040 in BOOTSEL mode
 mise run build-bridge                  # bridge: build...
-mise run upload-bridge                 # ...and flash (BRIDGE_PORT, default /dev/ttyUSB0)
+mise run upload-bridge                 # ...and flash over USB-C (BRIDGE_PORT, or the one Espressif USB device)
 mise run monitor                       # the robot's USB console; --frames decodes the link
 ```
+
+Disconnect the bridge's 5 V feed on J8 before its USB-C port goes to a computer: J8's 5 V pin and USB-C VBUS are one net. The bridge's console (`mise run monitor-bridge`) shows only what is printed after it opens, so open it before resetting the board. A RESET also re-enumerates the port, so the first lines may still be missed (to be seen on the board); the board's screen shows the same start-up lines.
 
 Flash both boards together when the link protocol changes. A mismatched pair fails safe: each side discards the other's frames, and the robot sleeps.
 
@@ -49,10 +51,10 @@ Telemetry flags the simulation, and the calibrator, the bridge screen and the ha
 
 ## Wiring the link
 
-| TTGO T-Display | Servo 2040 (J6) |
+| Bridge, header J8 | Servo 2040 (J6) |
 |---|---|
-| GPIO27 (TX) | J6 pin 13, GPIO21 (RX) |
-| GPIO26 (RX) | J6 pin 14, GPIO20 (TX) |
+| GPIO17 (TX) | J6 pin 13, GPIO21 (RX) |
+| GPIO18 (RX) | J6 pin 14, GPIO20 (TX) |
 | GND | J6 pin 16 (logic GND) |
 
-3.3 V logic only, and no 5 V on these pins. Nothing else is wired to the bridge: it starts WiFi drive at every power-up, and the [handheld](handheld.md) is its only controller and its e-stop (the drive mode switch and the e-stop button on GPIO35 were removed after v1.0.0). The [hardware check](../.claude/skills/spooder-hardware-check/SKILL.md) covers joining the network and the probe's checks.
+3.3 V logic only, and no 5 V on these pins. Find J8's pins by signal: Waveshare's V1 and V2 schematics number them differently ([the board's reference](../hardware/waveshare-esp32-s3-touch-lcd-3.5/README.md)), and the other pin of 5 V's pair (pins 1 and 2) is the battery input. The bridge's power comes in on J8's 5 V pin ([wiring](wiring.md)). Nothing else is wired to the bridge: it starts WiFi drive at every power-up, and the [handheld](handheld.md) is its only controller and its e-stop (v1.0.0's drive mode switch and e-stop button were removed after it). The [hardware check](../.claude/skills/spooder-hardware-check/SKILL.md) covers joining the network and the probe's checks.

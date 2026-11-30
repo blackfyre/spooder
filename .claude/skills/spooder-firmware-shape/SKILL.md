@@ -1,6 +1,6 @@
 ---
 name: spooder-firmware-shape
-description: Structural rules for the Spooder firmwares (robot on the Pimoroni Servo 2040, bridge on the TTGO T-Display) — core/ versus firmware/ split, the core 0 control loop, the power-protection layer between commands, movement and servo output, the bridge link boundary, J6 pin allocation, PIO/DMA/UART usage, the bridge's boot paths (WiFi drive, setup mode) and its emergency-stop rule, task layout and WiFi drive UDP task, state machines, named constants and failure handling. Use before adding a module or sensor, moving code, using the second core, changing the link, or reviewing a change for structure.
+description: Structural rules for the Spooder firmwares (robot on the Pimoroni Servo 2040, bridge on the Waveshare ESP32-S3-Touch-LCD-3.5) — core/ versus firmware/ split, the core 0 control loop, the power-protection layer between commands, movement and servo output, the bridge link boundary, J6 pin allocation, PIO/DMA/UART usage, the bridge's boot paths (WiFi drive, setup mode) and its emergency-stop rule, task layout and WiFi drive UDP task, state machines, named constants and failure handling. Use before adding a module or sensor, moving code, using the second core, changing the link, or reviewing a change for structure.
 ---
 
 # Spooder firmware shape
@@ -107,9 +107,9 @@ The board has no pull-ups on GPIO19–21 or 26–28. Check for clashes before cl
 - **Decoder false starts:** the earliest candidate is kept until its CRC is checked. Each side calls `Decoder::idle()` when the line has been quiet longer than one frame, so a false start cannot hide a frame behind it.
 - **Rates:** commands every 20 ms (bridge); telemetry, diagnostics and pose every 40 ms each (robot, 25 Hz, so about 75 frames per second reach the bridge); 115200 8N1 on UART1. A report takes about 11.7 ms on UART1, a report and a pose about 21.9 ms.
 
-## The bridge (TTGO T-Display, ESP32)
+## The bridge (Waveshare ESP32-S3-Touch-LCD-3.5, ESP32-S3)
 
-Two boot paths, chosen once in `app_main` before WiFi starts (`bridge_boot_mode_select`, the decision in `core/wifi_drive/drive_mode`): WiFi drive at every power-up, setup mode only after a restart that asked for it. The build has no Bluetooth (`CONFIG_BT_ENABLED=n`; Bluetooth drive, Bluepad32, BTstack, the GPIO32 drive mode switch and the GPIO35 e-stop button were removed after v1.0.0). The bridge leaves a path only by restarting.
+Two boot paths, chosen once in `app_main` before WiFi starts (`bridge_boot_mode_select`, the decision in `core/wifi_drive/drive_mode`): WiFi drive at every power-up, setup mode only after a restart that asked for it. The build has no Bluetooth (`CONFIG_BT_ENABLED=n`; Bluetooth drive, Bluepad32, BTstack, the GPIO32 drive mode switch and the GPIO35 e-stop button were removed after v1.0.0). The bridge leaves a path only by restarting. Both paths start the same way: Arduino, `robot_link::start` (so command frames never wait on what follows), the board bring-up (`board_power`: the AXP2101's settings, read back, and the panel reset through the TCA9554, over `board_i2c`, the board I²C bus's one owner; failures are reported and the path carries on), then the display and WiFi.
 
 The boot mode has one representation, `drive_mode::Mode` (`Wifi`, `Setup`), from the decision to every branch: `bridge_boot_mode_select` converts it with the exhaustive `toBootMode()` to the C mirror `bridge_boot_mode` (each value pinned by `static_assert`) for `app_main`'s exhaustive `switch`, and each path starts the link with `robot_link::start(drive_mode::Mode)`, whose branches are exhaustive `switch` statements without `default:`, so a new boot mode fails the build (`-Werror=switch`) until every branch handles it.
 
@@ -120,15 +120,15 @@ flowchart TD
   A[app_main] --> B{RTC magic and software restart?}
   B -- yes --> S[setup mode: setup network, portal]
   B -- no --> W[WiFi drive: drive network, UDP task]
-  W -- left button held during logo --> R[restart with RTC magic]
+  W -- BOOT held during logo --> R[restart with RTC magic]
   S -- portal Exit or reset --> A
   R --> A
 ```
 
-- Pins: link UART1 TX GPIO27, RX GPIO26; display SPI MOSI 19, SCLK 18, CS 5, DC 16, RST 23, backlight 4. GPIO0 (left button) is a strapping pin: it is read while the logo is shown (setup mode) and once the status screen is up (`page_button`), never at reset. GPIO32, GPIO33 and GPIO35 are unused (a v1 switch or button still wired there does nothing).
+- Pins: link UART1 TX GPIO17, RX GPIO18 (with its pull-up), on J8; panel ST7796 on SPI2, SCLK 5, MOSI 1, DC 3, no CS, reset through the TCA9554's EXIO1, backlight PWM on GPIO6; board I²C SCL GPIO7, SDA GPIO8 (AXP2101 0x34, TCA9554 0x20; only `board_i2c` touches it). GPIO0 (BOOT) is a strapping pin: it is read while the logo is shown (setup mode) and once the status screen is up (`page_button`), never at reset. GPIO43/44 (UART0) carry the ROM boot log and stay unused; J8's GPIO9–11 are the TF card's lines (`bridge-sd-log`) and stay unwired. The pins are named constants in their adapters (`link.cpp`, `display.cpp`, `board_i2c.cpp`).
 - Shared state between a boot path's tasks and the link task is copied under the link's one spinlock (`portMUX`); nothing else is shared.
 - The screen must never delay command frames: keep drawing in the boot path's screen task, below the link task's priority, never in the link task.
-- Console output uses `printf` on UART0 (the USB bridge).
+- Console output uses `printf` on the ESP32-S3's USB-Serial-JTAG (the USB-C port); output before a host opens the port is lost.
 
 ### WiFi drive
 
@@ -150,7 +150,7 @@ WiFi drive is the bridge's only drive mode (`wifi_drive_start`, `main/wifi_drive
 Setup mode is a boot path of its own.
 
 - **Entry:** GPIO0 held 1 s while the logo is shown (`setup_entry::update`, in the `wifi-drive` task; the logo stays up while the button is down). `setup_mode::restartIntoSetup()` writes `setup_entry::MAGIC` to an `RTC_NOINIT_ATTR` variable and calls `esp_restart()`.
-- **Boot:** `app_main` calls `setup_mode_requested()` first. Only the magic **and** `ESP_RST_SW` start setup mode, and the magic is cleared either way, so a power-up or reset always starts WiFi drive. `setup_mode_start()` calls `initArduino()` and starts the link, the access point, the DNS and HTTP servers and the setup task.
+- **Boot:** `app_main` calls `setup_mode_requested()` first. Only the magic **and** `ESP_RST_SW` start setup mode, and the magic is cleared either way, so a power-up or reset always starts WiFi drive. `setup_mode_start()` calls `initArduino()` and starts the link, the board bring-up, the access point, the DNS and HTTP servers and the setup task.
 - **Leaving:** the portal's Exit or RST; both restart into WiFi drive.
 
 | Context | Core | Work |

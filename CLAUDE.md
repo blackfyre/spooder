@@ -2,7 +2,7 @@
 
 Spooder is firmware for a hexapod robot, derived from [Aecert's Hexapod V1](https://github.com/Ryan-Mirch/Aecerts_Hexapod_V1). There are two firmwares:
 - the robot, on a **Pimoroni Servo 2040** (RP2040), in C++ on the pico-sdk with pimoroni-pico;
-- the bridge, on a **LilyGO TTGO T-Display v1.1** (original ESP32), on ESP-IDF + Arduino, with no Bluetooth. It starts WiFi drive at every power-up: an access point through which one handheld sends command frames over UDP, passed to the robot over a UART link, with the robot's frames relayed back; it shows robot status on its screen. Its setup mode (left button held during the boot logo) replaces WiFi drive with a WiFi access point and captive portal, through which a phone calibrates the robot. (Bluetooth drive with a gamepad, the drive mode switch and the bridge's e-stop button were removed after v1.0.0.)
+- the bridge, on a **Waveshare ESP32-S3-Touch-LCD-3.5** (ESP32-S3R8, 480×320 panel), on ESP-IDF with the Arduino core as a component, with no Bluetooth. It starts WiFi drive at every power-up: an access point through which one handheld sends command frames over UDP, passed to the robot over a UART link, with the robot's frames relayed back; it shows robot status on its screen. Its setup mode (BOOT button held during the boot logo) replaces WiFi drive with a WiFi access point and captive portal, through which a phone calibrates the robot. (v1.0.0's bridge was a LilyGO TTGO T-Display with Bluetooth drive, a drive mode switch and an e-stop button; all were removed after v1.0.0.)
 
 A computer can speak the same link protocol on the robot's USB port, alongside the debug text, to calibrate, monitor, control and drive (from the keyboard) the robot without the bridge. Joint calibration can be changed live (in RAM) and exported as the compiled defaults. The desktop calibrator (`desktop/`, Go with a Gio UI) is that computer-side front-end.
 
@@ -87,7 +87,8 @@ mise run clean
   - `spooder-assembly/`: the whole robot as one FreeCAD document (frame, legs with all 18 servos, the electronics mount), each part placed from the features it mates by, posed from a `Pose` spreadsheet and checked for interference, every printed part PETG in black with red accents (`mise run cad-assembly`, which runs FreeCAD's GUI under xvfb-run); its README gives the document, the assembly reading for the femur and the tibia, and the checks.
   - The reference files, each folder's README giving its source and licence:
     - `aecert-hexapod-v1/`: upstream's printed parts (STLs and the whole-robot 3MF) at `ca5ed27`, the commit the movement code was ported from, with the measured link lengths against the firmware's and `BOM.md`, the hardware list derived from the parts;
-    - `lilygo-t-display/`: the bridge board's STEP model, case shell, schematic and KiCad/Eagle libraries;
+    - `waveshare-esp32-s3-touch-lcd-3.5/`: the bridge board's schematics (V1 and V2), dimension drawing and STEP model (Apache-2.0), with its facts, J8's pinout and the pins Spooder uses;
+    - `lilygo-t-display/`: v1.0.0's bridge board's STEP model, case shell, schematic and KiCad/Eagle libraries;
     - `pimoroni-servo2040/`: the robot board's schematic and mechanical drawing, with its key dimensions;
     - `mg996r/`: the servo's STEP model (MIT).
 - `docs/`: the user documentation (getting started, controls, the handheld, screenshots, development) and its images, and `docs/assembly/`, the generated assembly guide (`mise run assembly-page`; served as is by GitHub Pages from `docs/`); `Readme.md` keeps the overview and links to it.

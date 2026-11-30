@@ -1,6 +1,6 @@
 # Controls
 
-The TrimUI handheld is the robot's controller, through the bridge's WiFi drive. Its mapping is the shared gamepad mapping (`core/gamepad_mapping`, ported to Go and checked against the same golden steps), by the TrimUI's own labels, with `L2` or `R2` pressed beyond half travel for the triggers. The bridge has no controls of its own beyond the left button (the page switch, and setup mode when held during the logo); the Bluetooth gamepad, the drive mode switch and the bridge's e-stop button were removed after v1.0.0.
+The TrimUI handheld is the robot's controller, through the bridge's WiFi drive. Its mapping is the shared gamepad mapping (`core/gamepad_mapping`, ported to Go and checked against the same golden steps), by the TrimUI's own labels, with `L2` or `R2` pressed beyond half travel for the triggers. The bridge has no controls of its own beyond the BOOT button (GPIO0: the page switch, and setup mode when held during the logo); the Bluetooth gamepad, the drive mode switch and the bridge's e-stop button were removed after v1.0.0.
 
 ## TrimUI handheld
 

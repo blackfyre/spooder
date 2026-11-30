@@ -1,0 +1,150 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "architecture",
+  "quality": "showcase",
+  "specification": {
+    "path": "/home/meki/Projects/blackfyre/spooder/.claude/worktrees/waveshare-bridge/.archify/architecture-spooder-system-20261130-175924/candidate.json",
+    "sha256": "9c7eb05f3580140d288fb6b0d37e51a64e4d39ab1f9e5c0dbb4c9f308a5ae86e",
+    "bytes": 14755
+  },
+  "artifact": {
+    "path": "/home/meki/Projects/blackfyre/spooder/.claude/worktrees/waveshare-bridge/.archify/architecture-spooder-system-20261130-175924/spooder-system.html",
+    "sha256": "e265136fb3950598bf0c2524d6e92b9c19b84633fbacbc8e8c1d5b66f9e4489b",
+    "bytes": 864985
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "pass"
+  },
+  "diagnostics": [],
+  "diagnosticSummary": {
+    "total": 0,
+    "shown": 0,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "/home/meki/Projects/blackfyre/spooder/.claude/worktrees/waveshare-bridge/.archify/architecture-spooder-system-20261130-175924/spooder-system.finalize.json",
+    "summaryReceipt": "/home/meki/Projects/blackfyre/spooder/.claude/worktrees/waveshare-bridge/.archify/architecture-spooder-system-20261130-175924/spooder-system.finalize-summary.json",
+    "browserCheckReceipt": "/home/meki/Projects/blackfyre/spooder/.claude/worktrees/waveshare-bridge/.archify/architecture-spooder-system-20261130-175924/spooder-system.browser-check.json"
+  },
+  "update": {
+    "status": "update_available",
+    "installedVersion": "3.1.0",
+    "availableVersion": "3.3.2",
+    "releaseNotes": "https://github.com/tt-a1i/archify/releases/tag/v3.3.2",
+    "severity": "normal",
+    "checkedAt": "2026-11-30T17:00:15.186Z",
+    "source": "cache",
+    "noticeRequired": true,
+    "noticeText": "Archify update: 3.1.0 → 3.3.2. A previous check at 2026-11-30T17:00:15.186Z found a newer release. Release notes: https://github.com/tt-a1i/archify/releases/tag/v3.3.2. The installed Skill has not changed; ask to snooze or ignore this reminder.",
+    "eventKey": "archify@sha256:932d915f83fdbf44796cc6b20b085455a763491306e1b8dee92047e11dddc0ea"
+  },
+  "visualReview": "not-requested",
+  "durationMs": 1914,
+  "visualReviewRecommendation": {
+    "action": "inspect-route-readability",
+    "signals": {
+      "resolvedCrossovers": 2,
+      "routesOverSuggestedBends": 2
+    },
+    "reason": "Automated gates passed, but crossings or detours still need perceptual review before claiming visual quality.",
+    "affectedRoutes": {
+      "crossings": [
+        {
+          "left": {
+            "id": "guarded",
+            "from": "receiver",
+            "to": "calib",
+            "label": "guarded sets",
+            "collectionIndex": 14,
+            "artifactIndex": 15
+          },
+          "right": {
+            "id": "inhibit",
+            "from": "protection",
+            "to": "servoout",
+            "label": "inhibit",
+            "collectionIndex": 23,
+            "artifactIndex": 24
+          },
+          "point": [
+            903,
+            576
+          ]
+        },
+        {
+          "left": {
+            "id": "mode",
+            "from": "supervisor",
+            "to": "body",
+            "label": "gated mode",
+            "collectionIndex": 15,
+            "artifactIndex": 16
+          },
+          "right": {
+            "id": "inhibit",
+            "from": "protection",
+            "to": "servoout",
+            "label": "inhibit",
+            "collectionIndex": 23,
+            "artifactIndex": 24
+          },
+          "point": [
+            903,
+            750
+          ]
+        }
+      ],
+      "detours": [
+        {
+          "relationship": {
+            "id": "angles",
+            "from": "body",
+            "to": "servoout",
+            "label": "joint angles",
+            "collectionIndex": 18,
+            "artifactIndex": 19
+          },
+          "bends": 3,
+          "stretch": 1.218,
+          "directCorridorBlockers": [
+            {
+              "id": "calib",
+              "label": "Joint calibration",
+              "box": [
+                1000,
+                560,
+                140,
+                60
+              ]
+            }
+          ]
+        },
+        {
+          "relationship": {
+            "id": "inhibit",
+            "from": "protection",
+            "to": "servoout",
+            "label": "inhibit",
+            "collectionIndex": 23,
+            "artifactIndex": 24
+          },
+          "bends": 4,
+          "stretch": 1
+        }
+      ],
+      "truncated": false
+    },
+    "hints": [
+      "receiver → calib crosses protection → servoout: move the node of whichever is a branch, return, or second entrance to the other side of the main path, so that relationship runs through an empty corridor.",
+      "supervisor → body crosses protection → servoout: move the node of whichever is a branch, return, or second entrance to the other side of the main path, so that relationship runs through an empty corridor.",
+      "protection → servoout needs 4 bends: move node protection or servoout so they share a row or column with matching centers, or sit diagonally with a clear corner."
+    ],
+    "repair": "Trace these relationships at the desktop viewport. For Architecture, use references/architecture-layout-repair.md: reflow a blocked main path or tangled connected scene, and repair an isolated defect locally only when the surrounding composition is accepted. Preserve all semantic content and user-fixed geometry. Rerun finalize once after the edit."
+  }
+}

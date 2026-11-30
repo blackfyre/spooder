@@ -41,7 +41,7 @@ All taken against the virtual robot, in the calibrator's dark or light look (fol
 
 ## The bridge screen
 
-The bridge's 240×135 screen in WiFi drive, and its setup screen, rendered on the host by its own drawing code (`mise run bridge-screenshots`). A short press of the left button cycles the pages; the status strip at the bottom shows the e-stop, faults and link state on every page. The voltage and current read green, amber or orange by band against the protection limits the robot reports: amber in the warning band (within the brown-out-to-undervoltage gap of the voltage limits, or from the sustained current), orange at or past a fault level (undervoltage, overvoltage, the trip current). White ticks hold the recent peak current and lowest voltage, from the telemetry's window extremes, for 3 s; a value in the green band turns amber when it sets a new high or a deeper sag.
+The bridge's 480×320 screen in WiFi drive, and its setup screen, rendered on the host by its own drawing code (`mise run bridge-screenshots`). A short press of the BOOT button cycles the pages; the status strip at the bottom shows the e-stop, faults and link state on every page. The voltage and current read green, amber or orange by band against the protection limits the robot reports: amber in the warning band (within the brown-out-to-undervoltage gap of the voltage limits, or from the sustained current), orange at or past a fault level (undervoltage, overvoltage, the trip current). White ticks hold the recent peak current and lowest voltage, from the telemetry's window extremes, for 3 s; a value in the green band turns amber when it sets a new high or a deeper sag.
 
 | Drive | Stand surge | Power | Link |
 | --- | --- | --- | --- |

@@ -1,0 +1,1074 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "architecture",
+  "quality": "showcase",
+  "startedAt": "2026-11-30T17:01:50.701Z",
+  "specification": {
+    "path": "/home/meki/Projects/blackfyre/spooder/.claude/worktrees/waveshare-bridge/.archify/architecture-spooder-system-20261130-175924/candidate.json",
+    "sha256": "9c7eb05f3580140d288fb6b0d37e51a64e4d39ab1f9e5c0dbb4c9f308a5ae86e",
+    "bytes": 14755
+  },
+  "artifact": {
+    "path": "/home/meki/Projects/blackfyre/spooder/.claude/worktrees/waveshare-bridge/.archify/architecture-spooder-system-20261130-175924/spooder-system.html",
+    "sha256": "e265136fb3950598bf0c2524d6e92b9c19b84633fbacbc8e8c1d5b66f9e4489b",
+    "bytes": 864985
+  },
+  "stages": {
+    "validate": {
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": null,
+      "execution": "embedded-in-deliver",
+      "command": [
+        "/home/meki/.local/share/mise/installs/node/24.15.0/bin/node",
+        "/home/meki/.agents/skills/archify/bin/archify.mjs",
+        "deliver",
+        "architecture",
+        "/home/meki/Projects/blackfyre/spooder/.claude/worktrees/waveshare-bridge/.archify/architecture-spooder-system-20261130-175924/candidate.json",
+        "/home/meki/Projects/blackfyre/spooder/.claude/worktrees/waveshare-bridge/.archify/architecture-spooder-system-20261130-175924/spooder-system.html",
+        "--quality",
+        "showcase",
+        "--repo-root",
+        "/home/meki/Projects/blackfyre/spooder/.claude/worktrees/waveshare-bridge",
+        "--json"
+      ],
+      "receipt": {
+        "schemaVersion": 1,
+        "ok": true,
+        "command": "validate",
+        "specification": {
+          "sha256": "9c7eb05f3580140d288fb6b0d37e51a64e4d39ab1f9e5c0dbb4c9f308a5ae86e",
+          "bytes": 14755
+        },
+        "validation": {
+          "checksPassed": 9,
+          "checkCount": 9,
+          "compositionProfile": "showcase",
+          "compositionStatus": "pass",
+          "errors": 0,
+          "warnings": 0
+        }
+      }
+    },
+    "deliver": {
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 404,
+      "command": [
+        "/home/meki/.local/share/mise/installs/node/24.15.0/bin/node",
+        "/home/meki/.agents/skills/archify/bin/archify.mjs",
+        "deliver",
+        "architecture",
+        "/home/meki/Projects/blackfyre/spooder/.claude/worktrees/waveshare-bridge/.archify/architecture-spooder-system-20261130-175924/candidate.json",
+        "/home/meki/Projects/blackfyre/spooder/.claude/worktrees/waveshare-bridge/.archify/architecture-spooder-system-20261130-175924/spooder-system.html",
+        "--quality",
+        "showcase",
+        "--repo-root",
+        "/home/meki/Projects/blackfyre/spooder/.claude/worktrees/waveshare-bridge",
+        "--json"
+      ],
+      "receipt": {
+        "schemaVersion": 1,
+        "receiptId": "37b2abc0-dca3-426c-bdb4-655e6ccb554d",
+        "ok": true,
+        "command": "deliver",
+        "type": "architecture",
+        "input": "/home/meki/Projects/blackfyre/spooder/.claude/worktrees/waveshare-bridge/.archify/architecture-spooder-system-20261130-175924/candidate.json",
+        "output": "/home/meki/Projects/blackfyre/spooder/.claude/worktrees/waveshare-bridge/.archify/architecture-spooder-system-20261130-175924/spooder-system.html",
+        "specification": {
+          "sha256": "9c7eb05f3580140d288fb6b0d37e51a64e4d39ab1f9e5c0dbb4c9f308a5ae86e",
+          "bytes": 14755
+        },
+        "artifact": {
+          "sha256": "e265136fb3950598bf0c2524d6e92b9c19b84633fbacbc8e8c1d5b66f9e4489b",
+          "bytes": 864985
+        },
+        "validation": {
+          "checksPassed": 9,
+          "checkCount": 9,
+          "compositionProfile": "showcase",
+          "compositionStatus": "pass",
+          "errors": 0,
+          "warnings": 0
+        },
+        "evidence": {
+          "verified": true,
+          "repository": "git@github.com:blackfyre/spooder",
+          "revision": "97d2534a93ac30cf895f5b451b6a83254e5e5454",
+          "references": 38,
+          "linkMode": "local-only"
+        },
+        "update": {
+          "status": "unavailable",
+          "installedVersion": null,
+          "availableVersion": null,
+          "releaseNotes": null,
+          "checkedAt": null,
+          "source": null,
+          "noticeRequired": false,
+          "noticeText": null,
+          "reason": "disabled"
+        }
+      }
+    },
+    "check": {
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 105,
+      "command": [
+        "/home/meki/.local/share/mise/installs/node/24.15.0/bin/node",
+        "/home/meki/.agents/skills/archify/bin/archify.mjs",
+        "check",
+        "/home/meki/Projects/blackfyre/spooder/.claude/worktrees/waveshare-bridge/.archify/architecture-spooder-system-20261130-175924/spooder-system.html",
+        "--require-provenance"
+      ],
+      "receipt": {
+        "ok": true,
+        "file": "/home/meki/Projects/blackfyre/spooder/.claude/worktrees/waveshare-bridge/.archify/architecture-spooder-system-20261130-175924/spooder-system.html",
+        "artifact": {
+          "sha256": "e265136fb3950598bf0c2524d6e92b9c19b84633fbacbc8e8c1d5b66f9e4489b",
+          "bytes": 864985
+        },
+        "checks": [
+          {
+            "name": "single_svg",
+            "ok": true,
+            "details": [
+              "found 1 <svg> block(s)"
+            ]
+          },
+          {
+            "name": "finite_svg",
+            "ok": true,
+            "details": []
+          },
+          {
+            "name": "orthogonal_arrows",
+            "ok": true,
+            "details": []
+          },
+          {
+            "name": "label_route_clearance",
+            "ok": true,
+            "details": []
+          },
+          {
+            "name": "relationship_crossings",
+            "ok": true,
+            "details": []
+          },
+          {
+            "name": "relationship_corridors",
+            "ok": true,
+            "details": []
+          },
+          {
+            "name": "container_border_runs",
+            "ok": true,
+            "details": []
+          },
+          {
+            "name": "route_rhythm",
+            "ok": true,
+            "details": []
+          },
+          {
+            "name": "legend_clearance",
+            "ok": true,
+            "details": []
+          }
+        ],
+        "composition": {
+          "schemaVersion": 1,
+          "profile": "showcase",
+          "status": "pass",
+          "summary": {
+            "errors": 0,
+            "warnings": 0
+          },
+          "metrics": {
+            "properCrossings": 0,
+            "resolvedCrossovers": 2,
+            "ambiguousCorridors": 0,
+            "arrowheadCollisions": 0,
+            "containerBorderRuns": 0,
+            "labelRouteClearanceIssues": 0,
+            "labelCanvasOverflowIssues": 0,
+            "minLabelRouteClearance": 13.2,
+            "desktopReadabilityIssues": 0,
+            "viewportHeightIssues": 0,
+            "minProjectedNodeTextPx": 6.000000768595042,
+            "maxBends": 4,
+            "routesOverSuggestedBends": 2,
+            "maxStretch": 1.219,
+            "routesOverSuggestedStretch": 0,
+            "minSegmentPx": 24,
+            "minInteriorSegmentPx": 66,
+            "shortSegmentCount": 0,
+            "shortEndpointSegmentCount": 0,
+            "shortInteriorSegmentCount": 0,
+            "microSegmentCount": 0
+          },
+          "suggestedLimits": {
+            "bendsPerRelationship": 2,
+            "stretch": 1.35,
+            "segmentPx": 16,
+            "microSegmentPx": 8
+          },
+          "routeReview": {
+            "crossings": [
+              {
+                "left": {
+                  "id": "guarded",
+                  "from": "receiver",
+                  "to": "calib",
+                  "label": "guarded sets",
+                  "collectionIndex": 14,
+                  "artifactIndex": 15
+                },
+                "right": {
+                  "id": "inhibit",
+                  "from": "protection",
+                  "to": "servoout",
+                  "label": "inhibit",
+                  "collectionIndex": 23,
+                  "artifactIndex": 24
+                },
+                "point": [
+                  903,
+                  576
+                ]
+              },
+              {
+                "left": {
+                  "id": "mode",
+                  "from": "supervisor",
+                  "to": "body",
+                  "label": "gated mode",
+                  "collectionIndex": 15,
+                  "artifactIndex": 16
+                },
+                "right": {
+                  "id": "inhibit",
+                  "from": "protection",
+                  "to": "servoout",
+                  "label": "inhibit",
+                  "collectionIndex": 23,
+                  "artifactIndex": 24
+                },
+                "point": [
+                  903,
+                  750
+                ]
+              }
+            ],
+            "detours": [
+              {
+                "relationship": {
+                  "id": "angles",
+                  "from": "body",
+                  "to": "servoout",
+                  "label": "joint angles",
+                  "collectionIndex": 18,
+                  "artifactIndex": 19
+                },
+                "bends": 3,
+                "stretch": 1.218,
+                "directCorridorBlockers": [
+                  {
+                    "id": "calib",
+                    "label": "Joint calibration",
+                    "box": [
+                      1000,
+                      560,
+                      140,
+                      60
+                    ]
+                  }
+                ]
+              },
+              {
+                "relationship": {
+                  "id": "inhibit",
+                  "from": "protection",
+                  "to": "servoout",
+                  "label": "inhibit",
+                  "collectionIndex": 23,
+                  "artifactIndex": 24
+                },
+                "bends": 4,
+                "stretch": 1
+              }
+            ]
+          },
+          "leadingSpace": {
+            "measured": true,
+            "emptyTopPx": 170,
+            "emptyTopRatio": 0.098,
+            "occupiedTop": 170,
+            "viewBoxTop": 0,
+            "canvasHeight": 1728,
+            "typicalNodeHeight": 60,
+            "reviewSuggested": false
+          },
+          "desktopReadability": {
+            "budgetBasis": "legacy-930",
+            "readerContract": "declared-wide-v1",
+            "availableDiagramWidth": 930,
+            "actualBudgetPx": 930,
+            "limit": "legacy",
+            "requestedTargetPx": 7.5,
+            "requestedTargetMet": false,
+            "hardFloorPx": 6,
+            "hardFloorMet": true,
+            "minimumOwner": {
+              "kind": "boundary",
+              "id": null
+            },
+            "minimumSourceTextPx": 7.806452612903226,
+            "minimumProjectedTextPx": 6.000000768595042,
+            "semanticTextCount": 74
+          },
+          "issues": []
+        },
+        "provenance": "current",
+        "deliveryReceiptId": "37b2abc0-dca3-426c-bdb4-655e6ccb554d"
+      }
+    },
+    "browser-check": {
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 1238,
+      "command": [
+        "/home/meki/.local/share/mise/installs/node/24.15.0/bin/node",
+        "/home/meki/.agents/skills/archify/bin/archify.mjs",
+        "browser-check",
+        "/home/meki/Projects/blackfyre/spooder/.claude/worktrees/waveshare-bridge/.archify/architecture-spooder-system-20261130-175924/spooder-system.html",
+        "--json",
+        "--require-provenance"
+      ],
+      "execution": "in-process",
+      "receipt": {
+        "schemaVersion": 1,
+        "ok": true,
+        "command": "browser-check",
+        "evidenceKind": "automated-browser",
+        "status": "pass",
+        "visualReview": "not-requested",
+        "provenance": "current",
+        "deliveryReceiptId": "37b2abc0-dca3-426c-bdb4-655e6ccb554d",
+        "artifact": {
+          "path": "/home/meki/Projects/blackfyre/spooder/.claude/worktrees/waveshare-bridge/.archify/architecture-spooder-system-20261130-175924/spooder-system.html",
+          "sha256": "e265136fb3950598bf0c2524d6e92b9c19b84633fbacbc8e8c1d5b66f9e4489b",
+          "bytes": 864985
+        },
+        "state": {
+          "detail": "read",
+          "motion": "still"
+        },
+        "chrome": {
+          "status": "available",
+          "executable": "/usr/bin/google-chrome"
+        },
+        "diagnostics": [],
+        "containment": {
+          "status": "pass",
+          "policy": "fit-or-reader-declared-readable-vertical-scroll",
+          "viewports": [
+            {
+              "width": 1440,
+              "height": 900,
+              "theme": "light",
+              "innerWidth": 1440,
+              "innerHeight": 900,
+              "scrollWidth": 1440,
+              "scrollHeight": 1820,
+              "overflowX": false,
+              "overflowY": true,
+              "verticalScrollAccepted": true,
+              "overflowDisposition": "readable-vertical-scroll",
+              "readerLayout": "adaptive",
+              "readerOverflow": "authored",
+              "readerFit": "intrinsic-height",
+              "ok": true,
+              "readerWidth": 1193,
+              "diagramWidth": 1163,
+              "pageComposition": {
+                "bodyPaddingPx": 12,
+                "headerPx": 68,
+                "diagramChromePx": 78,
+                "svgPx": 1661,
+                "cardsPx": 0,
+                "viewBoxHeight": 1728
+              },
+              "viewBoxWidth": 1210,
+              "minimumProjectedNodeTextPx": 7.503226767608638,
+              "minimumProjectedNonEdgeTextPx": 7.503226767608638,
+              "minimumProjectedEdgeTextPx": 7.689256198347107,
+              "minimumProjectedNodeText": "Waveshare ESP32-S3-Touch-LCD-3.5 bridge",
+              "minimumProjectedNodeTextDetail": "boundary",
+              "minimumProjectedNodeTextOwner": {
+                "kind": "boundary",
+                "id": null
+              },
+              "minimumRequiredNodeTextPx": 6,
+              "readabilityOk": true,
+              "hasLegend": true,
+              "hasNavigationDock": true,
+              "legendDockIntersectionArea": 0,
+              "dockStageIntersectionArea": 0,
+              "dockStageGap": 10,
+              "requiredDockStageGap": 10,
+              "viewerChromeStageOk": true,
+              "viewerChromeReserve": 54,
+              "viewerChromeActive": true,
+              "viewerChromeOk": true,
+              "resolvedTheme": "light"
+            },
+            {
+              "width": 1600,
+              "height": 1000,
+              "theme": "light",
+              "innerWidth": 1600,
+              "innerHeight": 1000,
+              "scrollWidth": 1600,
+              "scrollHeight": 1886,
+              "overflowX": false,
+              "overflowY": true,
+              "verticalScrollAccepted": true,
+              "overflowDisposition": "readable-vertical-scroll",
+              "readerLayout": "adaptive",
+              "readerOverflow": "authored",
+              "readerFit": "intrinsic-height",
+              "ok": true,
+              "readerWidth": 1193,
+              "diagramWidth": 1163,
+              "pageComposition": {
+                "bodyPaddingPx": 64,
+                "headerPx": 76,
+                "diagramChromePx": 84,
+                "svgPx": 1661,
+                "cardsPx": 0,
+                "viewBoxHeight": 1728
+              },
+              "viewBoxWidth": 1210,
+              "minimumProjectedNodeTextPx": 7.503226767608638,
+              "minimumProjectedNonEdgeTextPx": 7.503226767608638,
+              "minimumProjectedEdgeTextPx": 7.689256198347107,
+              "minimumProjectedNodeText": "Waveshare ESP32-S3-Touch-LCD-3.5 bridge",
+              "minimumProjectedNodeTextDetail": "boundary",
+              "minimumProjectedNodeTextOwner": {
+                "kind": "boundary",
+                "id": null
+              },
+              "minimumRequiredNodeTextPx": 6,
+              "readabilityOk": true,
+              "hasLegend": true,
+              "hasNavigationDock": true,
+              "legendDockIntersectionArea": 0,
+              "dockStageIntersectionArea": 0,
+              "dockStageGap": 10,
+              "requiredDockStageGap": 10,
+              "viewerChromeStageOk": true,
+              "viewerChromeReserve": 54,
+              "viewerChromeActive": true,
+              "viewerChromeOk": true,
+              "resolvedTheme": "light"
+            },
+            {
+              "width": 1920,
+              "height": 1080,
+              "theme": "light",
+              "innerWidth": 1920,
+              "innerHeight": 1080,
+              "scrollWidth": 1920,
+              "scrollHeight": 1886,
+              "overflowX": false,
+              "overflowY": true,
+              "verticalScrollAccepted": true,
+              "overflowDisposition": "readable-vertical-scroll",
+              "readerLayout": "adaptive",
+              "readerOverflow": "authored",
+              "readerFit": "intrinsic-height",
+              "ok": true,
+              "readerWidth": 1193,
+              "diagramWidth": 1163,
+              "pageComposition": {
+                "bodyPaddingPx": 64,
+                "headerPx": 76,
+                "diagramChromePx": 84,
+                "svgPx": 1661,
+                "cardsPx": 0,
+                "viewBoxHeight": 1728
+              },
+              "viewBoxWidth": 1210,
+              "minimumProjectedNodeTextPx": 7.503226767608638,
+              "minimumProjectedNonEdgeTextPx": 7.503226767608638,
+              "minimumProjectedEdgeTextPx": 7.689256198347107,
+              "minimumProjectedNodeText": "Waveshare ESP32-S3-Touch-LCD-3.5 bridge",
+              "minimumProjectedNodeTextDetail": "boundary",
+              "minimumProjectedNodeTextOwner": {
+                "kind": "boundary",
+                "id": null
+              },
+              "minimumRequiredNodeTextPx": 6,
+              "readabilityOk": true,
+              "hasLegend": true,
+              "hasNavigationDock": true,
+              "legendDockIntersectionArea": 0,
+              "dockStageIntersectionArea": 0,
+              "dockStageGap": 10,
+              "requiredDockStageGap": 10,
+              "viewerChromeStageOk": true,
+              "viewerChromeReserve": 54,
+              "viewerChromeActive": true,
+              "viewerChromeOk": true,
+              "resolvedTheme": "light"
+            },
+            {
+              "width": 2048,
+              "height": 1320,
+              "theme": "light",
+              "innerWidth": 2048,
+              "innerHeight": 1320,
+              "scrollWidth": 2048,
+              "scrollHeight": 1904,
+              "overflowX": false,
+              "overflowY": true,
+              "verticalScrollAccepted": true,
+              "overflowDisposition": "readable-vertical-scroll",
+              "readerLayout": "adaptive",
+              "readerOverflow": "authored",
+              "readerFit": "intrinsic-height",
+              "ok": true,
+              "readerWidth": 1213,
+              "diagramWidth": 1163,
+              "pageComposition": {
+                "bodyPaddingPx": 64,
+                "headerPx": 84,
+                "diagramChromePx": 94,
+                "svgPx": 1661,
+                "cardsPx": 0,
+                "viewBoxHeight": 1728
+              },
+              "viewBoxWidth": 1210,
+              "minimumProjectedNodeTextPx": 7.503226767608638,
+              "minimumProjectedNonEdgeTextPx": 7.503226767608638,
+              "minimumProjectedEdgeTextPx": 7.689256198347107,
+              "minimumProjectedNodeText": "Waveshare ESP32-S3-Touch-LCD-3.5 bridge",
+              "minimumProjectedNodeTextDetail": "boundary",
+              "minimumProjectedNodeTextOwner": {
+                "kind": "boundary",
+                "id": null
+              },
+              "minimumRequiredNodeTextPx": 6,
+              "readabilityOk": true,
+              "hasLegend": true,
+              "hasNavigationDock": true,
+              "legendDockIntersectionArea": 0,
+              "dockStageIntersectionArea": 0,
+              "dockStageGap": 10,
+              "requiredDockStageGap": 10,
+              "viewerChromeStageOk": true,
+              "viewerChromeReserve": 44,
+              "viewerChromeActive": true,
+              "viewerChromeOk": true,
+              "resolvedTheme": "light"
+            }
+          ]
+        },
+        "themeStates": {
+          "status": "pass",
+          "viewports": [
+            {
+              "width": 1440,
+              "height": 900,
+              "requestedTheme": "light",
+              "resolvedTheme": "light",
+              "ok": true
+            },
+            {
+              "width": 1600,
+              "height": 1000,
+              "requestedTheme": "light",
+              "resolvedTheme": "light",
+              "ok": true
+            },
+            {
+              "width": 1920,
+              "height": 1080,
+              "requestedTheme": "light",
+              "resolvedTheme": "light",
+              "ok": true
+            },
+            {
+              "width": 2048,
+              "height": 1320,
+              "requestedTheme": "light",
+              "resolvedTheme": "light",
+              "ok": true
+            },
+            {
+              "width": 1440,
+              "height": 900,
+              "requestedTheme": "dark",
+              "resolvedTheme": "dark",
+              "ok": true
+            },
+            {
+              "width": 2048,
+              "height": 1320,
+              "requestedTheme": "dark",
+              "resolvedTheme": "dark",
+              "ok": true
+            }
+          ]
+        },
+        "readability": {
+          "status": "pass",
+          "minimumProjectedNodeTextPx": 6,
+          "viewports": [
+            {
+              "width": 1440,
+              "height": 900,
+              "theme": "light",
+              "innerWidth": 1440,
+              "innerHeight": 900,
+              "scrollWidth": 1440,
+              "scrollHeight": 1820,
+              "overflowX": false,
+              "overflowY": true,
+              "verticalScrollAccepted": true,
+              "overflowDisposition": "readable-vertical-scroll",
+              "readerLayout": "adaptive",
+              "readerOverflow": "authored",
+              "readerFit": "intrinsic-height",
+              "ok": true,
+              "readerWidth": 1193,
+              "diagramWidth": 1163,
+              "pageComposition": {
+                "bodyPaddingPx": 12,
+                "headerPx": 68,
+                "diagramChromePx": 78,
+                "svgPx": 1661,
+                "cardsPx": 0,
+                "viewBoxHeight": 1728
+              },
+              "viewBoxWidth": 1210,
+              "minimumProjectedNodeTextPx": 7.503226767608638,
+              "minimumProjectedNonEdgeTextPx": 7.503226767608638,
+              "minimumProjectedEdgeTextPx": 7.689256198347107,
+              "minimumProjectedNodeText": "Waveshare ESP32-S3-Touch-LCD-3.5 bridge",
+              "minimumProjectedNodeTextDetail": "boundary",
+              "minimumProjectedNodeTextOwner": {
+                "kind": "boundary",
+                "id": null
+              },
+              "minimumRequiredNodeTextPx": 6,
+              "readabilityOk": true,
+              "hasLegend": true,
+              "hasNavigationDock": true,
+              "legendDockIntersectionArea": 0,
+              "dockStageIntersectionArea": 0,
+              "dockStageGap": 10,
+              "requiredDockStageGap": 10,
+              "viewerChromeStageOk": true,
+              "viewerChromeReserve": 54,
+              "viewerChromeActive": true,
+              "viewerChromeOk": true,
+              "resolvedTheme": "light"
+            },
+            {
+              "width": 1600,
+              "height": 1000,
+              "theme": "light",
+              "innerWidth": 1600,
+              "innerHeight": 1000,
+              "scrollWidth": 1600,
+              "scrollHeight": 1886,
+              "overflowX": false,
+              "overflowY": true,
+              "verticalScrollAccepted": true,
+              "overflowDisposition": "readable-vertical-scroll",
+              "readerLayout": "adaptive",
+              "readerOverflow": "authored",
+              "readerFit": "intrinsic-height",
+              "ok": true,
+              "readerWidth": 1193,
+              "diagramWidth": 1163,
+              "pageComposition": {
+                "bodyPaddingPx": 64,
+                "headerPx": 76,
+                "diagramChromePx": 84,
+                "svgPx": 1661,
+                "cardsPx": 0,
+                "viewBoxHeight": 1728
+              },
+              "viewBoxWidth": 1210,
+              "minimumProjectedNodeTextPx": 7.503226767608638,
+              "minimumProjectedNonEdgeTextPx": 7.503226767608638,
+              "minimumProjectedEdgeTextPx": 7.689256198347107,
+              "minimumProjectedNodeText": "Waveshare ESP32-S3-Touch-LCD-3.5 bridge",
+              "minimumProjectedNodeTextDetail": "boundary",
+              "minimumProjectedNodeTextOwner": {
+                "kind": "boundary",
+                "id": null
+              },
+              "minimumRequiredNodeTextPx": 6,
+              "readabilityOk": true,
+              "hasLegend": true,
+              "hasNavigationDock": true,
+              "legendDockIntersectionArea": 0,
+              "dockStageIntersectionArea": 0,
+              "dockStageGap": 10,
+              "requiredDockStageGap": 10,
+              "viewerChromeStageOk": true,
+              "viewerChromeReserve": 54,
+              "viewerChromeActive": true,
+              "viewerChromeOk": true,
+              "resolvedTheme": "light"
+            },
+            {
+              "width": 1920,
+              "height": 1080,
+              "theme": "light",
+              "innerWidth": 1920,
+              "innerHeight": 1080,
+              "scrollWidth": 1920,
+              "scrollHeight": 1886,
+              "overflowX": false,
+              "overflowY": true,
+              "verticalScrollAccepted": true,
+              "overflowDisposition": "readable-vertical-scroll",
+              "readerLayout": "adaptive",
+              "readerOverflow": "authored",
+              "readerFit": "intrinsic-height",
+              "ok": true,
+              "readerWidth": 1193,
+              "diagramWidth": 1163,
+              "pageComposition": {
+                "bodyPaddingPx": 64,
+                "headerPx": 76,
+                "diagramChromePx": 84,
+                "svgPx": 1661,
+                "cardsPx": 0,
+                "viewBoxHeight": 1728
+              },
+              "viewBoxWidth": 1210,
+              "minimumProjectedNodeTextPx": 7.503226767608638,
+              "minimumProjectedNonEdgeTextPx": 7.503226767608638,
+              "minimumProjectedEdgeTextPx": 7.689256198347107,
+              "minimumProjectedNodeText": "Waveshare ESP32-S3-Touch-LCD-3.5 bridge",
+              "minimumProjectedNodeTextDetail": "boundary",
+              "minimumProjectedNodeTextOwner": {
+                "kind": "boundary",
+                "id": null
+              },
+              "minimumRequiredNodeTextPx": 6,
+              "readabilityOk": true,
+              "hasLegend": true,
+              "hasNavigationDock": true,
+              "legendDockIntersectionArea": 0,
+              "dockStageIntersectionArea": 0,
+              "dockStageGap": 10,
+              "requiredDockStageGap": 10,
+              "viewerChromeStageOk": true,
+              "viewerChromeReserve": 54,
+              "viewerChromeActive": true,
+              "viewerChromeOk": true,
+              "resolvedTheme": "light"
+            },
+            {
+              "width": 2048,
+              "height": 1320,
+              "theme": "light",
+              "innerWidth": 2048,
+              "innerHeight": 1320,
+              "scrollWidth": 2048,
+              "scrollHeight": 1904,
+              "overflowX": false,
+              "overflowY": true,
+              "verticalScrollAccepted": true,
+              "overflowDisposition": "readable-vertical-scroll",
+              "readerLayout": "adaptive",
+              "readerOverflow": "authored",
+              "readerFit": "intrinsic-height",
+              "ok": true,
+              "readerWidth": 1213,
+              "diagramWidth": 1163,
+              "pageComposition": {
+                "bodyPaddingPx": 64,
+                "headerPx": 84,
+                "diagramChromePx": 94,
+                "svgPx": 1661,
+                "cardsPx": 0,
+                "viewBoxHeight": 1728
+              },
+              "viewBoxWidth": 1210,
+              "minimumProjectedNodeTextPx": 7.503226767608638,
+              "minimumProjectedNonEdgeTextPx": 7.503226767608638,
+              "minimumProjectedEdgeTextPx": 7.689256198347107,
+              "minimumProjectedNodeText": "Waveshare ESP32-S3-Touch-LCD-3.5 bridge",
+              "minimumProjectedNodeTextDetail": "boundary",
+              "minimumProjectedNodeTextOwner": {
+                "kind": "boundary",
+                "id": null
+              },
+              "minimumRequiredNodeTextPx": 6,
+              "readabilityOk": true,
+              "hasLegend": true,
+              "hasNavigationDock": true,
+              "legendDockIntersectionArea": 0,
+              "dockStageIntersectionArea": 0,
+              "dockStageGap": 10,
+              "requiredDockStageGap": 10,
+              "viewerChromeStageOk": true,
+              "viewerChromeReserve": 44,
+              "viewerChromeActive": true,
+              "viewerChromeOk": true,
+              "resolvedTheme": "light"
+            }
+          ]
+        },
+        "viewerChrome": {
+          "status": "pass",
+          "viewports": [
+            {
+              "width": 1440,
+              "height": 900,
+              "theme": "light",
+              "innerWidth": 1440,
+              "innerHeight": 900,
+              "scrollWidth": 1440,
+              "scrollHeight": 1820,
+              "overflowX": false,
+              "overflowY": true,
+              "verticalScrollAccepted": true,
+              "overflowDisposition": "readable-vertical-scroll",
+              "readerLayout": "adaptive",
+              "readerOverflow": "authored",
+              "readerFit": "intrinsic-height",
+              "ok": true,
+              "readerWidth": 1193,
+              "diagramWidth": 1163,
+              "pageComposition": {
+                "bodyPaddingPx": 12,
+                "headerPx": 68,
+                "diagramChromePx": 78,
+                "svgPx": 1661,
+                "cardsPx": 0,
+                "viewBoxHeight": 1728
+              },
+              "viewBoxWidth": 1210,
+              "minimumProjectedNodeTextPx": 7.503226767608638,
+              "minimumProjectedNonEdgeTextPx": 7.503226767608638,
+              "minimumProjectedEdgeTextPx": 7.689256198347107,
+              "minimumProjectedNodeText": "Waveshare ESP32-S3-Touch-LCD-3.5 bridge",
+              "minimumProjectedNodeTextDetail": "boundary",
+              "minimumProjectedNodeTextOwner": {
+                "kind": "boundary",
+                "id": null
+              },
+              "minimumRequiredNodeTextPx": 6,
+              "readabilityOk": true,
+              "hasLegend": true,
+              "hasNavigationDock": true,
+              "legendDockIntersectionArea": 0,
+              "dockStageIntersectionArea": 0,
+              "dockStageGap": 10,
+              "requiredDockStageGap": 10,
+              "viewerChromeStageOk": true,
+              "viewerChromeReserve": 54,
+              "viewerChromeActive": true,
+              "viewerChromeOk": true,
+              "resolvedTheme": "light"
+            },
+            {
+              "width": 1600,
+              "height": 1000,
+              "theme": "light",
+              "innerWidth": 1600,
+              "innerHeight": 1000,
+              "scrollWidth": 1600,
+              "scrollHeight": 1886,
+              "overflowX": false,
+              "overflowY": true,
+              "verticalScrollAccepted": true,
+              "overflowDisposition": "readable-vertical-scroll",
+              "readerLayout": "adaptive",
+              "readerOverflow": "authored",
+              "readerFit": "intrinsic-height",
+              "ok": true,
+              "readerWidth": 1193,
+              "diagramWidth": 1163,
+              "pageComposition": {
+                "bodyPaddingPx": 64,
+                "headerPx": 76,
+                "diagramChromePx": 84,
+                "svgPx": 1661,
+                "cardsPx": 0,
+                "viewBoxHeight": 1728
+              },
+              "viewBoxWidth": 1210,
+              "minimumProjectedNodeTextPx": 7.503226767608638,
+              "minimumProjectedNonEdgeTextPx": 7.503226767608638,
+              "minimumProjectedEdgeTextPx": 7.689256198347107,
+              "minimumProjectedNodeText": "Waveshare ESP32-S3-Touch-LCD-3.5 bridge",
+              "minimumProjectedNodeTextDetail": "boundary",
+              "minimumProjectedNodeTextOwner": {
+                "kind": "boundary",
+                "id": null
+              },
+              "minimumRequiredNodeTextPx": 6,
+              "readabilityOk": true,
+              "hasLegend": true,
+              "hasNavigationDock": true,
+              "legendDockIntersectionArea": 0,
+              "dockStageIntersectionArea": 0,
+              "dockStageGap": 10,
+              "requiredDockStageGap": 10,
+              "viewerChromeStageOk": true,
+              "viewerChromeReserve": 54,
+              "viewerChromeActive": true,
+              "viewerChromeOk": true,
+              "resolvedTheme": "light"
+            },
+            {
+              "width": 1920,
+              "height": 1080,
+              "theme": "light",
+              "innerWidth": 1920,
+              "innerHeight": 1080,
+              "scrollWidth": 1920,
+              "scrollHeight": 1886,
+              "overflowX": false,
+              "overflowY": true,
+              "verticalScrollAccepted": true,
+              "overflowDisposition": "readable-vertical-scroll",
+              "readerLayout": "adaptive",
+              "readerOverflow": "authored",
+              "readerFit": "intrinsic-height",
+              "ok": true,
+              "readerWidth": 1193,
+              "diagramWidth": 1163,
+              "pageComposition": {
+                "bodyPaddingPx": 64,
+                "headerPx": 76,
+                "diagramChromePx": 84,
+                "svgPx": 1661,
+                "cardsPx": 0,
+                "viewBoxHeight": 1728
+              },
+              "viewBoxWidth": 1210,
+              "minimumProjectedNodeTextPx": 7.503226767608638,
+              "minimumProjectedNonEdgeTextPx": 7.503226767608638,
+              "minimumProjectedEdgeTextPx": 7.689256198347107,
+              "minimumProjectedNodeText": "Waveshare ESP32-S3-Touch-LCD-3.5 bridge",
+              "minimumProjectedNodeTextDetail": "boundary",
+              "minimumProjectedNodeTextOwner": {
+                "kind": "boundary",
+                "id": null
+              },
+              "minimumRequiredNodeTextPx": 6,
+              "readabilityOk": true,
+              "hasLegend": true,
+              "hasNavigationDock": true,
+              "legendDockIntersectionArea": 0,
+              "dockStageIntersectionArea": 0,
+              "dockStageGap": 10,
+              "requiredDockStageGap": 10,
+              "viewerChromeStageOk": true,
+              "viewerChromeReserve": 54,
+              "viewerChromeActive": true,
+              "viewerChromeOk": true,
+              "resolvedTheme": "light"
+            },
+            {
+              "width": 2048,
+              "height": 1320,
+              "theme": "light",
+              "innerWidth": 2048,
+              "innerHeight": 1320,
+              "scrollWidth": 2048,
+              "scrollHeight": 1904,
+              "overflowX": false,
+              "overflowY": true,
+              "verticalScrollAccepted": true,
+              "overflowDisposition": "readable-vertical-scroll",
+              "readerLayout": "adaptive",
+              "readerOverflow": "authored",
+              "readerFit": "intrinsic-height",
+              "ok": true,
+              "readerWidth": 1213,
+              "diagramWidth": 1163,
+              "pageComposition": {
+                "bodyPaddingPx": 64,
+                "headerPx": 84,
+                "diagramChromePx": 94,
+                "svgPx": 1661,
+                "cardsPx": 0,
+                "viewBoxHeight": 1728
+              },
+              "viewBoxWidth": 1210,
+              "minimumProjectedNodeTextPx": 7.503226767608638,
+              "minimumProjectedNonEdgeTextPx": 7.503226767608638,
+              "minimumProjectedEdgeTextPx": 7.689256198347107,
+              "minimumProjectedNodeText": "Waveshare ESP32-S3-Touch-LCD-3.5 bridge",
+              "minimumProjectedNodeTextDetail": "boundary",
+              "minimumProjectedNodeTextOwner": {
+                "kind": "boundary",
+                "id": null
+              },
+              "minimumRequiredNodeTextPx": 6,
+              "readabilityOk": true,
+              "hasLegend": true,
+              "hasNavigationDock": true,
+              "legendDockIntersectionArea": 0,
+              "dockStageIntersectionArea": 0,
+              "dockStageGap": 10,
+              "requiredDockStageGap": 10,
+              "viewerChromeStageOk": true,
+              "viewerChromeReserve": 44,
+              "viewerChromeActive": true,
+              "viewerChromeOk": true,
+              "resolvedTheme": "light"
+            }
+          ]
+        },
+        "captures": {
+          "status": "not-requested",
+          "screenshots": [],
+          "contactSheet": null
+        },
+        "sidecars": {
+          "receipt": "spooder-system.browser-check.json",
+          "files": []
+        }
+      }
+    }
+  },
+  "diagnostics": [],
+  "evidence": {
+    "receipt": "/home/meki/Projects/blackfyre/spooder/.claude/worktrees/waveshare-bridge/.archify/architecture-spooder-system-20261130-175924/spooder-system.finalize.json",
+    "summaryReceipt": "/home/meki/Projects/blackfyre/spooder/.claude/worktrees/waveshare-bridge/.archify/architecture-spooder-system-20261130-175924/spooder-system.finalize-summary.json",
+    "browserCheckReceipt": "/home/meki/Projects/blackfyre/spooder/.claude/worktrees/waveshare-bridge/.archify/architecture-spooder-system-20261130-175924/spooder-system.browser-check.json"
+  },
+  "visualReview": "not-requested",
+  "finishedAt": "2026-11-30T17:01:52.615Z",
+  "durationMs": 1914,
+  "update": {
+    "status": "update_available",
+    "installedVersion": "3.1.0",
+    "availableVersion": "3.3.2",
+    "releaseNotes": "https://github.com/tt-a1i/archify/releases/tag/v3.3.2",
+    "severity": "normal",
+    "checkedAt": "2026-11-30T17:00:15.186Z",
+    "source": "cache",
+    "noticeRequired": true,
+    "noticeText": "Archify update: 3.1.0 → 3.3.2. A previous check at 2026-11-30T17:00:15.186Z found a newer release. Release notes: https://github.com/tt-a1i/archify/releases/tag/v3.3.2. The installed Skill has not changed; ask to snooze or ignore this reminder.",
+    "eventKey": "archify@sha256:932d915f83fdbf44796cc6b20b085455a763491306e1b8dee92047e11dddc0ea"
+  }
+}

@@ -1,0 +1,558 @@
+{
+ "schema_version": 1,
+ "diagram_type": "architecture",
+ "meta": {
+  "title": "Spooder robot firmware on the Servo 2040: one 20 ms tick",
+  "output": ".archify/architecture-spooder-servo2040-20261130-180300/spooder-servo2040.html",
+  "quality_profile": "showcase",
+  "locale": "en",
+  "repository": {
+   "url": "git@github.com:blackfyre/spooder.git",
+   "provider": "github",
+   "link_mode": "local-only",
+   "revision": "97d2534a93ac30cf895f5b451b6a83254e5e5454"
+  }
+ },
+ "components": [
+  {
+   "id": "bridge",
+   "type": "external",
+   "label": "Bridge",
+   "sublabel": "Waveshare · WiFi drive",
+   "pos": [
+    40,
+    40
+   ],
+   "size": [
+    150,
+    60
+   ]
+  },
+  {
+   "id": "uart",
+   "type": "backend",
+   "label": "link (UART1)",
+   "sublabel": "GPIO20/21 · 115200",
+   "pos": [
+    260,
+    40
+   ],
+   "size": [
+    150,
+    60
+   ],
+   "sources": [
+    {
+     "path": "firmware/servo2040/src/link.cpp",
+     "line": 41,
+     "end_line": 128,
+     "label": "RX ring, TX queue"
+    }
+   ]
+  },
+  {
+   "id": "host",
+   "type": "external",
+   "label": "USB host",
+   "sublabel": "calibrator · monitor",
+   "pos": [
+    40,
+    230
+   ],
+   "size": [
+    150,
+    60
+   ]
+  },
+  {
+   "id": "usb",
+   "type": "backend",
+   "label": "usb_link",
+   "sublabel": "frames + debug text",
+   "pos": [
+    260,
+    230
+   ],
+   "size": [
+    150,
+    60
+   ],
+   "sources": [
+    {
+     "path": "firmware/servo2040/src/usb_link.cpp",
+     "line": 15,
+     "end_line": 39,
+     "label": "frames whole or dropped"
+    }
+   ]
+  },
+  {
+   "id": "receiver",
+   "type": "security",
+   "label": "link_receiver",
+   "sublabel": "decode · arbitrate · guards",
+   "pos": [
+    480,
+    40
+   ],
+   "size": [
+    160,
+    250
+   ],
+   "sources": [
+    {
+     "path": "core/protocol/link_receiver.cpp",
+     "line": 189,
+     "end_line": 254,
+     "label": "arbitrate bridge and USB"
+    },
+    {
+     "path": "core/protocol/link_receiver.cpp",
+     "line": 81,
+     "end_line": 118,
+     "label": "calibration guards"
+    },
+    {
+     "path": "core/robot/robot_tick.cpp",
+     "line": 47,
+     "end_line": 77,
+     "label": "poll each link"
+    }
+   ]
+  },
+  {
+   "id": "supervisor",
+   "type": "security",
+   "label": "Supervisor",
+   "sublabel": "resume gate · start/stop",
+   "pos": [
+    720,
+    40
+   ],
+   "size": [
+    150,
+    60
+   ],
+   "sources": [
+    {
+     "path": "core/protection/supervisor.cpp",
+     "line": 6,
+     "end_line": 29,
+     "label": "run, stop or restart"
+    },
+    {
+     "path": "core/robot/robot_tick.cpp",
+     "line": 524,
+     "end_line": 535,
+     "label": "after protection"
+    }
+   ]
+  },
+  {
+   "id": "body",
+   "type": "backend",
+   "label": "Body + gaits",
+   "sublabel": "5 ms steps · IK",
+   "pos": [
+    960,
+    40
+   ],
+   "size": [
+    150,
+    60
+   ],
+   "sources": [
+    {
+     "path": "core/movement/body.cpp",
+     "line": 729,
+     "end_line": 839,
+     "label": "body::step"
+    }
+   ]
+  },
+  {
+   "id": "backstop",
+   "type": "security",
+   "label": "Output backstop",
+   "sublabel": "joint rate limit",
+   "pos": [
+    1200,
+    40
+   ],
+   "size": [
+    150,
+    60
+   ],
+   "sources": [
+    {
+     "path": "core/robot/robot_tick.cpp",
+     "line": 359,
+     "end_line": 416,
+     "label": "limitOutput"
+    }
+   ]
+  },
+  {
+   "id": "protection",
+   "type": "security",
+   "label": "Power protection",
+   "sublabel": "trips · e-stop · faults",
+   "pos": [
+    720,
+    230
+   ],
+   "size": [
+    150,
+    60
+   ],
+   "sources": [
+    {
+     "path": "core/protection/protection.cpp",
+     "line": 89,
+     "end_line": 187,
+     "label": "protection::step"
+    },
+    {
+     "path": "core/robot/robot_tick.cpp",
+     "line": 510,
+     "end_line": 520,
+     "label": "right after input"
+    }
+   ]
+  },
+  {
+   "id": "calib",
+   "type": "backend",
+   "label": "Joint calibration",
+   "sublabel": "60°/s · RAM only",
+   "pos": [
+    960,
+    230
+   ],
+   "size": [
+    150,
+    60
+   ],
+   "sources": [
+    {
+     "path": "core/movement/joint_calibration.cpp",
+     "line": 21,
+     "end_line": 121,
+     "label": "table, clamps, step"
+    },
+    {
+     "path": "core/robot/robot_tick.cpp",
+     "line": 540,
+     "end_line": 555,
+     "label": "sets, then step"
+    }
+   ]
+  },
+  {
+   "id": "bench",
+   "type": "security",
+   "label": "BenchBoard",
+   "sublabel": "real or modelled servos",
+   "pos": [
+    1200,
+    230
+   ],
+   "size": [
+    150,
+    60
+   ],
+   "sources": [
+    {
+     "path": "core/robot/bench_sim.cpp",
+     "line": 92,
+     "end_line": 138,
+     "label": "forwards or simulates"
+    },
+    {
+     "path": "core/robot/bench_model.cpp",
+     "line": 8,
+     "end_line": 57,
+     "label": "modelled servos, supply"
+    }
+   ]
+  },
+  {
+   "id": "supply",
+   "type": "external",
+   "label": "Servo supply",
+   "sublabel": "6 V · screw terminals",
+   "pos": [
+    40,
+    420
+   ],
+   "size": [
+    150,
+    60
+   ]
+  },
+  {
+   "id": "power",
+   "type": "backend",
+   "label": "power_monitor",
+   "sublabel": "ADC mux · A, V",
+   "pos": [
+    260,
+    420
+   ],
+   "size": [
+    150,
+    60
+   ],
+   "sources": [
+    {
+     "path": "firmware/servo2040/src/power_monitor.cpp",
+     "line": 22,
+     "end_line": 45,
+     "label": "current and voltage"
+    }
+   ]
+  },
+  {
+   "id": "leds",
+   "type": "frontend",
+   "label": "Status LEDs",
+   "sublabel": "6× WS2812 · PIO 1",
+   "pos": [
+    720,
+    420
+   ],
+   "size": [
+    150,
+    60
+   ],
+   "sources": [
+    {
+     "path": "core/status/led_pattern.cpp",
+     "line": 160,
+     "end_line": 217,
+     "label": "LED patterns"
+    }
+   ]
+  },
+  {
+   "id": "servoout",
+   "type": "backend",
+   "label": "servo_output",
+   "sublabel": "ServoCluster · PIO 0",
+   "pos": [
+    1200,
+    420
+   ],
+   "size": [
+    150,
+    60
+   ],
+   "sources": [
+    {
+     "path": "firmware/servo2040/src/servo_output.cpp",
+     "line": 116,
+     "end_line": 200,
+     "label": "apply, stop, forceOff"
+    }
+   ]
+  },
+  {
+   "id": "servos",
+   "type": "external",
+   "label": "18 MG996R servos",
+   "sublabel": "GPIO0–17 · 50 Hz",
+   "pos": [
+    1200,
+    600
+   ],
+   "size": [
+    150,
+    60
+   ]
+  }
+ ],
+ "boundaries": [
+  {
+   "kind": "region",
+   "label": "Servo 2040 · core 0 · 20 ms tick (core/robot/robot_tick)",
+   "wraps": [
+    "uart",
+    "usb",
+    "receiver",
+    "supervisor",
+    "body",
+    "backstop",
+    "protection",
+    "calib",
+    "bench",
+    "power",
+    "leds",
+    "servoout"
+   ]
+  }
+ ],
+ "connections": [
+  {
+   "id": "bin",
+   "from": "bridge",
+   "to": "uart",
+   "label": "command frames",
+   "variant": "emphasis"
+  },
+  {
+   "id": "bout",
+   "from": "uart",
+   "to": "bridge",
+   "label": "telemetry, reports"
+  },
+  {
+   "id": "hin",
+   "from": "host",
+   "to": "usb",
+   "label": "frames over USB",
+   "variant": "emphasis"
+  },
+  {
+   "id": "hout",
+   "from": "usb",
+   "to": "host",
+   "label": "pose, reports, text"
+  },
+  {
+   "id": "uartrx",
+   "from": "uart",
+   "to": "receiver",
+   "label": "bridge bytes"
+  },
+  {
+   "id": "usbrx",
+   "from": "usb",
+   "to": "receiver",
+   "label": "USB bytes"
+  },
+  {
+   "id": "gated",
+   "from": "receiver",
+   "to": "supervisor",
+   "label": "arbitrated mode",
+   "variant": "emphasis"
+  },
+  {
+   "id": "stops",
+   "from": "receiver",
+   "to": "protection",
+   "label": "e-stop, clear",
+   "variant": "security"
+  },
+  {
+   "id": "sense",
+   "from": "supply",
+   "to": "power",
+   "label": "shunt, divider"
+  },
+  {
+   "id": "reading",
+   "from": "power",
+   "to": "protection",
+   "label": "A, V"
+  },
+  {
+   "id": "allow",
+   "from": "protection",
+   "to": "supervisor",
+   "label": "allow, Sleep",
+   "variant": "security"
+  },
+  {
+   "id": "mode",
+   "from": "supervisor",
+   "to": "body",
+   "label": "gated mode",
+   "variant": "emphasis"
+  },
+  {
+   "id": "offsets",
+   "from": "calib",
+   "to": "body",
+   "label": "offsets"
+  },
+  {
+   "id": "angles",
+   "from": "body",
+   "to": "backstop",
+   "label": "joint angles",
+   "variant": "emphasis"
+  },
+  {
+   "id": "limited",
+   "from": "backstop",
+   "to": "bench",
+   "label": "limited angles",
+   "variant": "emphasis"
+  },
+  {
+   "id": "table",
+   "from": "calib",
+   "to": "bench",
+   "label": "applied table"
+  },
+  {
+   "id": "inhibit",
+   "from": "protection",
+   "to": "bench",
+   "label": "inhibit",
+   "variant": "security"
+  },
+  {
+   "id": "faults",
+   "from": "protection",
+   "to": "leds",
+   "label": "faults"
+  },
+  {
+   "id": "apply",
+   "from": "bench",
+   "to": "servoout",
+   "label": "real servos only",
+   "variant": "emphasis"
+  },
+  {
+   "id": "pulses",
+   "from": "servoout",
+   "to": "servos",
+   "label": "pulses",
+   "variant": "emphasis"
+  }
+ ],
+ "cards": [
+  {
+   "dot": "slate",
+   "title": "How to read",
+   "items": [
+    "Pinned at 97d2534; the tick is shared with the virtual robot",
+    "Order each tick: input, protection, supervisor, calibration, body, output, LEDs, telemetry",
+    "Telemetry, pose and diagnostics at 10 Hz on both links; protocol v4",
+    "Guarded calibration sets reach the table only in Calibrate with output allowed"
+   ]
+  },
+  {
+   "dot": "rose",
+   "title": "Protection rules",
+   "items": [
+    "Output only after valid supply; faults latch",
+    "E-stop from either link latches; clearing never restarts motion",
+    "Both links claiming control: conflict, robot sleeps",
+    "After a fault nothing moves until a new mode request"
+   ]
+  },
+  {
+   "dot": "emerald",
+   "title": "Bench simulation",
+   "items": [
+    "USER pressed in the first 3 s with no servo supply enters it",
+    "BenchBoard then forces servo output off until restart",
+    "Protection and telemetry run on the modelled supply and servos (TELEMETRY_SIMULATED)"
+   ]
+  }
+ ]
+}

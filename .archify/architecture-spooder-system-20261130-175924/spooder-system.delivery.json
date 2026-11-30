@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "37b2abc0-dca3-426c-bdb4-655e6ccb554d",
+  "status": "current",
+  "command": "deliver",
+  "type": "architecture",
+  "input": "/home/meki/Projects/blackfyre/spooder/.claude/worktrees/waveshare-bridge/.archify/architecture-spooder-system-20261130-175924/candidate.json",
+  "output": "/home/meki/Projects/blackfyre/spooder/.claude/worktrees/waveshare-bridge/.archify/architecture-spooder-system-20261130-175924/spooder-system.html",
+  "specification": {
+    "sha256": "9c7eb05f3580140d288fb6b0d37e51a64e4d39ab1f9e5c0dbb4c9f308a5ae86e",
+    "bytes": 14755
+  },
+  "artifact": {
+    "sha256": "e265136fb3950598bf0c2524d6e92b9c19b84633fbacbc8e8c1d5b66f9e4489b",
+    "bytes": 864985
+  }
+}

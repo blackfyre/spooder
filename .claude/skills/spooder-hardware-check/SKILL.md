@@ -1,6 +1,6 @@
 ---
 name: spooder-hardware-check
-description: Workflow for wiring, powering, flashing and bringing up the Spooder firmwares on the Pimoroni Servo 2040 and the TTGO T-Display bridge — power and ground rules, J6 header and link wiring, the staged bring-up order (USB only, bench supply, one servo, all servos, then the bridge), what the serial console, LEDs and bridge screen show, bench simulation on USB only (the USER button on GPIO23, its LED patterns, refusal reasons and the simulation supply fault), how to exercise and verify power protection and the emergency stop, the bridge's WiFi drive at power-up with the spooder-wifi-probe checks, the TrimUI handheld controller (installing Spooder.pak, joining the bridge, its controls, leaving, the on-device checks), the bridge's setup mode with the portal calibration workflow, and bench calibration with the desktop calibrator on USB (dialout, Linux packages, workflow). Use when a change must be confirmed on the robot or bridge, when flashing or boot fails, or when the user asks to flash, test on hardware or read a console.
+description: Workflow for wiring, powering, flashing and bringing up the Spooder firmwares on the Pimoroni Servo 2040 and the Waveshare ESP32-S3-Touch-LCD-3.5 bridge — power and ground rules, J6 header and link wiring, the staged bring-up order (USB only, bench supply, one servo, all servos, then the bridge), what the serial console, LEDs and bridge screen show, bench simulation on USB only (the USER button on GPIO23, its LED patterns, refusal reasons and the simulation supply fault), how to exercise and verify power protection and the emergency stop, the bridge's WiFi drive at power-up with the spooder-wifi-probe checks, the TrimUI handheld controller (installing Spooder.pak, joining the bridge, its controls, leaving, the on-device checks), the bridge's setup mode with the portal calibration workflow, and bench calibration with the desktop calibrator on USB (dialout, Linux packages, workflow). Use when a change must be confirmed on the robot or bridge, when flashing or boot fails, or when the user asks to flash, test on hardware or read a console.
 ---
 
 # Spooder hardware check
@@ -24,18 +24,21 @@ description: Workflow for wiring, powering, flashing and bringing up the Spooder
 
 J6 (unpopulated 17-pin header), pin → signal: 1 GND, 2 USER_SW (GPIO23, the BOOT/USER button), 3 GND, 4 RESET, 5 GND, 6 SWDIO, 7 SWCLK, 8 GPIO28, 9 GPIO27, 10 GPIO26, 11 GND, 12 GPIO19, 13 GPIO21, 14 GPIO20, 15 3V3, 16 GND, 17 5V. Allocation: see `spooder-firmware-shape`.
 
-**Bridge link wiring** (three wires, 3.3 V on both sides):
+**Bridge link wiring** (three wires, 3.3 V on both sides, male-to-female Dupont jumpers: male ends into the bridge's 2×16 female header J8, female ends onto J6's pin header):
 
-| TTGO T-Display | Servo 2040 |
+| Waveshare J8 | Servo 2040 |
 |---|---|
-| GPIO27 (TX) | J6 pin 13, GPIO21 (RX) |
-| GPIO26 (RX) | J6 pin 14, GPIO20 (TX) |
+| GPIO17 (TX) | J6 pin 13, GPIO21 (RX) |
+| GPIO18 (RX) | J6 pin 14, GPIO20 (TX) |
 | GND | J6 pin 16 (logic GND) |
 
-- **Never connect the boards' 5 V rails together.** Power the bridge from its own USB or a separate 5 V supply.
+- **Name J8's pins by signal, never by number alone.** Waveshare's V1 schematic and pinout image number GPIO17 as pin 16 and GPIO18 as pin 18, with pin 1 BAT and pin 2 5 V; the V2 (Rev 2.0) schematic swaps the two rows (GPIO17 pin 15, GPIO18 pin 17, pin 1 VBUS, pin 2 VBAT). Before wiring a board, find its 5 V pin with a meter (continuity with the USB-C VBUS pin on the unpowered board): the other pin of its pair (pins 1 and 2, across the two rows) is the battery input, and 5 V there would feed the charger's battery side. `hardware/waveshare-esp32-s3-touch-lcd-3.5/` has both pinouts.
+- **5 V into J8's 5 V pin** from the logic buck, its lead ending in a crimped male Dupont pin. No second ground lead: the bridge's ground returns through the link's GND jumper to J6, the one ground point. J8's 5 V pin and USB-C VBUS are one net (D3 is a TVS to ground, not a series diode), so **disconnect the 5 V feed before USB-C goes to a computer**, and never power the bridge from both.
+- **Never connect the boards' 5 V rails together.**
 - Cross TX to RX. With the bridge unplugged, the robot's RX pull-up keeps the line idle.
+- J8's GPIO9–11 are the TF card's lines and GPIO43/44 the ROM boot log's UART0: leave them unwired.
 
-The bridge has nothing else wired: it has no drive mode switch and no e-stop button (both removed after v1.0.0). A v1 switch on GPIO32 or a button on GPIO35 left wired does nothing; the bridge starts WiFi drive at every power-up.
+The bridge has nothing else wired: it has no drive mode switch and no e-stop button (v1.0.0's T-Display had both; they were removed after it). It starts WiFi drive at every power-up. The printed mount on the frame top still holds v1.0.0's T-Display; the Waveshare board's holder comes with `electronics-mount-v2`.
 
 **Battery wiring** (2S pack in the frame bottom's bay; the rest on the frame top, in the printed electronics mount, `hardware/spooder-electronics-mount/`, whose README gives the cable routes and the assembly order):
 
@@ -52,7 +55,7 @@ flowchart LR
         LOGIC["LM2596 logic buck<br/>set 5.0 V"]
         D1["Schottky diode"]
         DIV["Divider 107k / 33.2k<br/>0.1 %, 100 nF"]
-        TD["T-Display bridge"]
+        TD["Waveshare bridge<br/>(J8: 5V, GND, GPIO17/18)"]
         FANS["3010 5 V fans<br/>(optional, up to 2)"]
     end
     subgraph s2040["Servo 2040 (USB/ext trace cut)"]
@@ -70,7 +73,7 @@ flowchart LR
     FUSE -- "+" --> LOGIC
     FUSE -- "+" --> DIV
     LOGIC -- "5 V" --> D1 --> J6
-    LOGIC -- "5 V (its own diode on board)" --> TD
+    LOGIC -- "5 V to J8 (no diode: unplug before USB-C)" --> TD
     LOGIC -- "5 V and OUT−" --> FANS
     LOGIC -- "IN− and OUT−" --> J6
     TD -- "GND, TX, RX" --> J6
@@ -79,10 +82,10 @@ flowchart LR
 ```
 
 - **Servo power:** pack → XT60 → 15 A fuse → SZBK07 → screw terminals, in 14–16 AWG. Set the SZBK07 to 6.0 V with a multimeter before connecting the Servo 2040 (the MG996R's limit is 7.2 V), lock its potentiometer, and set its current limit to maximum. Its heatsinks are live at the input voltage: nothing may touch them.
-- **Logic power:** one LM2596 module, the logic buck, from the fused pack (22–24 AWG), not from the 6 V servo rail, which sags under load. Set it to 5.0 V with a multimeter before connecting either board. It feeds J6 pin 17 through a Schottky diode (a 1N5819 inline on its output lead, in heat-shrink: about 4.7 V reaches the board) and the T-Display's 5V header pin directly: the T-Display has its own 1N5819 from VBUS, so neither board back-feeds a computer on its USB port, and the boards' 5 V rails are never joined.
+- **Logic power:** one LM2596 module, the logic buck, from the fused pack (22–24 AWG), not from the 6 V servo rail, which sags under load. Set it to 5.0 V with a multimeter before connecting either board. It feeds J6 pin 17 through a Schottky diode (a 1N5819 inline on its output lead, in heat-shrink: about 4.7 V reaches the board) and the bridge's J8 5 V pin directly. The bridge has no diode between J8's 5 V and its USB-C VBUS, so its feed is unplugged before its USB-C port goes to a computer; the boards' 5 V rails are never joined.
 - **Dropout near an empty pack:** the LM2596 needs its input about 1.5 V above its output. Near empty (about 6.4 V, 3.2 V a cell) its output sags to about 4.9 V, and J6 pin 17 to about 4.6 V after the diode. The power protection does not cover this: it watches the servo rail behind the SZBK07, not the pack, and the battery voltage (below) is only reported, not acted on (`low-battery-shutdown` is planned). The boards' own regulators are expected to cope at 4.6 V; check it with a bench supply at 6.4 V on the XT60 and the fans running, measuring J6 pin 17 (the mount's fit check, task 7.3 of `add-electronics-mount`). Stop and charge before the pack gets there.
 - **Fans (optional):** 3010 5 V fans in the mount's exhaust and intake positions run from the LM2596's output pads, before the diode, so their current (about 0.1 A each) does not pass it. The exhaust blows out, the intake in.
-- **One ground point:** the logic buck's input and output negatives, the T-Display's GND and the divider's ground all go to the Servo 2040's logic GND (J6); the fans' negatives go to the logic buck's OUT−. The pack's negative reaches the board only through the SZBK07 and the screw terminals, so servo current never returns through the thin logic wires, and the board's current shunt and reverse-polarity MOSFET stay in its path.
+- **One ground point:** the logic buck's input and output negatives, the bridge's GND (J8) and the divider's ground all go to the Servo 2040's logic GND (J6); the fans' negatives go to the logic buck's OUT−. The pack's negative reaches the board only through the SZBK07 and the screw terminals, so servo current never returns through the thin logic wires, and the board's current shunt and reverse-polarity MOSFET stay in its path.
 - **Battery sense:** a divider from the fused pack to J6 pin 8 (A2, GPIO28, read directly on ADC channel 2, not through the mux): 107 kΩ (top) and 33.2 kΩ (bottom), both 0.1 %, with 100 nF across the bottom resistor, its ground to J6 pin 16 (logic GND). Ratio 0.2368: a full 2S pack (8.4 V) reads as about 1.99 V, full scale about 13.9 V. It draws about 53 µA from a plugged-in pack. The six sensor inputs stay free for the end stops. The firmware reads it only when `power_limits.h` configures it; see **Reading the battery voltage**.
 - **XT60:** the socket on the robot, the plug on the battery, so a disconnected pack's pins are never exposed. Disconnecting it is the power switch.
 - **BMS (optional):** between the pack and its plug in the bay, rated above the servos' surges (30–40 A), as a hard cut-off if the firmware or the robot is left on. It drops power at once; the firmware's battery sense is the graceful stop.
@@ -110,17 +113,20 @@ mise run monitor --keys   # the console for that build: typed keys go to the rob
 - In the default build, with no bridge and no USB host in control, the robot never leaves Sleep: LED 6 blinks amber fast (link stale).
 - **Flash both boards together** whenever the link protocol version changes (`protocol::VERSION`, 5 now): build and flash the robot and the bridge from the same commit, and from the same commit reinstall `Spooder.pak` on the handheld (`mise run handheld-package`) and rebuild the desktop calibrator (`mise run desktop-build`). A mismatch shows as `Link: LOST` on the bridge and a sleeping robot; an older calibrator or pak shows no live telemetry, since each side discards the other's frames. Roll back all four from the previous commit.
 
-**Bridge (TTGO T-Display):**
+**Bridge (Waveshare ESP32-S3-Touch-LCD-3.5):**
 
 ```sh
 mise run build-bridge                         # first run downloads ESP-IDF and the toolchain
-BRIDGE_PORT=/dev/ttyUSB0 mise run upload-bridge
-mise run monitor-bridge                       # the bridge's console (output only)
+mise run upload-bridge                        # over USB-C: BRIDGE_PORT, or the one Espressif USB device
+mise run monitor-bridge                       # the bridge's console (output only), same port choice
 ```
 
-- Flashing overwrites whatever the TTGO runs (for example LilyGO's factory demo).
-- Use a direct USB port: a hub has caused `error -71` drop-outs on this CP2104.
-- If flashing fails to connect, hold GPIO0 (left button) while tapping RST.
+- **Disconnect the 5 V feed on J8 first**, every time USB-C goes to a computer (J8's 5 V pin is USB-C VBUS). USB-C alone powers the board while flashing.
+- The USB-C port is the ESP32-S3's own USB-Serial-JTAG (`303a:1001`, `/dev/ttyACM*`, listed under `/dev/serial/by-id/usb-Espressif*`): no USB-serial chip, and no driver beyond the kernel's `cdc_acm`. `upload-bridge` and `monitor-bridge` refuse to guess when there is no Espressif device or several, and never pick the Servo 2040; set `BRIDGE_PORT` to choose.
+- The console loses whatever was printed before a program opened the port: start `mise run monitor-bridge` first, then press RESET. A RESET also resets the USB-Serial-JTAG, so the port re-enumerates under the monitor; whether the first start-up lines survive that is still to be seen on the board (task 8.2 of `waveshare-bridge`). The screen's start-up log shows the same lines.
+- Flashing overwrites whatever the board runs (for example Waveshare's factory demo).
+- Buttons: BOOT (GPIO0, the setup and page button), RESET, and PWR (the AXP2101's power key; with no battery fitted, what it does is task 8.1's of `waveshare-bridge` to find).
+- If flashing fails to connect, hold BOOT while tapping RESET (ROM download mode), flash, then tap RESET.
 
 - If `upload` reports no RPI-RP2 drive, mount it first. The task looks it up with `findmnt` by its label.
 - The console takes a second or two to re-enumerate after a reset.
@@ -249,10 +255,11 @@ Bench simulation drives the real Servo 2040 end to end with no servo supply: gai
 
 Robot on the bench supply with **no servos** until step 4; default (link) robot build.
 
-The status screen has three pages: **drive** (the mode chip, voltage and current with bars, height and speed, the stride mode, `OUT ON`/`OUT OFF`, and the sensor line, `BAT 7.40V` first when the battery is measured; a white tick on the current bar holds the recent peak and on the voltage bar the recent low, for 3 s before easing back; a value turns amber for a second when it sets a new high or a deeper sag), **power** (the last 60 s of voltage and current, `100 MS EXTREMES · 60 S`: each 100 ms sample the lowest voltage and highest current of every telemetry window since the previous one, so peaks between frames show, with the lowest voltage and highest current; the drive bars' held peak and low take the same window extremes) and **link** (frames per second each side accepts and rejects, the telemetry's age, the source the robot follows, the network, its password and the handheld's state). A short press of the left button (GPIO0) shows the next page; the dots at the bottom mark the page. The header (mode, `STOPPED` in its place while the body is not running, the handheld's `WF` state, link state) and the status strip (`NO FAULTS`, or the e-stop, every latched fault, `LINK LOST`, `SOURCE CONFLICT`, `USB IN CONTROL`, `SIM` in bench simulation, filled orange or amber) are on every page.
+The status screen has three pages: **drive** (the mode chip, voltage and current with bars, height and speed, the stride mode, `OUT ON`/`OUT OFF`, and the sensor line, `BAT 7.40V` first when the battery is measured; a white tick on the current bar holds the recent peak and on the voltage bar the recent low, for 3 s before easing back; a value turns amber for a second when it sets a new high or a deeper sag), **power** (the last 60 s of voltage and current, `100 MS EXTREMES · 60 S`: each 100 ms sample the lowest voltage and highest current of every telemetry window since the previous one, so peaks between frames show, with the lowest voltage and highest current; the drive bars' held peak and low take the same window extremes) and **link** (frames per second each side accepts and rejects, the telemetry's age, the source the robot follows, the network, its password and the handheld's state). A short press of BOOT (GPIO0) shows the next page; the dots at the bottom mark the page. The header (mode, `STOPPED` in its place while the body is not running, the handheld's `WF` state, link state) and the status strip (`NO FAULTS`, or the e-stop, every latched fault, `LINK LOST`, `SOURCE CONFLICT`, `USB IN CONTROL`, `SIM` in bench simulation, filled orange or amber) are on every page.
 
-1. **Bridge alone, on USB.** The header shows `WF NONE` and `LOST`, the strip `LINK LOST`. The console prints `spooder bridge: build <id>` (the same form and rules as the robot's banner), then `spooder bridge: WiFi drive` and `WiFi drive: access point spooder-drive-XXXX, UDP port 52040`. The start-up log on the screen, after the logo, begins with `Build <id>` (`Build ..` and the id's end when it is longer than 22 characters), then `Boot`.
-2. **Link on a bench cable.** Wire the three link wires.
+1. **Bridge alone, on USB-C** (no 5 V feed on J8), with `mise run monitor-bridge` open before a RESET. The header shows `WF NONE` and `LOST`, the strip `LINK LOST`. The console prints `spooder bridge: build <id>` (the same form and rules as the robot's banner), then `spooder bridge: WiFi drive`, `Robot link: UART1 17/18`, the board bring-up (`board: AXP2101 set (DCDC1 3.3 V, VBUS 4.36 V / 1500 mA, camera rails off), panel reset`, or one `board: <step> failed: ...` line per failed step) and `WiFi drive: access point spooder-drive-XXXX, UDP port 52040`. The start-up log on the screen, after the logo, begins with `Build <id>` (`Build ..` and the id's end when it is longer than 32 characters), then `Boot`, the link line and `Board: power, panel ok` (or each failed step). The screen fills the 480×320 panel in landscape.
+   - Then on the 5 V feed alone (USB-C unplugged first): the board starts and stays up with WiFi on.
+2. **Link on a bench cable.** Wire the three link wires to J8.
    - Within a second the header shows `LINK` and the robot's mode (`STOPPED` until the body first starts), the strip `NO FAULTS`, and the drive page the supply voltage and current and `OUT ON`/`OUT OFF`. `USB IN CONTROL` or `SOURCE CONFLICT` in the strip means a USB host claims control too.
    - The link page shows about 50 frames per second accepted by the robot and about 75 by the bridge (telemetry, pose and diagnostics at 25 Hz each), none rejected.
    - LED 6 on the robot blinks magenta (link up, no controller).
@@ -356,11 +363,11 @@ Record results in `openspec/changes/add-handheld-controller/tasks.md` (tasks 7.1
 
 Setup mode turns the bridge into a WiFi access point with a captive portal in place of WiFi drive. The link works as in WiFi drive; the bridge carries no e-stop of its own here (the portal's Sleep, the robot's USB link and the robot's protection stop it).
 
-- **Enter:** power up or reset the bridge, and once the logo is up, hold the left button (GPIO0) for 1 s. Never hold it while pressing RST or plugging in: that enters the ROM download mode instead. The bridge restarts and shows `SETUP MODE`, the network name (`spooder-` and four hex digits), the password, `192.168.4.1`, `Portal: yes/no`, the link state, the e-stop and the body mode (`Stopped` while the body is not running), with a joining QR code on the right.
+- **Enter:** power up or reset the bridge, and once the logo is up, hold BOOT (GPIO0) for 1 s. Never hold it while pressing RESET or plugging in: that enters the ROM download mode instead. The bridge restarts and shows `SETUP MODE`, the network name (`spooder-` and four hex digits), the password, `192.168.4.1`, `Portal: yes/no`, the link state, the e-stop and the body mode (`Stopped` while the body is not running), with a joining QR code on the right.
 - Setup mode shows the setup network (`spooder-XXXX`), not the WiFi drive one.
-- **Leave:** Exit on the portal, or RST. Both restart into WiFi drive; a power-up always starts in it.
+- **Leave:** Exit on the portal, or RESET. Both restart into WiFi drive; a power-up always starts in it.
 - **Join:** scan the QR code with the phone's camera, or type the password. The password is made once and kept by the bridge. The phone's sign-in page opens the portal by itself (on Android, tap the "sign in to network" notification if it does not); otherwise browse to `http://192.168.4.1/`. One phone at a time.
-- **Console:** `mise run monitor-bridge` shows `spooder bridge: build <id>`, then `spooder bridge: setup mode` and the access point line.
+- **Console:** `mise run monitor-bridge` shows `spooder bridge: build <id>`, then `spooder bridge: setup mode`, `Robot link: UART1 17/18`, the board bring-up (`board: AXP2101 set ...`, or one `board: <step> failed: ...` line per failed step, which setup mode also shows on screen before the setup screen) and the access point line.
 
 **Calibration workflow** (robot on a stand, one servo, then one leg, then all):
 
