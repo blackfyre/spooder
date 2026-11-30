@@ -27,7 +27,7 @@ The v1 electronics mount (`add-electronics-mount`, released in v1.0.0) no longer
   - the XT60E-M's screw size and panel cut-out;
   - the Waveshare board's holes and button, USB-C and TF positions (taken from Waveshare's drawing, confirmed on the board) and the depth its header's jumpers need;
   - the buck's size, holes and dropout at 6 V in;
-  - the WAGO 221-420's size;
+  - the WAGO 221-420's levers open and closed (its outline from WAGO's STEP model in `hardware/wago-221-420/`);
   - the BEC's size;
   - the clearance under the lid.
 - **Documentation:**
