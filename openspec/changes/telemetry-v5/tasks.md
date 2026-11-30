@@ -2,7 +2,8 @@
 
 ## 0. Preconditions
 
-- [ ] 0.1 The four changes this one builds on are archived (design, Sequencing). Before archiving this change, check whether `waveshare-bridge` has been archived: if it has, rebase this change's Link page (status-display) and Virtual bridge in WiFi drive (virtual-robot) deltas on the main specs' text, keeping its removals (no GPIO35 `estop`, no Bluetooth drive lines) and changing only the rates (design, Sequencing). Verify that `openspec validate telemetry-v5 --strict` passes and reports no "Archive would refuse this delta".
+- [x] 0.1 The four changes this one builds on are archived (design, Sequencing). Verify that `openspec validate telemetry-v5 --strict` passes and reports no "Archive would refuse this delta".
+- [ ] 0.2 Before archiving this change (after its last code task group, and again if the merge rebase conflicts in `openspec/specs/status-display/spec.md` or `openspec/specs/virtual-robot/spec.md`), check whether `waveshare-bridge` has been archived: if it has, rebase this change's Link page (status-display) and Virtual bridge in WiFi drive (virtual-robot) deltas on the main specs' text, keeping its removals (no GPIO35 `estop`, no Bluetooth drive lines) and changing only the rates (design, Sequencing). Verify that `openspec validate telemetry-v5 --strict` passes, and that neither delta contains `estop` or a Bluetooth drive line that the main spec no longer has.
 
 ## 1. Protocol version 5
 
