@@ -1,0 +1,130 @@
+# Tasks
+
+## 0. Preconditions
+
+- [ ] 0.1 Before archiving this change, confirm that `add-bench-simulation`, `body-stopped-telemetry`, `relay-pose-diagnostics` and `add-wifi-drive` are archived (design, Sequencing). Archiving them is the operator's decision: if any is still open, surface it rather than archiving it here. Their two Link page texts need merging when they are archived. Verify that `openspec validate telemetry-v5 --strict` passes and no longer reports "Archive would refuse this delta".
+
+## 1. Protocol version 5
+
+- [ ] 1.1 In `core/protocol/protocol.h` and `protocol.cpp`:
+  - set `VERSION = 5`;
+  - set `TELEMETRY_PAYLOAD_SIZE = 40`;
+  - add `windowMinVoltageMv`, `windowMaxCurrentMa` and `batteryMv` at bytes 27, 29 and 31, with bytes 33–39 reserved and zero (design D3);
+  - add `SENSOR_BATTERY = 1u << 2`;
+  - update the rate comments ("every 40 ms", "at 25 Hz", "two ticks") and the golden file name in the header comment.
+
+  Update the version comment in `core/wifi_drive/handheld_controller.h`. Verify with `test/test_protocol` that a telemetry frame with every new field set round-trips, and that bytes 33–39 encode as zero.
+- [ ] 1.2 Make the same change in `desktop/internal/protocol`: `Version = 5`, `TelemetryPayloadSize = 40`, the three fields, `SensorBattery`, and the field names in `fields.go`. Verify with `go test ./internal/protocol/...` in `desktop/` once 1.3 has written the golden file.
+- [ ] 1.3 Change `test/test_protocol_golden` to write and read `test/golden/protocol_v5.txt`, and add the D10 vectors:
+  - telemetry with a battery reading;
+  - telemetry with the bit clear;
+  - extremes at the 16-bit limits;
+  - a peak window;
+  - rejected version 4 command and telemetry frames.
+
+  Then run `SPOODER_WRITE_GOLDEN=1 mise run test`, delete `protocol_v4.txt`, and point `test/golden_frames.h`, the Go golden test, the Go fuzz seeds and `test/test_relay_queue` at the new file. Verify that `mise run test` and `mise run desktop-test` pass, and that `grep -rn protocol_v4 --exclude-dir=openspec --exclude-dir=external --exclude-dir=build .` finds nothing outside `CHANGELOG.md`.
+
+## 2. Robot schedule and window extremes
+
+- [ ] 2.1 In `core/robot/robot_tick`:
+  - set `TELEMETRY_EVERY_TICKS = 2`;
+  - send telemetry and then diagnostics on tick 0, and the pose on tick 1, replacing `POSE_TICK` and `DIAGNOSTICS_TICK` with the new schedule (design D1);
+  - update the header comment's per-tick list.
+
+  Verify with `test/test_robot_tick`:
+  - over 10 ticks, each link gets 5 telemetry, 5 diagnostics and 5 pose frames;
+  - no pose frame shares a tick with telemetry;
+  - diagnostics follow telemetry on the same tick;
+  - a diagnostics window covers two ticks.
+- [ ] 2.2 Add the supply window to `RobotState`: `windowMinVoltageV` and `windowMaxCurrentA`. Fold each tick's `protection::Reading` into it, the telemetry tick's included. Encode it in `sendTelemetry`, clamped to 16 bits, and restart it once per telemetry tick before the links' sends (design D4). Verify with `test/test_robot_tick`:
+  - a 9.89 A / 5.57 V tick before a telemetry tick at 2.10 A / 6.05 V gives a frame with those point values and extremes, on both links;
+  - the next window restarts;
+  - a window refused on both links is not carried into the next frame;
+  - the extremes bracket the point values in bench simulation.
+- [ ] 2.3 In `firmware/servo2040/src/link.cpp`, replace the transmit-queue `static_assert`s with "report + telemetry + diagnostics fit" and "report + pose fit", and update the comment's byte counts (design D2). Verify with `mise run build` and `mise run build --serial`.
+
+## 3. Battery voltage
+
+- [ ] 3.1 Add the battery reading type `{present, voltageV}` next to `protection::Reading` in `core/protection`, and `Inputs::battery` in `robot_tick`. Set `SENSOR_BATTERY` and `batteryMv` from it in `sendTelemetry`, and leave both zero when the battery is absent (design D5, D6). Verify with `test/test_robot_tick` that:
+  - an absent battery gives the bit clear and the field zero;
+  - a present 7.40 V battery gives the bit set and 7400 mV;
+  - a present 0 V battery gives the bit set and 0 mV.
+- [ ] 3.2 In `firmware/servo2040/src/config.h`, accept the optional `SPOODER_BATTERY_SENSOR` (1–6) and `SPOODER_BATTERY_DIVIDER_RATIO`, with `static_assert`s for "both or neither", the input range and 0 < ratio < 1. Document the 107 kΩ / 33.2 kΩ / 100 nF divider in `power_limits.example.h`, as a commented-out SENSOR_1 example. Leave Spooder's `power_limits.h` unconfigured (design D6, Open Questions). Verify that `mise run build` passes with and without the macros, and fails with the sensor input set to 7 or the ratio set to 1.2.
+- [ ] 3.3 In `firmware/servo2040/src/power_monitor`, read the configured sensor input after the voltage channel: select it, settle, then average 8 samples through an `Analog` with the ratio as its gain, with no `configure_pulls` for that address. Return the battery reading to `main.cpp`, which passes it as `Inputs::battery` in live mode and in bench simulation alike. Verify with `mise run build`, with and without the macros, and on the board in task 9.3.
+- [ ] 3.4 In `tools/virtual-robot`, pass the battery as absent. Verify that `mise run virtual-robot` builds and that its telemetry has `SENSOR_BATTERY` clear, in the desktop end-to-end test (task 6.3).
+
+## 4. Bridge
+
+- [ ] 4.1 In `firmware/bridge/main/link.*`, fold every received telemetry frame's window extremes into two accumulators, under the `Status` lock, with take-and-reset accessors: one for the power history and one for the held extremes (design D7). Verify with `mise run build-bridge`. The behaviour is checked through 4.2 and on the board in task 9.2.
+- [ ] 4.2 In `core/status/power_history`, make each sample the lowest voltage and the highest current that it is given, and have `display.cpp` feed it, and both `peak_hold`s, from the accumulators. Keep the drive page's values and bars at the newest point values. Verify with `test/test_power_history` and `test/test_status_screen` that:
+  - a 9.89 A window extreme between two samples shows as the power page's MAX and in the trace;
+  - three frames between two updates count in one sample;
+  - the drive-bar mark takes a 6.0 A extreme that arrived with a later 1.0 A frame.
+- [ ] 4.3 In `core/status/status_screen`:
+  - change the power page note to `100 MS EXTREMES · 60 S`;
+  - show the battery as `BAT <V>V`, first on the drive page's sensor line, when `SENSOR_BATTERY` is set (design D5);
+  - update the test that checks for `10 HZ`, and the comment that names telemetry, pose and diagnostics at 10 Hz.
+
+  Verify with `test/test_status_screen`, then run `mise run bridge-screenshots` and check that the note and the widest sensor line (battery, ToF and attitude at their widest) fit. Refresh `docs/images/bridge-*.png`.
+
+## 5. Desktop calibrator and robot console
+
+- [ ] 5.1 In `desktop/internal/session` and `desktop/internal/ui`, make these changes (design D8):
+  - `HistorySamples = 15000`, `sampleGap` = 0.15 s, and the 10 Hz comments to 25 Hz;
+  - the voltage and current charts draw the window extremes, and the held lines follow them;
+  - add the battery chart, which says so when no battery is measured;
+  - the telemetry view shows the battery voltage, or that none is measured;
+  - the CSV export gains the three columns.
+
+  Verify with Go tests in `desktop/internal/ui` and `desktop/internal/session`:
+  - a 9.89 A window extreme is drawn and held;
+  - an unavailable battery gives the chart's no-data text;
+  - a minute of 25 Hz samples exports about 1500 rows with the new header columns;
+  - samples 40 ms apart draw no gap and samples 200 ms apart draw one.
+- [ ] 5.2 In `desktop/internal/console`, print the window's lowest voltage and highest current, and the battery voltage when `SENSOR_BATTERY` is set, on the telemetry line. Verify with `desktop/internal/console` tests for the robot-console scenarios (Telemetry line, Battery reading).
+- [ ] 5.3 In `desktop/internal/wifiprobe`, update any rate or layout expectations that assume 10 Hz or a 32-byte telemetry payload. Verify with `go test ./internal/wifiprobe/...`.
+
+## 6. Handheld and end-to-end tests
+
+- [ ] 6.1 In `desktop/handheld`, update the tests and fixtures that assume 100 ms frame spacing or version 4 (`feedback_test`, `receiver_test`, the `e2e` bridge test) where the spacing matters to the test. Keep `StaleAfter` and `LeaveConfirmations` (design D9). Verify that `mise run handheld-test` and `mise run handheld-build` pass.
+- [ ] 6.2 Run `mise run handheld-package`. Verify that the arm64 build and `build/handheld/Spooder.pak.zip` are produced.
+- [ ] 6.3 Update `desktop/e2e` (diagnostics "at about 10 Hz" and the rate expectations) to 25 Hz. Add a check that the virtual robot's telemetry reports the battery as unavailable. Verify that `mise run e2e` and `mise run e2e --wifi-bridge` pass, and that the WiFi bridge run shows no relay drops.
+- [ ] 6.4 Run every verification gate: `mise run lint`, `mise run test`, `mise run build` (with and without `--serial`), `mise run build-bridge`, `mise run desktop-test`, `mise run desktop-build`, `mise run e2e`, `mise run handheld-test`, `mise run handheld-build` and `mise run handheld-package`. Verify that all pass.
+
+## 7. Documentation
+
+- [ ] 7.1 Update the following for version 5, the 25 Hz rounds, the telemetry fields, `SENSOR_BATTERY` and the battery configuration:
+  - `CLAUDE.md` (`protocol::VERSION`, now 5);
+  - `core/CLAUDE.md`, `firmware/servo2040/CLAUDE.md`, `desktop/CLAUDE.md` and `test/CLAUDE.md`;
+  - the `spooder-firmware-shape` skill (the frames, their rates, the J6 note that the battery uses a sensor header and not GPIO26–28);
+  - the `spooder-hardware-check` skill (flash both boards and reinstall the pak and calibrator together; reading the battery voltage);
+  - the docs that describe the power page or the rates.
+
+  Verify that `grep -rn -E "now 4|VERSION = 4|Version = 4|protocol_v4|10 Hz|10 HZ" CLAUDE.md */CLAUDE.md desktop/CLAUDE.md .claude/skills docs` finds nothing stale.
+- [ ] 7.2 Add `CHANGELOG.md` entries under Unreleased:
+  - the version 5 break, and flashing both boards together with the pak and the calibrator;
+  - the 25 Hz rounds;
+  - the window extremes;
+  - the battery voltage and its configuration;
+  - the power page's 100 ms extremes.
+
+  Verify that the entries exist in the commit with the change.
+
+## 8. Review
+
+- [ ] 8.1 Run the high-risk review per `REVIEW.md`: protocol, `robot_tick`, `power_monitor`, `config.h`, `link.cpp` and bridge `link.*`. Answer every finding. Verify that the review record lists each finding as fixed or closed.
+
+## 9. On-board checks
+
+- [ ] 9.1 Flash both boards from this build, reinstall `Spooder.pak` and start the rebuilt calibrator on USB. Run 60 s standing and 60 s walking (TRI and HOP). Verify:
+  - the bridge link page shows about 50 accepted by the robot and about 75 by the bridge, none rejected;
+  - the calibrator shows no false chart gaps;
+  - the diagnostics' mean and longest tick times stay within 50 µs of v1.0.0's, measured the same way, as `relay-pose-diagnostics` did;
+  - the pak shows about 25 frames per second per type and drives as before.
+- [ ] 9.2 On the bench supply, walk HOP. Verify that the bridge's power page MAX and the calibrator's current chart show the peaks above the point values (the 9.89 A class seen before). Verify that MIN shows the walking sag, and that the drive bar's mark holds the peak.
+- [ ] 9.3 Wire the divider (107 kΩ / 33.2 kΩ, both 0.1 %, 100 nF across the bottom) to the chosen sensor header, and configure it in `power_limits.h`. Then verify:
+  - with a 2S pack at rest, the reported battery voltage is within 2 % of a multimeter reading at the pack. Record the error; if it is larger, record the corrected ratio (design D6);
+  - on USB power with no pack, the voltage reads close to 0 V with the bit set;
+  - in bench simulation, the reading is the measured one;
+  - with the divider unwired but configured, record what the floating input reads (Open Questions).
+- [ ] 9.4 Connect a version 4 bridge, or a version 4 calibrator, to the version 5 robot. Verify that the link shows as lost, the robot sleeps after 1 s, and the calibrator shows no live telemetry.

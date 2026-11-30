@@ -1,0 +1,243 @@
+## Context
+
+See proposal.md (Why) for the measurements behind the change.
+
+**Robot.**
+- `robot_tick::tick` counts ticks in `telemetryTick`, from 0 to 4 with `TELEMETRY_EVERY_TICKS` = 5. Telemetry goes to every link on tick 0, the pose on tick 2 (`POSE_TICK`) and diagnostics on tick 4 (`DIAGNOSTICS_TICK`).
+- Calibration reports go out on any tick, on each link's own schedule (`link_receiver::reportDue`), at least `MIN_REPORT_INTERVAL_MS` (200 ms) apart.
+- `sendTelemetry` takes the tick's `protection::Reading`: the point current and voltage of that tick, each an average of 8 ADC samples. Nothing records the readings of the ticks between frames.
+
+**Robot link transmit.**
+- UART1 (`firmware/servo2040/src/link.cpp`) queues whole frames in a 256-byte queue and refuses a frame that does not fit. It drains about 11.5 B/ms at 115,200 baud, about 230 B per 20 ms tick.
+- USB (`usb_link.cpp`) writes a frame only when the 256-byte CDC buffer (`CFG_TUD_CDC_TX_BUFSIZE`) holds it whole.
+- Version 4 frame sizes: telemetry 39 B, diagnostics 31 B, pose 117 B, calibration report 135 B.
+
+**Power sensing.**
+- `power_monitor::read` selects the current and voltage sense channels on the Servo 2040's analogue mux and reads the shared ADC (GPIO29).
+- The same mux addresses the six sensor inputs: `servo2040::SENSOR_1_ADDR` to `SENSOR_6_ADDR`, addresses 0b000 to 0b101.
+- pimoroni's `AnalogMux::configure_pulls` can put the RP2040's internal pull on the shared pin while an address is selected. pimoroni's sensor examples enable the pull-down.
+
+**Bench simulation.**
+- In simulation, `main.cpp` hands the tick the modelled supply from `bench_model::Supply::read`, in place of `power_monitor::read()`.
+- The virtual robot uses the same model.
+
+**Bridge.**
+- The link task decodes frames every 20 ms (`COMMAND_PERIOD_MS`) and keeps the newest telemetry in `robot_link::Status`.
+- `display::update` runs from `loop()` and does three things with the newest telemetry:
+  - samples it into `power_history` every 100 ms (`SAMPLE_MS`, 600 samples);
+  - feeds the drive bars' `peak_hold`;
+  - computes rates.
+- A frame that arrives and is replaced between two `loop()` calls is never seen by the screen.
+- In WiFi drive every decoded frame is relayed through an 8-frame `relay_queue`.
+
+**Desktop and handheld.**
+- The desktop calibrator keeps 10 minutes of samples (`HistorySamples` = 6000, sized for 10 Hz) and breaks chart lines after `sampleGap` = 0.35 s.
+- Its joint speeds are averages over the pose interval.
+- The handheld pak shares `desktop/internal/protocol` through a module replace. Its timers are `StaleAfter` = 500 ms (time) and `LeaveConfirmations` = 2 (frames).
+
+## Goals / Non-Goals
+
+**Goals:**
+
+- Telemetry that shows every control tick's supply extremes, at 25 Hz, with the pack voltage.
+- No frame refused in steady state on either link, and no measurable cost to the control loop.
+- Every implementation of the protocol moves to version 5 in this change, with no mixed versions on `main`.
+
+**Non-Goals:**
+
+- Acting on the battery voltage: warnings, shutdown, limits and their display (`low-battery-shutdown`).
+- A settable battery in the virtual robot, and the battery's treatment in bench simulation beyond the reading itself (`low-battery-shutdown`).
+- Logging the frames (`handheld-session-log`, `bridge-sd-log`). Showing the battery voltage on the handheld (`low-battery-shutdown` shows the battery state there).
+- The 480×320 screen (`waveshare-bridge`). Wiring the divider into the electronics mount (`electronics-mount-v2`).
+- A faster UART. Rates that are not 25 Hz.
+
+## Decisions
+
+### D1. Schedule: pose alone, telemetry with diagnostics
+
+- `TELEMETRY_EVERY_TICKS` becomes 2. On tick 0 the robot sends telemetry and then diagnostics, to every link in the existing order (the bridge, then USB). On tick 1 it sends the pose. Calibration reports keep their own schedule on any tick.
+- The robot builds the diagnostics window, and the new supply window (D4), once per tick 0, whether or not a link sends the frame. This is the existing rule: a refused frame's window is not retried.
+- Alternatives rejected:
+  - Telemetry with the pose on one tick and diagnostics on the other. A tick would carry 47 + 117 = 164 B, and with a report 299 B, more than the 256-byte queue holds.
+  - Three ticks, one per frame type. That gives 16.7 Hz, not 25 Hz.
+
+### D2. Transmit budget
+
+| Tick | Frames | Bytes | With a report |
+|---|---|---|---|
+| 0 | telemetry (47) + diagnostics (31) | 78 | 213 |
+| 1 | pose (117) | 117 | 252 |
+
+- The steady stream is 195 B per 40 ms, about 4.9 kB/s, or 42 % of the UART line (16 % in version 4).
+- The worst tick is a report on the pose tick: 252 B, which takes about 21.9 ms to send. The next tick starts with about 22 B still queued. That tick cannot also carry a report, since reports on a link are at least ten ticks apart, so it adds 78 B: 100 B in all. Every tick therefore starts with at most about 22 B queued and fits, so nothing is refused in steady state.
+- The `static_assert`s in `link.cpp` become two:
+  - a report, telemetry and diagnostics fit together (213 ≤ 256);
+  - a report and a pose fit together (252 ≤ 256).
+
+  The queue size stays 256.
+- USB carries the same frames. The CDC buffer is 256 B and a full-speed host drains it far faster than the UART. A host that does not read gets frames dropped whole, as now.
+- The bridge receives about 2 frames per 20 ms link-task period. Its 1,024-byte UART RX buffer holds about 0.2 s of the stream. The relay queue (8 frames) is drained by the UDP task. The end-to-end WiFi bridge test checks that the relay drops no frame at 25 Hz.
+- The loop-time cost is two more frame encodes per 40 ms against one now, a few microseconds each. The on-board task compares the diagnostics' tick times with v1.0.0, as `relay-pose-diagnostics` did.
+
+### D3. Telemetry payload, version 5
+
+| Bytes | Field | Note |
+|---|---|---|
+| 0–26 | unchanged | as in version 4 |
+| 27–28 | `windowMinVoltageMv` | lowest supply voltage over the window (D4) |
+| 29–30 | `windowMaxCurrentMa` | highest supply current over the window |
+| 31–32 | `batteryMv` | battery voltage; meaningful only with `SENSOR_BATTERY` set (D5) |
+| 33–39 | reserved | zero |
+
+- The payload grows from 32 to 40 bytes, and the frame to 47 B. Version 4 had five reserved bytes (27–31), too few for three 16-bit fields.
+- The seven reserved bytes leave room for a later field without a layout change, following the precedent of bytes 23–26. `low-battery-shutdown` plans to use a telemetry flag and a fault bit, not new bytes.
+- `protocol::VERSION`, the Go `Version` and their comments become 5. `MAX_FRAME_SIZE` stays the calibration report's 135 B.
+- Alternative rejected: an exact 33-byte payload. It saves 7 B per frame (3.5 % of the stream) but leaves no reserved room.
+
+### D4. Window extremes on the robot
+
+- `RobotState` gains `windowMinVoltageV` and `windowMaxCurrentA`. Every tick folds in the same `protection::Reading` that protection sees, which in bench simulation is the modelled one.
+- The tick that sends telemetry folds its own reading in first, so the extremes always bracket the point values. `sendTelemetry` then encodes them (clamped to 16 bits like the point values) and restarts the window, once per telemetry tick and before either link's send.
+- At 25 Hz a window is two ticks: the telemetry tick and the one before it. Every tick's reading reaches some frame, so the only peaks still unseen are those shorter than the 8-sample ADC average within a tick. Protection judges the same per-tick readings.
+- A `--serial` build sends no telemetry and never restarts the window. A minimum and a maximum cannot overflow, so nothing grows.
+- Host tests in `test_robot_tick`:
+  - a peak on the tick before a telemetry tick appears in the frame, on both links;
+  - the window restarts;
+  - a frame refused on both links does not carry its window into the next;
+  - the extremes bracket the point values in simulation as in live mode.
+
+### D5. The battery is a sensor reading
+
+- `protocol::SENSOR_BATTERY` = bit 2 of `sensorsAvailable`. The byte already means that each field is meaningful only while its bit is set. `batteryMv` is zero when the bit is clear, so the canonical encoding stays unique (link-fuzzing's canonical-bytes rule).
+- The bridge's drive page (status-display, Status content) and the robot console (robot-console, Frame view) already show sensor readings once their bits are set, so the battery voltage needs no new display requirement there.
+- The bridge's sensor line becomes `BAT 7.40V` first, then ToF and attitude. The `bridge-screenshots` render checks that the widest line still fits on the 240-px screen. If it does not, the ToF and attitude text drops its spaces first. The body sensors are suspended, so in practice only the battery shows.
+- Alternatives rejected:
+  - Telemetry flag bit 7 for presence. It is the last flag bit, and `low-battery-shutdown` plans it for its warning.
+  - A sentinel value of 0xFFFF. It is a second absence convention beside the availability bits.
+
+### D6. Measuring the pack
+
+```mermaid
+flowchart LR
+  pack[2S pack] --> top[107 kΩ 0.1 %]
+  top --> node((sensor input n))
+  node --> bot[33.2 kΩ 0.1 %]
+  node --> cap[100 nF]
+  bot --> gnd[GND]
+  cap --> gnd
+  node --> mux[analogue mux address n-1]
+  mux --> adc[shared ADC GPIO29]
+  adc --> pm[power_monitor::read]
+  pm --> tick[robot_tick Inputs::battery]
+```
+
+- **Configuration.** Two optional macros in `power_limits.h`, beside the limits: `SPOODER_BATTERY_SENSOR` (1–6, the Servo 2040's sensor header) and `SPOODER_BATTERY_DIVIDER_RATIO` (bottom ÷ (top + bottom)). `config.h` checks them:
+  - both or neither, or the build fails;
+  - the sensor input from 1 to 6;
+  - a ratio greater than 0 and less than 1.
+
+  Without them the battery is not measured, and telemetry reports it unavailable. `power_limits.example.h` documents the 107 kΩ / 33.2 kΩ / 100 nF divider: ratio 0.2368, full scale about 13.9 V at 3.3 V.
+- **Reading.** When the divider is configured, `power_monitor::read` selects `SENSOR_1_ADDR + n − 1` after the voltage channel, waits the mux's 10 µs settle, and averages 8 samples. It reads them through an `Analog` on the shared ADC whose gain is the ratio, as the voltage sense already does with its own gain. This adds about 30 µs to the power reading.
+- **No pull.** `configure_pulls` is not called for that address, so the pull stays off. The RP2040's internal pull-down (50–80 kΩ in its datasheet) would sit in parallel with the 33.2 kΩ bottom resistor and lower the ratio by a quarter to a third.
+- **Filtering.** The divider's source impedance is 25.3 kΩ. The 100 nF capacitor holds the node, so the mux's charge sharing has no visible effect, and it filters at about 63 Hz (τ ≈ 2.5 ms). That is fast enough for walking sag at 25 Hz.
+- **Standing drain.** The divider takes about 53 µA from a plugged-in pack, which is negligible against the electronics' few hundred mA.
+- **Headroom.** A full 2S pack (8.4 V) puts 1.99 V on the input. A 3S pack (12.6 V) would still be within range.
+- **Delivery to the tick.** The reading travels as `Inputs::battery` = `{present, voltageV}`, a type next to `protection::Reading` in `core/protection`. It is not a field of `protection::Reading`, so protection, its tests and `bench_model` stay unchanged. `low-battery-shutdown` decides how protection consumes it.
+- **Bench simulation.** `main.cpp` keeps passing the measured battery while the supply reading is modelled. This matches the controller-link requirement and `low-battery-shutdown`'s plan.
+- **Virtual robot.** It passes the battery as absent: it is a build without a divider, until `low-battery-shutdown` makes the battery settable.
+- **Spooder's own `power_limits.h`.** It stays unconfigured until the divider is wired (see Open Questions).
+- **Accuracy.** The ADC's LSB is 3.4 mV at the input scale. The error is dominated by the 3.3 V reference and the ADC's nonlinearity, not by the 0.1 % resistors. The 2 % figure in the spec is a judgement: 0.15 V at 7.4 V, or 0.074 V per cell, small against the 0.1 V-per-cell gap between `low-battery-shutdown`'s warning and shutdown levels. The on-board task measures the error against a multimeter. If it is larger, the configured ratio can absorb a measured correction.
+
+### D7. The bridge sees every frame
+
+- The link task folds each received telemetry frame's `windowMinVoltageMv` and `windowMaxCurrentMa` into two accumulators in `robot_link`, under the same lock that guards `Status`:
+  - one for the power history;
+  - one for the drive bars' held extremes.
+- `display::update` takes each accumulator, reading and resetting it, when it uses it. The 100 ms history sample and every `peak_hold` update therefore cover all the frames since the previous one, however late `loop()` ran.
+- `power_history::Sample` keeps its size: `voltageMv` becomes the sample's lowest voltage, and `currentMa` its highest current. A column's range is the range of those. The window's MIN and MAX are the lowest of the sample minima and the highest of the sample maxima.
+- The drive page's numbers and bars stay the newest point values. Supply bands colour the point values as now, and the power page's MIN and MAX by their own band.
+- `SAMPLE_MS` stays 100 ms and `SAMPLE_COUNT` 600. The power page note becomes `100 MS EXTREMES · 60 S`, checked to fit by the screenshot render.
+- Alternative rejected: one sample per frame (40 ms, 1,500 samples). The 240-px trace (60 s, 0.25 s per column) cannot show 40 ms resolution. It would take 2.5 times the memory and still need the extremes. Keeping 100 ms also decouples the history from the frame rate.
+- The link page rates follow from the decoder counts, about 75 accepted by the bridge per second. Its scenario changes; the code does not.
+
+### D8. Desktop calibrator
+
+- `HistorySamples` becomes 15000: 10 minutes at 25 Hz, per kind.
+- `sampleGap` becomes 0.15 s, "more than three missed frames" at 25 Hz. A host that reads the USB port in bursts can stall delivery longer than that, which would show false gaps. The end-to-end test against the virtual robot and the on-board task check that a healthy link shows none. If they do, the gap rule moves to a multiple of the median interval rather than back to 0.35 s.
+- The voltage chart draws `windowMinVoltageMv` and the current chart `windowMaxCurrentMa`, so a peak between ticks shows. The held lines follow the same values. A battery chart draws `batteryMv` while `SENSOR_BATTERY` is set, and otherwise says that no battery is measured.
+- The telemetry view shows the battery voltage, or "no battery measurement".
+- The CSV export gains three columns: the window's lowest voltage, its highest current, and the battery voltage (empty when unavailable).
+- The joint speeds become averages over 40 ms instead of 100 ms, so the fastest-speed chart is noisier. No smoothing is added; see Open Questions.
+
+### D9. Handheld pak
+
+- No requirement changes, and no code change beyond tests and fixtures:
+  - The version comes from the shared protocol package.
+  - `StaleAfter` stays 500 ms. It is a time, now about 12 frames.
+  - `LeaveConfirmations` stays 2. It means two consecutive telemetry frames newer than the press, not a duration.
+  - The frames-per-second display shows about 25 per type.
+- The udplink event queue (256) holds over 3 s of the 75 frames/s.
+- Tests and fixtures that assume 100 ms spacing (`feedback_test`, `receiver_test`, the end-to-end bridge test) move to 40 ms where the spacing matters to the test.
+
+### D10. Golden file and fuzzing
+
+- `test/golden/protocol_v5.txt` is generated from the C++ encoder (`SPOODER_WRITE_GOLDEN=1 mise run test`), and `protocol_v4.txt` is deleted. `test/golden_frames.h`, the C++ golden test, the Go golden test, `fields.go` (the new field names) and the fuzz seeds move to the new file.
+- New vectors:
+  - telemetry with a battery reading;
+  - telemetry with the bit clear;
+  - extremes at the 16-bit limits;
+  - a peak window;
+  - rejected version 4 command and telemetry frames.
+- The Go fuzz corpus holds no saved version 4 inputs (`desktop/**/testdata/fuzz` is empty), so nothing else moves.
+
+### Sequencing
+
+```mermaid
+flowchart TD
+  bs[add-bench-simulation archived] --> t5[telemetry-v5]
+  bst[body-stopped-telemetry archived] --> t5
+  rpd[relay-pose-diagnostics archived] --> t5
+  wd[add-wifi-drive archived] --> t5
+  t5 --> lbs[low-battery-shutdown]
+  t5 --> hsl[handheld-session-log]
+  t5 -.if first.-> wb[waveshare-bridge]
+  hob[handheld-observations] --> hsl
+```
+
+- **Archive before.** This change's deltas use the requirement text of four unarchived changes. Their code is on `main`, and only their on-board tasks remain. They must be archived (synced) before this change is archived:
+  - `add-bench-simulation`: Telemetry frames.
+  - `body-stopped-telemetry`: Body run state in telemetry, and Fuzzed frame decoder.
+  - `relay-pose-diagnostics`: pose and diagnostics on both links.
+  - `add-wifi-drive`: Link page.
+
+  `openspec validate --strict` passes now, but reports that archive would refuse the three MODIFIED requirements those changes introduce.
+- **Implementation order.** Implementation does not have to wait, since the code is already there.
+- **After this change.** `low-battery-shutdown` builds on D5 and D6 and on `protocol_v5.txt`. `handheld-session-log` records version 5 frames.
+- **`waveshare-bridge`.** It modifies controller-link's Physical link only, which is not touched here. If it lands after this change, it builds its screen on these status-display requirements. If it lands first, this change's bridge work targets the new board, and the sensor-line fit check moves to the 480×320 screen.
+
+## Risks / Trade-offs
+
+- [The 4 → 5 break strands a stale handheld pak or calibrator] → Both fail safe as a lost link, and their decoders count the rejected frames. The changelog and `spooder-hardware-check` say to flash both boards and reinstall the pak and calibrator together. The bridge screen already shows a lost link.
+- [The UART line goes from 16 % to 42 % load] → D2 shows that every tick fits the queue in steady state. A late tick can still have a frame refused, and it is dropped whole as now. The on-board task watches the bridge's and the robot's rejected rates for 60 s of walking.
+- [A configured but unwired sensor input floats with the pull off, and reads an arbitrary voltage] → The build configuration is the source of truth for "fitted". Spooder's `power_limits.h` enables the divider only once it is wired. The on-board task records what an open input reads. `low-battery-shutdown` decides how to treat an implausible reading.
+- [Bursty USB delivery makes the desktop's tighter gap rule show false gaps] → D8: checked end to end and on the board, with a fallback rule.
+- [Noisier joint-speed chart at 40 ms] → Accepted. The data is truer, and smoothing can come later.
+- [The sensor line overflows the 240-px screen] → Battery first, with the screenshot check (D5).
+
+## Migration Plan
+
+1. Merge with every implementation at version 5.
+2. Flash the robot (`mise run upload`) and the bridge (`mise run upload-bridge`) together.
+3. Reinstall `Spooder.pak` on the TrimUI, and rebuild the desktop calibrator.
+4. Add the battery divider configuration to `power_limits.h` only once the divider is wired.
+
+Rollback: flash both boards and install the pak from the v1.0.0 tag. A mismatched pair fails safe as a lost link.
+
+## Open Questions
+
+- **Which sensor input?** The divider's input (SENSOR_1 to SENSOR_6) is chosen when it is wired, by the operator or `electronics-mount-v2`. Until then Spooder's own `power_limits.h` leaves the battery unconfigured, and `power_limits.example.h` shows SENSOR_1. Nothing in the specs or tasks depends on the choice.
+- **Is 2 % right?** The 2 % accuracy is a judgement (D6). If the on-board measurement shows a larger systematic error, the fix is a measured ratio in the build configuration, not a design change.
+- **What does an open input read?** A configured but unwired input floats with the pull off. Its reading is unknown until measured on the board (on-board task 9.3).
+- **Does the joint-speed chart need smoothing at 40 ms?** To be judged from use.
+- **Conflict between two open changes.** `add-wifi-drive` and `relay-pose-diagnostics` both MODIFY status-display's Link page from the same base. `relay-pose-diagnostics`' text lacks the WiFi drive lines, and `add-wifi-drive`'s keeps the 10 Hz scenario. Whichever archives last overwrites the other. This change's delta merges them: the WiFi drive text with the new rates. The two open changes should be archived with that merge in mind. Their own deltas are not touched here.
+- **Interpretation of the brief.** "Not fitted → reported as absent, not 0 V" is implemented as "not configured in the build → unavailable". A configured divider with no pack connected reports the measured voltage, close to 0 V, as `low-battery-shutdown` expects for its idle rule ("fitted but no pack").
