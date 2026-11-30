@@ -17,6 +17,12 @@ go = "1.27.1"
 "pipx:clang-tidy" = "22.1.8"
 # The assembly page (tools/assembly-page): its figures are built with Node.
 node = "24.15.0"
+# The release SBOMs (mise run sbom, tools/sbom.py): the Go components'
+# module graphs, built from source by the pinned Go (checked by the Go
+# checksum database).
+"go:github.com/CycloneDX/cyclonedx-gomod/cmd/cyclonedx-gomod" = "1.12.0"
+# ... and their check against the CycloneDX schema (cyclonedx validate).
+"aqua:CycloneDX/cyclonedx-cli" = "0.33.1"
 
 [env]
 PICO_SDK_PATH = "{{config_root}}/external/pico-sdk"
@@ -114,6 +120,17 @@ run = ".pio-core/penv/bin/pio device monitor -d firmware/bridge -p ${BRIDGE_PORT
 [tasks.lint]
 description = "Check the C++ formatting and run clang-tidy on core/ (tools/lint.sh)"
 run = "tools/lint.sh"
+
+# The release SBOMs (tools/sbom.py): CycloneDX JSON per shipped component in
+# build/sbom/, checked after writing. handheld-fork: the handheld's module
+# graph names the patched gabagool's directory.
+[tasks.sbom]
+description = "Write the release SBOMs (CycloneDX JSON: robot, bridge, desktop, handheld) to build/sbom/ (tools/sbom.py)"
+depends = ["handheld-fork"]
+run = [
+  "python -m unittest discover -s tools -p 'test_sbom.py' -v",
+  "python tools/sbom.py",
+]
 
 [tasks.vulncheck]
 description = "govulncheck of desktop/ against its shrink-only baseline (tools/vulncheck.sh)"
