@@ -38,6 +38,6 @@ None.
 - `tools/`: `bridge-screenshots` (480×320), `virtual-robot` (the virtual bridge's `estop`).
 - `external/`: the `bluepad32-template` submodule is replaced by the Arduino core as a submodule at the same version; `mise.toml` (`setup`, `build-bridge`, `upload-bridge`, `monitor-bridge` ports), `tools/sbom.py`'s bridge component, CI's cache key.
 - `desktop/`: comments that cite the removed rumble code (`internal/feedback`); no behaviour change.
-- Docs and skills: `Readme.md`, `docs/` (getting started, wiring, BOM, handheld, screenshots), `spooder-firmware-shape`, `spooder-hardware-check`, the root `CLAUDE.md`, `CHANGELOG.md`; a `hardware/` reference folder for the Waveshare board.
+- Docs and skills: the architecture diagrams under `.archify/` (regenerated for the new board and the removals, superseded snapshots removed), `Readme.md`, `docs/` (getting started, wiring, BOM, handheld, screenshots), `spooder-firmware-shape`, `spooder-hardware-check`, the root `CLAUDE.md`, `CHANGELOG.md`; a `hardware/` reference folder for the Waveshare board.
 - No protocol change and no robot firmware change. Only the bridge is flashed. If `telemetry-v5` lands first, this change builds on protocol 5 and the screen shows its fields; otherwise it is independent of it.
 - Dependencies: `bridge-sd-log` builds on this change (board, build, boot paths, layout); `electronics-mount-v2` needs the board's facts confirmed here (92.44 × 61 × 11.5 mm, the four M2 holes' positions, the 5 V input and back-feed). Sequencing with the open changes is in the design.
