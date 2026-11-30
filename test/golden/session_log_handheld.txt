@@ -1,0 +1,48 @@
+# Spooder session log (splog) format version 1: a whole handheld log (writer 1).
+# Written by hand (openspec session-log, "Log file format"); only the handheld's
+# Go writer reproduces it, and the reader reads it back. The log is every
+# item's bytes in file order. Its frames are vectors of protocol_v5.txt, so
+# it is redone by hand with that file after a deliberate protocol change.
+#
+# One item per line, fields separated by single spaces:
+#   header <bytes as lowercase hex> writer=1 protocolVersion=<n> counter=<n> wallClockKnown=<0|1> wallClockMs=<n> identity=<text>
+#   record <name> <bytes> kind=<name or number> timeMs=<n> <fields>
+# Fields by kind:
+#   robot_frame, sent_frame: golden=<protocol_v5.txt vector whose bytes are the payload>
+#   quality: sent sendErrors invalid lost late dropped telemetry pose diagnostics
+#     calibrationReport signalDbm signalKnown offNetwork
+#   event: code=<name> and its detail: action=<exit|suspend|power_off>,
+#     outcome=<confirmed|timed_out>, wallClockMs, gesture, count, waitedMs
+#   a number (an unknown kind): payload=<hex> skipped=unknown_kind
+# appended=<hex> on a known record: bytes after its payload's layout, which a
+# reader ignores. The last record is the log end event: the log ends cleanly.
+# Values are decimal. Lines starting with # are comments.
+header 53504c47010105012a0000000028f129a20100001776302e342e302d31322d67393639343262326536343966f472 writer=1 protocolVersion=5 counter=42 wallClockKnown=1 wallClockMs=1796000000000 identity=v0.4.0-12-g96942b2e649f
+record first_telemetry 012f0000000000a50502072804000100007c174605e8030200000000000000000002000000000066178c050000000000000000008f963e9d kind=robot_frame timeMs=0 golden=telemetry_calibrate_usb
+record first_command 02150003000000a50501000e02003200322c00000100000000007429cda1 kind=sent_frame timeMs=3 golden=command_walk
+record pose 0175000c000000a50505036e010000002823dc05282374401d092823201c140500005424fd05282374401d0928234c1d350500005424fd05282374401d092823201c14050000fc21bb0528236842550928230019bb0400003421a4052823ec45b9092823e81c2a0500005424fd0528235c448c092823c819d10447ff78eb kind=robot_frame timeMs=12 golden=pose_calibration_outputs_on
+record diagnostics 011f000d000000a5050604189c01000050195a144c09282370175014901ac0120101ad01b37d5c98 kind=robot_frame timeMs=13 golden=diagnostics_governed_walk
+record calibration_report 0187000f000000a50504008000032823f401c409004c1df401c40900f8f8f401c409005424f401c409004c1df401c4090024faf401c409005424f401c409004c1df401c40900f8f8f401c40900fc21f401c40900401ff401c40900d8f5f401c409003421f401c40900c422f401c40900c0f9f401c409005424f401c409003421f401c40900a0f6f401c40900e26345f6 kind=robot_frame timeMs=15 golden=calibration_report_defaults
+record calibration_set_sent 02100017000000a50503010901002823f401c40900c1fd3bcd kind=sent_frame timeMs=23 golden=calibration_set_default_joint0
+record quality_first_second 032200e80300003200000000000000010000000200000000000000000000001900190019000100cc017689 kind=quality timeMs=1000 sent=50 sendErrors=0 invalid=1 lost=2 late=0 dropped=0 telemetry=25 pose=25 diagnostics=25 calibrationReport=1 signalDbm=-52 signalKnown=1 offNetwork=0
+record command_at_1001 021500e9030000a50501110e000000001e2c0000010004020900f8cbb75d kind=sent_frame timeMs=1001 golden=command_stand_gesture_wiggle
+record telemetry_received_at_1000 012f00e8030000a505021e280500010000a21734080000000000000000000000000401000000007a172e090000000000000000004043a5db kind=robot_frame timeMs=1000 golden=telemetry_perform_say_hi
+record gesture_accepted 0402001a04000006025f94 kind=event timeMs=1050 code=gesture_accepted gesture=2
+record gesture_refused 04020072060000070396a1 kind=event timeMs=1650 code=gesture_refused gesture=3
+record network_lost 040100d00700000479a0 kind=event timeMs=2000 code=network_lost
+record quality_off_network 032200d1070000630000000300000001000000020000000100000000000000000000000000000000021adb kind=quality timeMs=2001 sent=99 sendErrors=3 invalid=1 lost=2 late=1 dropped=0 telemetry=0 pose=0 diagnostics=0 calibrationReport=0 signalDbm=0 signalKnown=0 offNetwork=1
+record network_regained 040100c4090000055e9f kind=event timeMs=2500 code=network_regained
+record records_dropped 040500280a000008110000006270 kind=event timeMs=2600 code=records_dropped count=17
+record leave_started_suspend 040200b80b000001025902 kind=event timeMs=3000 code=leave_started action=suspend
+record leave_ended_suspend_confirmed 040300080c000002020125e1 kind=event timeMs=3080 code=leave_ended action=suspend outcome=confirmed
+record sync_timed_out 040300090c00000aeb038d7a kind=event timeMs=3081 code=sync_timed_out waitedMs=1003
+record resumed_clock_known 040900120c0000036012f229a20100001194 kind=event timeMs=3090 code=resumed wallClockMs=1796000060000
+record leave_started_power_off 0402001c0c000001032592 kind=event timeMs=3100 code=leave_started action=power_off
+record leave_ended_power_off_timed_out 040300d41700000203025428 kind=event timeMs=6100 code=leave_ended action=power_off outcome=timed_out
+record resumed_clock_unknown 040900381800000300000000000000005b52 kind=event timeMs=6200 code=resumed wallClockMs=0
+record unknown_kind_200 c803009c18000001020306a8 kind=200 timeMs=6300 payload=010203 skipped=unknown_kind
+record network_lost_appended 0403000019000004dead81bd kind=event timeMs=6400 code=network_lost appended=dead
+record leave_started_exit 040200641900000101b4dd kind=event timeMs=6500 code=leave_started action=exit
+record last_telemetry 012f008c190000a50502322802020020008e177800a208000000000000000000005c00a20800000217480d0000000000000000007c05a273 kind=robot_frame timeMs=6540 golden=telemetry_body_stopped_walk
+record leave_ended_exit_confirmed 040300b4190000020101ec4d kind=event timeMs=6580 code=leave_ended action=exit outcome=confirmed
+record log_end 040100be190000095d1e kind=event timeMs=6590 code=log_end
