@@ -443,6 +443,6 @@ direct_dependencies:
 - espressif/rmaker_common
 - idf
 - joltwallet/littlefs
-manifest_hash: 7e07640f6ce97e2d7d9ed36375219f06907ca33ebe5ff3160c35398583686fbc
+manifest_hash: 41393bbcb2734dc8b9e2eb2b989354c1405329a8005a547b72435785424bdf0b
 target: esp32
 version: 2.0.0

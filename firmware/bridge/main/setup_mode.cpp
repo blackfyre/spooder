@@ -7,7 +7,6 @@
 #include <WiFi.h>
 #include <bootloader_random.h>
 #include <esp_attr.h>
-#include <esp_bt.h>
 #include <esp_mac.h>
 #include <esp_random.h>
 #include <esp_system.h>
@@ -20,6 +19,7 @@
 #include "identity/build_identity.h"
 #include "link.h"
 #include "portal_page.h"
+#include "protection/protection.h"
 #include "protocol/protocol.h"
 #include "setup/access_point.h"
 #include "setup/calibration_export.h"
@@ -27,6 +27,9 @@
 
 // portal_page.h tests the telemetry flags by value (fl&64 is the body-stopped flag).
 static_assert(protocol::TELEMETRY_BODY_STOPPED == 64, "update portal_page.h with the flag");
+// It tests the fault bits by value too (t.faults&32 is the emergency stop,
+// the portal's only e-stop indication).
+static_assert(protection::EMERGENCY_STOP == 32, "update portal_page.h with the fault bit");
 
 // Survives esp_restart(), not a power-up; its power-up contents are
 // arbitrary, which is why the reset reason is checked as well.
@@ -61,7 +64,7 @@ static char ssid[access_point::SSID_SIZE];
 static char password[access_point::PASSWORD_LENGTH + 1];
 static char joinCode[access_point::JOIN_CODE_SIZE];
 
-// Created only in setup mode, so normal operation constructs no network
+// Created only in setup mode, so WiFi drive constructs no network
 // objects at all.
 static WebServer *server;
 static DNSServer *dns;
@@ -171,8 +174,8 @@ static void handleState()
   static Json j;
   j.len = 0;
   j.overflow = false;
-  j.add("{\"portal\":%d,\"req\":\"%s\",\"estop\":%d,\"link\":%d", view.connected ? 1 : 0, modeName(view.desired.mode),
-        link.emergencyStop ? 1 : 0, link.telemetryFresh ? 1 : 0);
+  j.add("{\"portal\":%d,\"req\":\"%s\",\"link\":%d", view.connected ? 1 : 0, modeName(view.desired.mode),
+        link.telemetryFresh ? 1 : 0);
   const protocol::Telemetry &t = link.telemetry;
   j.add(",\"tel\":{\"mode\":%u,\"out\":%d,\"mv\":%u,\"ma\":%u,\"faults\":%u,\"flags\":%u}", t.bodyMode,
         t.outputsOn ? 1 : 0, t.voltageMv, t.currentMa, t.faults, t.flags);
@@ -275,7 +278,7 @@ static void handleExport()
   server->send(200, "text/plain; charset=utf-8", text);
 }
 
-// POST /api/exit: restart into normal operation (the RTC magic is already
+// POST /api/exit: restart into WiFi drive (the RTC magic is already
 // clear).
 static void handleExit()
 {
@@ -323,8 +326,8 @@ static void setupTask(void *)
     }
     if (exitRequested && (int32_t)(now - exitAtMs) >= 0)
     {
-      printf("setup mode: exit, restarting into normal operation\n");
-      esp_restart(); // the RTC magic is clear: normal operation
+      printf("setup mode: exit, restarting into WiFi drive\n");
+      esp_restart(); // the RTC magic is clear: WiFi drive
     }
     vTaskDelay(pdMS_TO_TICKS(TASK_PERIOD_MS));
   }
@@ -335,14 +338,11 @@ static void setupTask(void *)
 void setup_mode_start(void)
 {
   using namespace setup_mode;
-  // Bluetooth is never started in setup mode; its controller memory goes
-  // back to the heap for WiFi.
-  esp_bt_controller_mem_release(ESP_BT_MODE_BTDM);
   initArduino();
   char banner[build_identity::BANNER_SIZE];
   build_identity::banner(banner, sizeof(banner), "bridge", build_identity::ID);
   printf("%s", banner);
-  printf("spooder bridge: setup mode (Bluetooth off)\n");
+  printf("spooder bridge: setup mode\n");
 
   uint8_t mac[6];
   esp_read_mac(mac, ESP_MAC_WIFI_SOFTAP);
@@ -362,7 +362,7 @@ void setup_mode_start(void)
   startServer();
   printf("setup mode: access point %s, portal at %s\n", ssid, PORTAL_URL);
 
-  // Below the link task (priority 5) on the same core, as loop() is in
-  // normal operation, so serving the portal never delays command frames.
+  // Below the link task (priority 5) on the same core, as the screen task is
+  // in WiFi drive, so serving the portal never delays command frames.
   xTaskCreatePinnedToCore(setupTask, "setup", 8192, nullptr, 1, nullptr, ARDUINO_RUNNING_CORE);
 }

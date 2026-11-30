@@ -43,6 +43,8 @@ static const char USAGE[] = "usage: virtual-robot [options]\n"
                             "commands on standard input:\n"
                             "  supply V | current A | current auto | load K\n"
                             "  bridge off|idle|gamepad|clear | estop [on|off]\n"
+                            "                      (the simulated bridge; refused with --wifi-bridge,\n"
+                            "                      where the handheld's e-stop is the only one)\n"
                             "  unplug | plug | step N | status | quit\n";
 
 static volatile sig_atomic_t stopRequested = 0;
@@ -174,7 +176,7 @@ static void tickOnce()
   if (board.wifi.isOpen())
   {
     simulated.clear();
-    board.wifi.beforeTick(nowMs, simBridge.estop, simulated);
+    board.wifi.beforeTick(nowMs, simulated);
     in.bytes[(int)Link::Bridge] = simulated.data();
     in.byteCount[(int)Link::Bridge] = (int)simulated.size();
   }
@@ -273,13 +275,19 @@ static bool command(char *line)
     }
     say("ok bridge %s", argv[1]);
   }
+  else if (c == "estop" && board.wifi.isOpen())
+  {
+    // The bridge has no e-stop of its own: in WiFi drive the stop its frames
+    // carry is the handheld's alone (handheld_controller::commandStop).
+    say("error estop: the WiFi drive bridge has no e-stop button; use the handheld's");
+  }
   else if (c == "estop" && !board.bridge.isOpen() &&
            (argc == 1 || (argc == 2 && (strcmp(argv[1], "on") == 0 || strcmp(argv[1], "off") == 0))))
   {
-    // With --wifi-bridge, the bridge's GPIO35 button, ORed with the
-    // handheld's flag.
+    // The simulated UART bridge's stop: a generic bridge's, carried in its
+    // frames.
     simBridge.estop = argc == 1 || strcmp(argv[1], "on") == 0;
-    if (simBridge.estop && simBridge.state == sim::Bridge::State::Off && !board.wifi.isOpen())
+    if (simBridge.estop && simBridge.state == sim::Bridge::State::Off)
       simBridge.setState(sim::Bridge::State::Idle); // the stop travels in the bridge's frames
     say("ok estop %s", simBridge.estop ? "on" : "off");
   }

@@ -4,8 +4,8 @@
 // How the bridge enters setup mode: the left button (GPIO0) held for
 // HOLD_MS while the boot logo is shown, then a software restart with MAGIC in
 // RTC memory that survives the restart. Only that combination starts setup
-// mode: a power-up or any other reset starts normal operation, whatever the
-// RTC memory holds.
+// mode: a power-up or any other reset starts WiFi drive, whatever the RTC
+// memory holds.
 // Hardware-free: the bridge samples the button and reads the reset reason;
 // host tests drive it directly.
 #include <stdint.h>

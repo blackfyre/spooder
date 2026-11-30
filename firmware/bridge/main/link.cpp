@@ -13,7 +13,6 @@ namespace robot_link
 constexpr int TX_PIN = 27;
 constexpr int RX_PIN = 26;
 constexpr uint32_t BAUD = 115200;
-constexpr int ESTOP_PIN = 35; // right-hand button, active low, board pull-up
 // The robot sends whole frames back to back, so a gap this long in received
 // bytes never falls inside a frame: an incomplete candidate is a false start.
 constexpr uint32_t RX_IDLE_MS = 10;
@@ -22,12 +21,11 @@ constexpr uint32_t RX_IDLE_MS = 10;
 constexpr int RX_BUFFER_SIZE = 1024;
 
 static portMUX_TYPE lock = portMUX_INITIALIZER_UNLOCKED;
-// Shared with loop(), guarded by lock.
+// Shared with the boot path's tasks, guarded by lock.
 static gamepad_mapping::Desired desired;
 static protocol::Telemetry telemetry;
 static bool haveTelemetry;
 static uint32_t telemetryAtMs;
-static bool emergencyStop;
 static uint32_t validFrames;
 static uint32_t discardedFrames;
 static bool haveReport;
@@ -57,7 +55,6 @@ static bool relays()
 {
   switch (mode)
   {
-  case drive_mode::Mode::Bluetooth:
   case drive_mode::Mode::Setup:
     return false;
   case drive_mode::Mode::Wifi:
@@ -71,7 +68,6 @@ static bool syncsCalibration()
 {
   switch (mode)
   {
-  case drive_mode::Mode::Bluetooth:
   case drive_mode::Mode::Wifi:
     return false;
   case drive_mode::Mode::Setup:
@@ -85,7 +81,7 @@ static bool syncsCalibration()
 // status(), so both read the same rule. Call with the lock held.
 static bool commandedStop()
 {
-  return handheld_controller::commandStop(mode, handheld, emergencyStop);
+  return handheld_controller::commandStop(mode, handheld);
 }
 
 static void initialDesired()
@@ -97,20 +93,6 @@ static void initialDesired()
   desired.controllerConnected = false;
 }
 
-// Toggles on each press. Sampled every command period; a press is a high to
-// low change after two high samples, so contact bounce cannot toggle twice.
-static void sampleEmergencyStop()
-{
-  static uint8_t history = 0xFF;
-  history = (uint8_t)((history << 1) | (digitalRead(ESTOP_PIN) ? 1 : 0));
-  if ((history & 0x07) == 0x06)
-  {
-    portENTER_CRITICAL(&lock);
-    emergencyStop = !emergencyStop;
-    portEXIT_CRITICAL(&lock);
-  }
-}
-
 static void sendCommand(uint8_t seq)
 {
   portENTER_CRITICAL(&lock);
@@ -118,11 +100,8 @@ static void sendCommand(uint8_t seq)
   // stalled web server cannot keep the controller connected; in WiFi drive
   // the handheld's liveness, so a stalled UDP task cannot either. The time
   // is taken inside the lock, so no poll or datagram can be stamped after it.
-  // In Bluetooth drive loop() hands the desired state over (setDesired).
   switch (mode)
   {
-  case drive_mode::Mode::Bluetooth:
-    break;
   case drive_mode::Mode::Setup:
     desired = portal_controller::desired(portal, millis());
     break;
@@ -152,7 +131,7 @@ static void sendCalibration(uint8_t seq, uint32_t now)
   Serial1.write(frame, n);
 }
 
-// Hands every complete frame in the decoder to loop()'s side of the lock.
+// Hands every complete frame in the decoder to the other tasks' side of the lock.
 static void takeFrames(uint32_t now)
 {
   protocol::Frame f;
@@ -238,7 +217,6 @@ static void linkTask(void *)
   TickType_t wake = xTaskGetTickCount();
   for (;;)
   {
-    sampleEmergencyStop();
     sendCommand(seq++);
     if (syncsCalibration())
       sendCalibration(seq++, millis());
@@ -251,12 +229,12 @@ static void linkTask(void *)
 static void startTask()
 {
   initialDesired();
-  pinMode(ESTOP_PIN, INPUT); // input-only pin; the board has the pull-up
   Serial1.setTxBufferSize(256);
   Serial1.setRxBufferSize(RX_BUFFER_SIZE);
   Serial1.begin(BAUD, SERIAL_8N1, RX_PIN, TX_PIN);
-  // Above loop() (priority 1) so screen redraws cannot delay frames; pinned
-  // to loop()'s core, leaving core 0 to the Bluetooth stack.
+  // Above the screen task (priority 1) and the UDP task (priority 2), so
+  // neither redraws nor datagrams can delay frames; pinned to their core,
+  // leaving core 0 to WiFi and lwIP.
   xTaskCreatePinnedToCore(linkTask, "link", 4096, nullptr, 5, nullptr, ARDUINO_RUNNING_CORE);
 }
 
@@ -264,13 +242,6 @@ void start(drive_mode::Mode bootMode)
 {
   mode = bootMode;
   startTask();
-}
-
-void setDesired(const gamepad_mapping::Desired &d)
-{
-  portENTER_CRITICAL(&lock);
-  desired = d;
-  portEXIT_CRITICAL(&lock);
 }
 
 Status status(bool takeExtremes)

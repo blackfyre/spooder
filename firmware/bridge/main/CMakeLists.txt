@@ -13,7 +13,6 @@ endif()
 idf_component_register(
   SRCS
     "main.c"
-    "bridge.cpp"
     "display.cpp"
     "screen_draw.cpp"
     "link.cpp"
@@ -21,7 +20,6 @@ idf_component_register(
     "wifi_drive.cpp"
     "${SPOODER_BUILD_IDENTITY_SOURCE}"
     "${SPOODER_CORE}/gamepad_mapping/gamepad_mapping.cpp"
-    "${SPOODER_CORE}/gamepad_mapping/rumble.cpp"
     "${SPOODER_CORE}/identity/build_identity.cpp"
     "${SPOODER_CORE}/protocol/protocol.cpp"
     "${SPOODER_CORE}/setup/access_point.cpp"
@@ -39,7 +37,7 @@ idf_component_register(
     "${SPOODER_CORE}/wifi_drive/handheld_controller.cpp"
     "${SPOODER_CORE}/wifi_drive/relay_queue.cpp"
   INCLUDE_DIRS "." "${SPOODER_CORE}"
-  REQUIRES bluepad32 bluepad32_arduino arduino btstack LovyanGFX bootloader_support bt
+  REQUIRES arduino LovyanGFX bootloader_support
 )
 
 # Warnings are errors in Spooder's own sources: this component's files, the

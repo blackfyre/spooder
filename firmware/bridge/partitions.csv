@@ -1,7 +1,7 @@
 # Spooder bridge partition table (4 MB flash). The pioarduino platform takes
-# this from platformio.ini (board_build.partitions), not from sdkconfig. With
-# WiFi and Bluetooth both linked the app is about 1.6 MB, more than the 1 MB
-# and 1.5 MB stock single-app tables allow.
+# this from platformio.ini (board_build.partitions), not from sdkconfig. The
+# app is about 1.2 MB (1.6 MB with Bluetooth, up to v1.0.0), more than the 1 MB
+# stock single-app table allows.
 # Name,    Type, SubType,  Offset,   Size
 nvs,       data, nvs,      0x9000,   0x6000
 phy_init,  data, phy,      0xf000,   0x1000

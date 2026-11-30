@@ -20,6 +20,7 @@ All notable changes to Spooder are recorded here. The format follows [Keep a Cha
 ### Removed
 
 - **Bridge rumble, Bluetooth boot mode and switch notice in `core/`** (change `waveshare-bridge`, stage 1). `core/gamepad_mapping/rumble` and its tests are gone; `drive_mode` decides only between WiFi drive and setup mode; the emergency stop the bridge's command frames carry is the handheld's flag in WiFi drive and none in setup mode; the bridge screen drops the gamepad, its battery and the switch notice, and the setup screen's e-stop line shows the robot's latched emergency-stop fault from fresh telemetry (`E-stop: --` without it).
+- **Bluetooth drive, the drive mode switch and the GPIO35 e-stop in the bridge** (change `waveshare-bridge`, stage 1). The bridge firmware has two boot paths, WiFi drive at every power-up and setup mode; `main/bridge.cpp`, Bluepad32, BTstack and Bluetooth leave the build (`CONFIG_BT_ENABLED=n`; the app shrinks from 1,661,717 to 1,185,269 bytes), and WiFi's IRAM options return to ESP-IDF's defaults. The portal's `/api/state` drops its `estop` field, and its e-stop banner shows the robot's latched emergency-stop fault alone. The virtual robot refuses `estop` while `--wifi-bridge` runs (the simulated UART bridge keeps it). `mise run bridge-screenshots` renders the WiFi drive pages and the setup screen; the Bluetooth drive images are gone.
 
 ### Fixed
 

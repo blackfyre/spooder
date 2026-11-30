@@ -86,7 +86,7 @@ static void bar(lgfx::LovyanGFX &g, const status_screen::Bar &b, uint32_t fill, 
 void drawHeader(lgfx::LovyanGFX &g, int y0, const status_screen::Header &hd)
 {
   ground(g, HEADER, y0);
-  // Right: the gamepad and the link, right-aligned.
+  // Right: the controller (the handheld) and the link, right-aligned.
   useFont(g, mono10);
   int linkW = g.textWidth(hd.link.text);
   int padW = g.textWidth(hd.gamepad.text);
@@ -216,18 +216,43 @@ void drawPower(lgfx::LovyanGFX &g, int y0, const status_screen::PowerBody &p, co
 void drawLink(lgfx::LovyanGFX &g, int y0, const status_screen::LinkBody &l)
 {
   ground(g, BODY, y0);
-  // WiFi drive fills the network lines (status_screen::composeLink) in place
-  // of the gamepad line: seven rows in the smaller font instead of five.
-  if (l.network.text[0] != '\0')
+  // Seven rows in the smaller font: the decoders, the telemetry age, the
+  // source, and the handheld's network, password and state.
+  const status_screen::Text *rows[] = {&l.robot, &l.bridge, &l.age, &l.source, &l.network, &l.password, &l.handheld};
+  for (int i = 0; i < 7; i++)
+    text(g, mono10, rows[i]->text, toneColour(rows[i]->tone), bf::INK, PAD, y0 + 1 + i * 11);
+}
+
+// The setup screen's tones, on black.
+static uint32_t setupColour(status_screen::Tone t)
+{
+  switch (t)
   {
-    const status_screen::Text *rows[] = {&l.robot, &l.bridge, &l.age, &l.source, &l.network, &l.password, &l.handheld};
-    for (int i = 0; i < 7; i++)
-      text(g, mono10, rows[i]->text, toneColour(rows[i]->tone), bf::INK, PAD, y0 + 1 + i * 11);
-    return;
+  case status_screen::Tone::Good:
+    return TFT_GREEN;
+  case status_screen::Tone::Warn:
+    return TFT_ORANGE;
+  case status_screen::Tone::Bad:
+    return TFT_RED;
+  default:
+    return TFT_WHITE;
   }
-  const status_screen::Text *rows[] = {&l.robot, &l.bridge, &l.age, &l.source, &l.gamepad};
-  for (int i = 0; i < 5; i++)
-    text(g, mono12, rows[i]->text, toneColour(rows[i]->tone), bf::INK, PAD, y0 + 1 + i * 16);
+}
+
+void drawSetupQr(lgfx::LovyanGFX &g, const char *joinCode)
+{
+  g.qrcode(joinCode, g.width() - SETUP_QR_SIZE, (g.height() - SETUP_QR_SIZE) / 2, SETUP_QR_SIZE, SETUP_QR_VERSION,
+           false);
+}
+
+void drawSetupLine(lgfx::LovyanGFX &g, int i, const status_screen::Line &l)
+{
+  int y = MARGIN_Y + i * LINE_HEIGHT;
+  g.fillRect(0, y, g.width() - SETUP_QR_SIZE, LINE_HEIGHT, TFT_BLACK);
+  g.setFont(&fonts::Font2);
+  g.setTextDatum(lgfx::top_left);
+  g.setTextColor(setupColour(l.tone), TFT_BLACK);
+  g.drawString(l.text, MARGIN_X, y);
 }
 
 } // namespace screen_draw

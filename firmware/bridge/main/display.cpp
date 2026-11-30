@@ -92,25 +92,6 @@ static status_screen::Line shown[status_screen::LINE_COUNT]; // setup mode
 static bool firstDraw = true;
 static uint32_t lastDrawMs;
 
-constexpr int LINE_HEIGHT = 16;
-constexpr int MARGIN_X = 4;
-constexpr int MARGIN_Y = 3;
-
-static uint32_t colour(status_screen::Tone t)
-{
-  switch (t)
-  {
-  case status_screen::Tone::Good:
-    return TFT_GREEN;
-  case status_screen::Tone::Warn:
-    return TFT_ORANGE;
-  case status_screen::Tone::Bad:
-    return TFT_RED;
-  default:
-    return TFT_WHITE;
-  }
-}
-
 static uint32_t rgb(uint32_t c)
 {
   return lcd.color888(c >> 16, (c >> 8) & 0xff, c & 0xff);
@@ -178,7 +159,7 @@ void setup(const char *buildId)
 {
   initPanel();
   loadFonts();
-  // Before Bluepad32 starts and takes its share of the heap.
+  // Before WiFi starts and takes its share of the heap.
   canvas.setColorDepth(16);
   haveCanvas = canvas.createSprite(WIDTH, BODY.h) != nullptr;
   if (!haveCanvas)
@@ -294,8 +275,7 @@ static bool same(const status_screen::DriveBody &a, const status_screen::DriveBo
 static bool same(const status_screen::LinkBody &a, const status_screen::LinkBody &b)
 {
   return same(a.robot, b.robot) && same(a.bridge, b.bridge) && same(a.age, b.age) && same(a.source, b.source) &&
-         same(a.gamepad, b.gamepad) && same(a.network, b.network) && same(a.password, b.password) &&
-         same(a.handheld, b.handheld);
+         same(a.network, b.network) && same(a.password, b.password) && same(a.handheld, b.handheld);
 }
 
 static power_history::History history;
@@ -304,8 +284,8 @@ static peak_hold::Hold currentPeak, voltageLow;
 static status_screen::View shownView;
 static uint32_t historyMarkShown; // count + next: changes with every sample
 
-void update(uint32_t nowMs, bool gamepadConnected, uint8_t gamepadBattery, page_button::Page page,
-            const gamepad_mapping::Desired &desired, const robot_link::Status &linkStatus, const Drive &drive)
+void update(uint32_t nowMs, page_button::Page page, const gamepad_mapping::Desired &desired,
+            const robot_link::Status &linkStatus, const Drive &drive)
 {
   // The history and rates run whatever is shown. The history and the held
   // extremes take every frame's window extremes since the previous pass
@@ -325,8 +305,6 @@ void update(uint32_t nowMs, bool gamepadConnected, uint8_t gamepadBattery, page_
   lastDrawMs = nowMs;
 
   status_screen::Inputs in = {};
-  in.gamepadConnected = gamepadConnected;
-  in.gamepadBattery = gamepadBattery;
   in.emergencyStop = linkStatus.emergencyStop;
   in.desired = desired;
   in.telemetryFresh = linkStatus.telemetryFresh;
@@ -337,12 +315,10 @@ void update(uint32_t nowMs, bool gamepadConnected, uint8_t gamepadBattery, page_
   in.currentPeak = currentPeak;
   in.voltageLow = voltageLow;
   in.supplyLimits = linkStatus.supplyLimits;
-  in.driveMode = drive.mode;
   in.handheld = drive.handheld;
   in.network = drive.network;
   in.password = drive.password;
-  in.switchNotice = drive.switchNotice;
-  static status_screen::View view; // too large for loop()'s stack
+  static status_screen::View view; // too large for the screen task's stack
   status_screen::composePage(in, page, view);
 
   bool pageChanged = firstDraw || view.page != shownView.page;
@@ -393,26 +369,14 @@ void holdLogo(bool hold)
 
 // --- setup mode ---------------------------------------------------------------
 
-// The QR code fills the screen height on the right; the text keeps to the
-// left of it (status_screen::SETUP_TEXT_WIDTH_PX).
-constexpr int QR_SIZE = 135;
-// The join code is 40 bytes: version 3 (29 modules) at 4 px per module,
-// leaving a white quiet zone of 9 px.
-constexpr uint8_t QR_VERSION = 3;
-
-static void drawSetupLine(int i, const status_screen::Line &l)
-{
-  int y = MARGIN_Y + i * LINE_HEIGHT;
-  lcd.fillRect(0, y, lcd.width() - QR_SIZE, LINE_HEIGHT, TFT_BLACK);
-  lcd.setTextColor(colour(l.tone), TFT_BLACK);
-  lcd.drawString(l.text, MARGIN_X, y);
-}
+// The setup screen's drawing is screen_draw's (drawSetupQr, drawSetupLine),
+// shared with the host screenshot tool.
 
 void setupStart(const char *joinCode)
 {
   initPanel();
   lcd.fillScreen(TFT_BLACK);
-  lcd.qrcode(joinCode, lcd.width() - QR_SIZE, (lcd.height() - QR_SIZE) / 2, QR_SIZE, QR_VERSION, false);
+  drawSetupQr(lcd, joinCode);
   phase = Phase::Status;
   firstDraw = true;
 }
@@ -429,7 +393,6 @@ void setupUpdate(uint32_t nowMs, const char *ssid, const char *password, bool po
   in.password = password;
   in.address = "192.168.4.1";
   in.portalConnected = portalConnected;
-  in.emergencyStop = linkStatus.emergencyStop;
   in.telemetryFresh = linkStatus.telemetryFresh;
   in.telemetry = linkStatus.telemetry;
   status_screen::Line lines[status_screen::LINE_COUNT];
@@ -439,7 +402,7 @@ void setupUpdate(uint32_t nowMs, const char *ssid, const char *password, bool po
   {
     if (firstDraw || strcmp(lines[i].text, shown[i].text) != 0 || lines[i].tone != shown[i].tone)
     {
-      drawSetupLine(i, lines[i]);
+      drawSetupLine(lcd, i, lines[i]);
       shown[i] = lines[i];
     }
   }

@@ -3,10 +3,7 @@
 #include <Arduino.h>
 #include <WiFi.h>
 #include <atomic>
-#include <driver/gpio.h>
-#include <esp_bt.h>
 #include <esp_mac.h>
-#include <esp_rom_sys.h>
 #include <lwip/sockets.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -24,21 +21,16 @@
 #include "wifi_drive/drive_mode.h"
 #include "wifi_drive/handheld_controller.h"
 
-// --- the drive mode switch ------------------------------------------------------
+// --- the boot mode ---------------------------------------------------------------
 
 namespace
 {
-constexpr gpio_num_t SWITCH_PIN = GPIO_NUM_32; // to ground; open is Bluetooth drive
-constexpr uint32_t SWITCH_SETTLE_US = 1000;    // the pull-up charging the pin
-
 // The C mirror of drive_mode::Mode for app_main. With no default case, a new
-// drive mode fails the build (-Wswitch) until it is mirrored.
+// boot mode fails the build (-Wswitch) until it is mirrored.
 constexpr enum bridge_boot_mode toBootMode(drive_mode::Mode m)
 {
   switch (m)
   {
-  case drive_mode::Mode::Bluetooth:
-    return BRIDGE_BOOT_BLUETOOTH;
   case drive_mode::Mode::Wifi:
     return BRIDGE_BOOT_WIFI;
   case drive_mode::Mode::Setup:
@@ -47,10 +39,7 @@ constexpr enum bridge_boot_mode toBootMode(drive_mode::Mode m)
   abort(); // unreachable: every mode is named above; no fallback boot mode
 }
 
-// Each C value is pinned to its drive mode, by the conversion and by value.
-static_assert(toBootMode(drive_mode::Mode::Bluetooth) == BRIDGE_BOOT_BLUETOOTH &&
-                  (int)BRIDGE_BOOT_BLUETOOTH == (int)drive_mode::Mode::Bluetooth,
-              "BRIDGE_BOOT_BLUETOOTH mirrors drive_mode::Mode::Bluetooth");
+// Each C value is pinned to its boot mode, by the conversion and by value.
 static_assert(toBootMode(drive_mode::Mode::Wifi) == BRIDGE_BOOT_WIFI &&
                   (int)BRIDGE_BOOT_WIFI == (int)drive_mode::Mode::Wifi,
               "BRIDGE_BOOT_WIFI mirrors drive_mode::Mode::Wifi");
@@ -59,22 +48,9 @@ static_assert(toBootMode(drive_mode::Mode::Setup) == BRIDGE_BOOT_SETUP &&
               "BRIDGE_BOOT_SETUP mirrors drive_mode::Mode::Setup");
 } // namespace
 
-bool drive_switch_closed(void)
-{
-  return gpio_get_level(SWITCH_PIN) == 0;
-}
-
 enum bridge_boot_mode bridge_boot_mode_select(bool setupRequested)
 {
-  gpio_config_t io = {};
-  io.pin_bit_mask = 1ULL << SWITCH_PIN;
-  io.mode = GPIO_MODE_INPUT;
-  io.pull_up_en = GPIO_PULLUP_ENABLE;
-  io.pull_down_en = GPIO_PULLDOWN_DISABLE;
-  io.intr_type = GPIO_INTR_DISABLE;
-  gpio_config(&io);
-  esp_rom_delay_us(SWITCH_SETTLE_US);
-  return toBootMode(drive_mode::select(setupRequested, drive_switch_closed()));
+  return toBootMode(drive_mode::select(setupRequested));
 }
 
 // --- WiFi drive -----------------------------------------------------------------
@@ -85,8 +61,8 @@ namespace wifi_drive
 constexpr int MAX_STATIONS = 1;
 constexpr int WIFI_CHANNEL = 1;
 static const char PASSWORD_KEY[] = "drive_pass"; // in NVS namespace "spooder"
-// The left button (GPIO0, active low, board pull-up), as in Bluetooth drive:
-// held during the logo it restarts into setup mode; afterwards it pages.
+// The left button (GPIO0, active low, board pull-up): held during the logo
+// it restarts into setup mode; afterwards it pages.
 constexpr int SETUP_BUTTON_PIN = 0;
 constexpr uint32_t TASK_PERIOD_MS = 2;
 constexpr uint32_t COUNTS_LOG_MS = 10000; // the outcome counts on the console
@@ -99,7 +75,6 @@ static char password[access_point::PASSWORD_LENGTH + 1];
 
 static setup_entry::Hold setupHold;
 static page_button::State pageButton;
-static drive_mode::Notice switchNotice;
 
 static int sock = -1;
 static std::atomic<uint32_t> sendFailures; // relay datagrams lwIP refused
@@ -198,7 +173,7 @@ static void logCounts(uint32_t now)
          (unsigned long)view.relayDropped, (unsigned long)current[handheld_controller::OUTCOME_COUNT + 1]);
 }
 
-// The screen and the buttons, as loop() is in Bluetooth drive.
+// The screen and the button.
 static void driveTask(void *)
 {
   for (;;)
@@ -225,12 +200,10 @@ static void driveTask(void *)
     robot_link::Status link = robot_link::status(true); // with the takes for the screen
 
     display::Drive drive = {};
-    drive.mode = drive_mode::Mode::Wifi;
     drive.handheld = view.state;
     drive.network = ssid;
     drive.password = password;
-    drive.switchNotice = drive_mode::update(switchNotice, drive_mode::Mode::Wifi, drive_switch_closed(), now);
-    display::update(now, false, 0, pageButton.page, view.desired, link, drive);
+    display::update(now, pageButton.page, view.desired, link, drive);
     logCounts(now);
     vTaskDelay(pdMS_TO_TICKS(TASK_PERIOD_MS));
   }
@@ -244,11 +217,8 @@ void wifi_drive_start(void)
   char banner[build_identity::BANNER_SIZE];
   build_identity::banner(banner, sizeof(banner), "bridge", build_identity::ID);
   printf("%s", banner);
-  // Bluetooth is never started in WiFi drive; its controller memory goes
-  // back to the heap for WiFi.
-  esp_bt_controller_mem_release(ESP_BT_MODE_BTDM);
   initArduino();
-  printf("spooder bridge: WiFi drive (Bluetooth off)\n");
+  printf("spooder bridge: WiFi drive\n");
 
   display::setup(build_identity::ID); // logo first
   pinMode(SETUP_BUTTON_PIN, INPUT_PULLUP);
@@ -265,7 +235,7 @@ void wifi_drive_start(void)
   bool up = WiFi.softAP(ssid, password, WIFI_CHANNEL, 0, MAX_STATIONS);
   if (!up)
     printf("WiFi drive: access point failed to start\n");
-  display::bootMessage("WiFi drive (Bluetooth off)");
+  display::bootMessage("WiFi drive");
   char line[32];
   snprintf(line, sizeof(line), "Net %s", ssid);
   display::bootMessage(line, up);

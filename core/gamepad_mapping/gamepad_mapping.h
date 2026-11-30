@@ -1,11 +1,15 @@
 #ifndef GAMEPAD_MAPPING_H
 #define GAMEPAD_MAPPING_H
 
-// Turns gamepad input into the desired movement state the bridge sends to the
-// robot. Holds the toggles, dials and counters across frames, detects presses
-// and timed holds, and applies the stick dead zone.
-// Hardware-free: the bridge fills PadState from Bluepad32; host tests fill it
-// directly.
+// The reference gamepad mapping the handheld follows: turns gamepad input
+// into the desired movement state sent to the robot. Holds the toggles, dials
+// and counters across frames, detects presses and timed holds, and applies
+// the stick dead zone. The handheld's Go port (desktop/handheld/internal/
+// padmap) is checked against it through the shared golden steps
+// (test/golden/gamepad_mapping.txt). The desired state and toCommand serve
+// the bridge's boot paths, the screen and the virtual robot. The button,
+// axis and stick units keep Bluepad32's conventions, which the golden file
+// uses. Hardware-free: host tests fill PadState directly.
 #include <stdint.h>
 #include "movement/gait.h"
 #include "movement/movement_command.h"

@@ -34,8 +34,8 @@ void test_release_restarts_the_hold()
 void test_setup_mode_only_after_a_software_restart_with_the_magic()
 {
   TEST_ASSERT_TRUE(setup_entry::startInSetupMode(setup_entry::MAGIC, true));
-  // Power-up, the reset button, a watchdog or a panic: normal operation,
-  // whatever the RTC memory holds.
+  // Power-up, the reset button, a watchdog or a panic: WiFi drive, whatever
+  // the RTC memory holds.
   TEST_ASSERT_FALSE(setup_entry::startInSetupMode(setup_entry::MAGIC, false));
   TEST_ASSERT_FALSE(setup_entry::startInSetupMode(0, true));
   TEST_ASSERT_FALSE(setup_entry::startInSetupMode(setup_entry::MAGIC ^ 1, true));

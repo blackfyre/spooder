@@ -77,6 +77,31 @@ void drawDrive(lgfx::LovyanGFX &g, int y0, const status_screen::DriveBody &d);
 void drawPower(lgfx::LovyanGFX &g, int y0, const status_screen::PowerBody &p, const power_history::History *h);
 void drawLink(lgfx::LovyanGFX &g, int y0, const status_screen::LinkBody &l);
 
+// Text lines: the start-up log and the setup screen, LINE_HEIGHT apart from
+// MARGIN_Y, starting at MARGIN_X.
+constexpr int LINE_HEIGHT = 16;
+constexpr int MARGIN_X = 4;
+constexpr int MARGIN_Y = 3;
+
+// The setup screen: the QR code fills the screen height on the right; the
+// text keeps to the left of it (status_screen::SETUP_TEXT_WIDTH_PX). The join
+// code is 40 bytes: version 3 (29 modules) at 4 px per module, leaving a
+// white quiet zone of 9 px.
+constexpr int SETUP_QR_SIZE = 135;
+constexpr uint8_t SETUP_QR_VERSION = 3;
+
+/**
+ * @brief Draws the setup screen's joining QR code for @p joinCode on the
+ * right of @p g.
+ */
+void drawSetupQr(lgfx::LovyanGFX &g, const char *joinCode);
+
+/**
+ * @brief Draws setup screen line @p i (status_screen::composeSetup) left of
+ * the QR code, on black.
+ */
+void drawSetupLine(lgfx::LovyanGFX &g, int i, const status_screen::Line &l);
+
 } // namespace screen_draw
 
 #endif // BRIDGE_SCREEN_DRAW_H

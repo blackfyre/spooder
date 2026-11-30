@@ -95,10 +95,13 @@ run = "pio device monitor -b 115200"
 # versions. The project-local core directory keeps the ESP-IDF Python
 # environment on mise's Python and away from any global PlatformIO install.
 [tasks.build-bridge]
-description = "Build the gamepad bridge firmware (TTGO T-Display)"
+description = "Build the bridge firmware (TTGO T-Display)"
 env = { PLATFORMIO_CORE_DIR = "{{config_root}}/.pio-core" }
 run = [
   "[ -x .pio-core/penv/bin/pio ] || pio pkg install -d firmware/bridge",
+  # A configuration generated before Bluetooth left the build would outrank
+  # sdkconfig.defaults and keep it in: remove it, so the defaults apply.
+  "if grep -qs '^CONFIG_BT_ENABLED=y' firmware/bridge/sdkconfig.ttgo-t-display; then echo 'build-bridge: removing the stale sdkconfig.ttgo-t-display (Bluetooth on)'; rm firmware/bridge/sdkconfig.ttgo-t-display; fi",
   ".pio-core/penv/bin/pio run -d firmware/bridge",
 ]
 
@@ -107,11 +110,12 @@ description = "Flash the bridge over USB (BRIDGE_PORT, default /dev/ttyUSB0)"
 env = { PLATFORMIO_CORE_DIR = "{{config_root}}/.pio-core" }
 run = [
   "[ -x .pio-core/penv/bin/pio ] || pio pkg install -d firmware/bridge",
+  "if grep -qs '^CONFIG_BT_ENABLED=y' firmware/bridge/sdkconfig.ttgo-t-display; then echo 'upload-bridge: removing the stale sdkconfig.ttgo-t-display (Bluetooth on)'; rm firmware/bridge/sdkconfig.ttgo-t-display; fi",
   ".pio-core/penv/bin/pio run -d firmware/bridge -t upload --upload-port ${BRIDGE_PORT:-/dev/ttyUSB0}",
 ]
 
 [tasks.monitor-bridge]
-description = "Open the bridge's Bluepad32 console (BRIDGE_PORT, default /dev/ttyUSB0)"
+description = "Open the bridge's console (BRIDGE_PORT, default /dev/ttyUSB0)"
 env = { PLATFORMIO_CORE_DIR = "{{config_root}}/.pio-core" }
 run = ".pio-core/penv/bin/pio device monitor -d firmware/bridge -p ${BRIDGE_PORT:-/dev/ttyUSB0} -b 115200"
 

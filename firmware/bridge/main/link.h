@@ -3,11 +3,11 @@
 
 // Bridge side of the robot link on UART1: GPIO27 TX, GPIO26 RX, 115200 8N1.
 // A dedicated task sends a command frame every 20 ms and decodes telemetry,
-// so screen redraws in loop() cannot delay command frames.
+// so screen redraws in the boot path's screen task cannot delay command
+// frames.
 //
 // The boot mode (drive_mode::Mode), given to start(), decides where the
-// commands come from. In Bluetooth drive loop() hands them over with
-// setDesired().
+// commands come from.
 //
 // In setup mode the task takes its desired state from the
 // portal controller, evaluated at each period so a lapsed portal heartbeat
@@ -21,8 +21,8 @@
 // task reaches both only through the handheld functions below.
 //
 // The emergency stop the frames carry follows one rule for every mode
-// (handheld_controller::commandStop): the GPIO35 toggle, and in WiFi drive
-// also the handheld's flag. status() reports that same stop.
+// (handheld_controller::commandStop): in WiFi drive the handheld's flag, kept
+// through a lapse; in setup mode none. status() reports that same stop.
 #include <stdint.h>
 #include "gamepad_mapping/gamepad_mapping.h"
 #include "protocol/protocol.h"
@@ -43,12 +43,12 @@ struct Status
   protocol::Telemetry telemetry; // the newest one (meaningful when fresh)
   uint32_t telemetryAgeMs;       // since the newest one arrived
   // The emergency stop the command frames carry (handheld_controller::
-  // commandStop): the GPIO35 toggle and, in WiFi drive, the handheld's flag.
+  // commandStop): in WiFi drive the handheld's flag, in setup mode none.
   bool emergencyStop;
   uint32_t validFrames;
   uint32_t discardedFrames;
   // The newest calibration report (the robot sends them in Calibrate). The
-  // bridge sends no calibration sets in normal operation.
+  // bridge sends calibration sets only in setup mode.
   bool haveReport;
   uint32_t reportAtMs;
   protocol::CalibrationReport report;
@@ -64,19 +64,12 @@ struct Status
 };
 
 /**
- * @brief Starts UART1 and the link task in boot mode @p mode, once. In
- * Bluetooth drive commands come from setDesired(); until the first, frames
- * request Sleep with no controller connected. In setup mode they come from
- * the portal controller, and calibration edits go out as calibration sets.
- * In WiFi drive they come from the handheld controller, and the robot's
- * frames are queued for the relay.
+ * @brief Starts UART1 and the link task in boot mode @p mode, once. In setup
+ * mode commands come from the portal controller, and calibration edits go out
+ * as calibration sets. In WiFi drive they come from the handheld controller,
+ * and the robot's frames are queued for the relay.
  */
 void start(drive_mode::Mode mode);
-
-/**
- * @brief Hands the newest desired state to the link task (normal operation).
- */
-void setDesired(const gamepad_mapping::Desired &d);
 
 // --- setup mode: the portal's side ------------------------------------------
 

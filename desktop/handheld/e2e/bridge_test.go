@@ -539,3 +539,24 @@ func TestSecondSenderIgnored(t *testing.T) {
 		t.Errorf("robot in %s after the second handheld's requests, want sleep (or initialise, before any request)", m)
 	}
 }
+
+// No bridge button: the virtual bridge refuses estop, saying why, and the
+// robot's emergency-stop fault stays clear while the handheld drives.
+func TestNoBridgeButton(t *testing.T) {
+	const estopFault = 0x20 // protection::EMERGENCY_STOP
+	b := StartBridge(t)
+	h := Dial(t, b)
+	stop := make(chan struct{})
+	defer close(stop)
+	go h.Drive(func() protocol.Command { return command(modeSleep, 0) }, stop)
+	b.WaitSessions(1, time.Second)
+
+	_, err := b.Do("estop on")
+	if err == nil || !strings.Contains(err.Error(), "no e-stop button") {
+		t.Fatalf("estop on with the virtual bridge: %v, want a refusal saying the bridge has no e-stop button", err)
+	}
+	time.Sleep(300 * time.Millisecond)
+	if f := b.faults(); f&estopFault != 0 {
+		t.Fatalf("faults 0x%02x after the refused estop, want the emergency-stop fault clear", f)
+	}
+}

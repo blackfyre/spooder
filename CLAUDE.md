@@ -34,7 +34,7 @@ mise run monitor      # robot USB console: timestamped text; --frames decodes fr
 mise run monitor-raw  # the raw console (pio device monitor, 115200): frames show as junk
 mise run build-bridge    # PlatformIO build of firmware/bridge (TTGO T-Display)
 mise run upload-bridge   # flash the bridge (BRIDGE_PORT, default /dev/ttyUSB0)
-mise run monitor-bridge  # the bridge's Bluepad32 console
+mise run monitor-bridge  # the bridge's console
 mise run test         # host-side Unity tests of core/ (PlatformIO native env), sanitised (ASan, UBSan), after a source-list check; and the bridge and robot build checks' tests
 mise run lint         # C++ formatting check and clang-tidy on core/; reformat with clang-format -i on the files it names
 mise run desktop-build   # the desktop calibrator -> build/desktop/spooder-calibrator, and the WiFi drive probe -> build/desktop/spooder-wifi-probe

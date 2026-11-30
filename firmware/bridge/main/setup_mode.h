@@ -4,13 +4,13 @@
 // The bridge's setup mode: a WiFi access point with a captive portal through
 // which a phone calibrates the robot. It is a boot path of its own, entered
 // by a software restart with a magic value in RTC memory
-// (core/setup/setup_entry), and it never starts Bluetooth: WiFi and
-// Bluetooth never share the radio. Leaving it is a restart into normal
-// operation.
+// (core/setup/setup_entry). Leaving it is a restart into WiFi drive. The
+// bridge carries no emergency stop of its own here: the portal's Sleep, the
+// robot's USB link and the robot's protection stop it.
 //
 // Tasks in setup mode:
-// - robot_link, priority 5, core 1: as in normal operation, but commands
-//   come from the portal controller and calibration edits go out as sets.
+// - robot_link, priority 5, core 1: as in WiFi drive, but commands come
+//   from the portal controller and calibration edits go out as sets.
 // - setup, priority 1, core 1: the HTTP server and the screen.
 // - WiFi, lwIP and the DNS server (asynchronous UDP): core 0.
 #include <stdbool.h>
@@ -32,7 +32,7 @@ bool setup_mode_requested(void);
 
 /**
  * @brief Starts Arduino, the robot link, the access point, the DNS and HTTP
- * servers and the setup task. Returns once they run; never starts Bluetooth.
+ * servers and the setup task. Returns once they run.
  */
 void setup_mode_start(void);
 

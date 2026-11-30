@@ -135,7 +135,7 @@ void WifiBridge::track(uint32_t nowMs)
   fflush(stdout);
 }
 
-void WifiBridge::beforeTick(uint32_t nowMs, bool gpioStop, std::vector<uint8_t> &bridgeBytes)
+void WifiBridge::beforeTick(uint32_t nowMs, std::vector<uint8_t> &bridgeBytes)
 {
   int64_t startNs = monotonicNs();
   if (live_ && lastTickStartNs_ != 0 && startNs - lastTickStartNs_ > longestTickNs_)
@@ -168,7 +168,7 @@ void WifiBridge::beforeTick(uint32_t nowMs, bool gpioStop, std::vector<uint8_t> 
     track(nowMs);
   }
 
-  bool stop = handheld_controller::commandStop(drive_mode::Mode::Wifi, controller_, gpioStop);
+  bool stop = handheld_controller::commandStop(drive_mode::Mode::Wifi, controller_);
   protocol::Command c = gamepad_mapping::toCommand(handheld_controller::desired(controller_, nowMs), stop);
   uint8_t frame[protocol::MAX_FRAME_SIZE];
   int n = protocol::encodeCommand(c, seq_++, frame);

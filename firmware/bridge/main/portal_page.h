@@ -122,7 +122,7 @@ textarea:focus-visible{outline:2px solid var(--acc);outline-offset:3px}
 </div>
 <div class="card">
 <h2>05 · Leave setup mode</h2>
-<div class="row"><button onclick="leave()">Exit to normal operation</button></div>
+<div class="row"><button onclick="leave()">Exit to WiFi drive</button></div>
 </div>
 </main>
 <script>
@@ -164,7 +164,7 @@ function render(){
   var t=s.tel,fl=t.flags;
   txt('src',!s.link?'':(fl&1)?'Source CONFLICT with USB':(fl&2)?'USB in control':(fl&4)?'Portal in control':'',
       (fl&1)?'bad':(fl&2)?'warn':'ok');
-  $('estop').style.display=(s.estop||(s.link&&(t.faults&32)))?'block':'none';
+  $('estop').style.display=(s.link&&(t.faults&32))?'block':'none'; // the robot's latched e-stop fault
   var stopped=fl&64; // the body-stopped flag: the mode is the last one, not live
   txt('body',s.link?'Body '+(stopped?'Stopped':(MODES[t.mode]||'?')):'Body --');
   txt('power',s.link?('Out '+(t.out?'on':'off')+'  '+(t.mv/1000).toFixed(2)+' V  '+(t.ma/1000).toFixed(2)+' A'):'');
@@ -207,8 +207,8 @@ function copyExport(){
   if(navigator.clipboard&&window.isSecureContext)navigator.clipboard.writeText(o.value).then(done,fallback);else fallback();
 }
 function leave(){
-  if(!confirm('Restart the bridge into normal operation? The robot sleeps.'))return;
-  polling=false;post('/api/exit',{}).then(function(){txt('bridge','Bridge restarting into normal operation','warn')},report);
+  if(!confirm('Restart the bridge into WiFi drive? The robot sleeps.'))return;
+  polling=false;post('/api/exit',{}).then(function(){txt('bridge','Bridge restarting into WiFi drive','warn')},report);
 }
 build();render();poll();
 </script></body></html>

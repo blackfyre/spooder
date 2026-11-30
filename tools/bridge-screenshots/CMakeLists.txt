@@ -1,6 +1,7 @@
 cmake_minimum_required(VERSION 3.13)
 
-# Screenshots of the bridge's status screen: the bridge's own drawing code
+# Screenshots of the bridge's status screen in WiFi drive and its setup
+# screen: the bridge's own drawing code
 # (firmware/bridge/main/screen_draw) and page content (core/status) on the
 # host, with LovyanGFX's Linux back end, into PNGs. Built and run by
 # `mise run bridge-screenshots`.
@@ -33,6 +34,7 @@ target_compile_options(lgfx_host PRIVATE -w) # third-party code
 add_executable(bridge-screenshots
   src/main.cpp
   ${BRIDGE_MAIN}/screen_draw.cpp
+  ${SPOODER_CORE}/setup/access_point.cpp
   ${SPOODER_CORE}/status/page_button.cpp
   ${SPOODER_CORE}/status/peak_hold.cpp
   ${SPOODER_CORE}/status/power_history.cpp

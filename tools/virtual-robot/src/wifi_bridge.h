@@ -46,10 +46,11 @@ public:
   /**
    * @brief Starts a tick at robot time @p nowMs: reads the pending
    * datagrams (at most READS_PER_TICK) into the controller, reports session
-   * changes, and appends the bridge's command frame (its e-stop @p gpioStop
-   * ORed with the handheld's) to @p bridgeBytes. Then begins the relay's poll.
+   * changes, and appends the bridge's command frame (its e-stop the
+   * handheld's, handheld_controller::commandStop) to @p bridgeBytes. Then
+   * begins the relay's poll.
    */
-  void beforeTick(uint32_t nowMs, bool gpioStop, std::vector<uint8_t> &bridgeBytes);
+  void beforeTick(uint32_t nowMs, std::vector<uint8_t> &bridgeBytes);
 
   /**
    * @brief One frame the robot sent on the bridge link during the tick.
