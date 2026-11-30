@@ -589,7 +589,7 @@ func TestCardStallKeepsSending(t *testing.T) {
 		n := 0
 		for end := time.Now().Add(stall); time.Now().Before(end); n++ {
 			_, _ = bridge.WriteToUDP(protocol.EncodeTelemetry(protocol.Telemetry{BodyMode: 2}, uint8(n)), handheld)
-			if n%8 == 7 {
+			if n%4 == 3 { // a few thousand a second: overflows the queue, leaves the sender CPU
 				time.Sleep(time.Millisecond)
 			}
 		}

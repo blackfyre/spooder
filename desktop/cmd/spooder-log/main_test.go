@@ -200,13 +200,23 @@ func TestOutputDirectory(t *testing.T) {
 	if n := len(csvFiles(t, out)); n != 4 {
 		t.Errorf("%d CSV files in -o, want 4", n)
 	}
+	// The mode a file the user writes gets (0666 less the umask).
+	plain, err := os.Create(filepath.Join(t.TempDir(), "plain"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pfi, err := plain.Stat()
+	plain.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, name := range csvFiles(t, out) {
 		fi, err := os.Stat(filepath.Join(out, name))
 		if err != nil {
 			t.Fatal(err)
 		}
-		if fi.Mode().Perm() != csvMode {
-			t.Errorf("%s: mode %v, want %v", name, fi.Mode().Perm(), os.FileMode(csvMode))
+		if fi.Mode().Perm() != pfi.Mode().Perm() {
+			t.Errorf("%s: mode %v, want %v as any file the user writes", name, fi.Mode().Perm(), pfi.Mode().Perm())
 		}
 	}
 }

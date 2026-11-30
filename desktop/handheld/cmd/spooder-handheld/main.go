@@ -196,8 +196,7 @@ func join(ctx context.Context, cfg app.Config, scr *screen) (*app.Session, padma
 	defer pad.close()
 	sys := app.OS()
 	m := newStartModel(cfg.Device, cfg.Addr, func() *settings.Model { return openSettings(cfg, sys) })
-	flow := &startFlow{m: m, start: func(ctx context.Context) (*app.Session, error) { return app.Start(ctx, cfg, sys) }}
-	flow.afterCheck = func() bool { return discardPresses(pad) }
+	flow := newStartFlow(m, func(ctx context.Context) (*app.Session, error) { return app.Start(ctx, cfg, sys) }, pad)
 	checking := func() { scr.start(m.view(), 0) }
 	checking()
 	s, done := flow.check(ctx)

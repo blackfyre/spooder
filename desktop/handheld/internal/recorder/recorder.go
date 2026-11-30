@@ -268,8 +268,9 @@ func (r *Recorder) Sync() error {
 	}
 }
 
-// Close stops taking records, and has the writer write those queued and
-// the log end event, flush, fsync and close the file, waiting for it at
+// Close stops taking records, and has the writer write those queued, a
+// records dropped event for drops no later record carried, and the log end
+// event, flush, fsync and close the file, waiting for it at
 // most Bound: ErrTimedOut when it has not completed, the writer abandoned
 // (the log may then end without the log end event). Records handed over
 // after Close are dropped, and a second Close returns at once.

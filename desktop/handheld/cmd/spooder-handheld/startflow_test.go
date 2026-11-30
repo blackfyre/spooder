@@ -503,6 +503,32 @@ func TestDiscardPresses(t *testing.T) {
 	}
 }
 
+// The start flow join uses discards an A pressed while its check runs:
+// the ready state shows and waits for a press made while it shows.
+func TestJoinFlowDiscardsAPressedDuringTheCheck(t *testing.T) {
+	if err := sdl.InitSubSystem(sdl.INIT_EVENTS); err != nil {
+		t.Skip("no SDL events:", err)
+	}
+	defer sdl.QuitSubSystem(sdl.INIT_EVENTS)
+	r := newFlowRig(t, "spooder-drive-1a2b")
+	start := r.flow.start
+	var sink countSink
+	r.flow = newStartFlow(r.flow.m, func(ctx context.Context) (*app.Session, error) {
+		if _, err := sdl.PushEvent(&sdl.KeyboardEvent{Type: sdl.KEYDOWN, Keysym: sdl.Keysym{Sym: sdl.K_RETURN}}); err != nil {
+			t.Fatal(err)
+		}
+		return start(ctx)
+	}, &sink)
+	if s, done := r.flow.check(context.Background()); s != nil || done {
+		t.Fatal("drove from the first check")
+	}
+	if sink.n != 1 || sdl.PollEvent() != nil || r.flow.m.state != startReady {
+		t.Fatalf("%d events handed to the pad, %v; want the A discarded and the ready state shown", sink.n, r.flow.m.state)
+	}
+	r.holdsNothing("ready")
+	r.nothingSent("ready")
+}
+
 type countSink struct{ n int }
 
 func (c *countSink) event(sdl.Event) bool { c.n++; return false }

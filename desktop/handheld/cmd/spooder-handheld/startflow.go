@@ -214,6 +214,13 @@ type startFlow struct {
 	afterCheck func() (quit bool)
 }
 
+// newStartFlow is the start screen's flow over start, discarding the
+// presses queued during each check (discardPresses), each event handed to
+// sink.
+func newStartFlow(m *startModel, start func(context.Context) (*app.Session, error), sink eventSink) *startFlow {
+	return &startFlow{m: m, start: start, afterCheck: func() bool { return discardPresses(sink) }}
+}
+
 // apply applies one press; before a check it calls checking (to draw the
 // check under way). It returns the session to drive, or done with a nil
 // session to quit.
@@ -238,7 +245,9 @@ func (f *startFlow) check(ctx context.Context) (*app.Session, bool) {
 	s, err := f.start(ctx)
 	quit := f.afterCheck != nil && f.afterCheck()
 	if ctx.Err() != nil || quit {
-		_ = f.close(s)
+		if err := f.close(s); err != nil {
+			f.unreleased = s // the release at the end of join tries again
+		}
 		return nil, true
 	}
 	ev := startEv{in: inChecked, err: err}

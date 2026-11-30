@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -246,8 +247,17 @@ func eventRow(e sessionlog.Event) []string {
 	return row
 }
 
-// csvMode is a written CSV file's mode.
-const csvMode = 0o644
+// createTemp creates a new temporary file in dir with mode 0666 less the
+// umask, as any file the user writes (os.CreateTemp makes it 0600).
+func createTemp(dir string) (*os.File, error) {
+	for {
+		name := filepath.Join(dir, ".spooder-log-"+strconv.FormatUint(rand.Uint64(), 36)+".csv")
+		f, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
+		if !errors.Is(err, fs.ErrExist) {
+			return f, err
+		}
+	}
+}
 
 // writeWhole writes a table to path whole: to a temporary file in its
 // directory, synced, then renamed over path.
@@ -260,7 +270,7 @@ func writeWhole(path string, t *table) error {
 	if err := w.WriteAll(t.rows); err != nil {
 		return err
 	}
-	f, err := os.CreateTemp(filepath.Dir(path), ".spooder-log-*.csv")
+	f, err := createTemp(filepath.Dir(path))
 	if err != nil {
 		return err
 	}
@@ -273,11 +283,6 @@ func writeWhole(path string, t *table) error {
 		}
 	}()
 	if _, err := f.Write(b.Bytes()); err != nil {
-		return err
-	}
-	// CreateTemp makes the file readable by its owner only; a CSV is
-	// shared like any file the user writes.
-	if err := f.Chmod(csvMode); err != nil {
 		return err
 	}
 	if err := f.Sync(); err != nil {
