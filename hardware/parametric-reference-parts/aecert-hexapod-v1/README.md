@@ -121,9 +121,26 @@ Limits: volume 0.5 %, maximum deviation 0.20 mm, 95th percentile 0.05 mm, boundi
 - Foot Shaft: a hexagonal shaft (flats 4 mm apart, 45° sides meeting 4.5 mm from the axis, those points rounded 0.8 mm), a half-hexagon pin with a slanted end, an upright collar and a 5 mm tongue.
 - Foot Tip: a 10.4 mm cylinder whose top edge is a 4.5 mm round, turned as one profile, with an octagonal socket 5.15 mm deep in its underside.
 
+## Tibia group
+
+Every part passes the global gates (`../README.md`, "Gates and tolerances"); none declares an exception. The measured values are from `build.py` on 2026-11-30.
+
+| Part | Part file | STL | STEP | Volume | Max deviation | 95th percentile | Exception |
+|---|---|---|---|---|---|---|---|
+| Tibia Left | `parts/tibia_left.py` | `hardware/aecert-hexapod-v1/stl/Tibia Left.stl` | `step/Tibia Left.step` | 0.012 % | 0.034 mm | 0.008 mm | none |
+| Tibia Right | `parts/tibia_right.py` | `hardware/aecert-hexapod-v1/stl/Tibia Right.stl` | `step/Tibia Right.step` | 0.013 % | 0.035 mm | 0.008 mm | none |
+| Tibia Support | `parts/tibia_support.py` | `hardware/aecert-hexapod-v1/stl/Tibia Support.stl` | `step/Tibia Support.step` | 0.002 % | 0.007 mm | 0.003 mm | none |
+
+Limits: volume 0.5 %, maximum deviation 0.20 mm, 95th percentile 0.05 mm, bounding box 0.15 mm (every tibia part within 0.007 mm).
+
+The STLs' own chord error (`build.py --chord-error`), under the 0.15 mm above which a part would need a tessellation exception: Tibia Left 0.010 mm (r 4.00, n 44, section z = -14.77), Tibia Right 0.108 mm (r 65.07, n 55, section z = -15.77), the worst of every part here, and Tibia Support 0.004 mm (r 4.00, n 74, section z = 1.25). The plates' long walls (r 196.6 to 290.3) lie beyond `chord_error.MAX_RADIUS` and count as straight in that measurement; the deviation gate, meshing the part to an absolute 0.005 mm, checks them directly.
+
+- **Why the plates are not a mirrored pair.** Tibia Right's STL is Tibia Left's plate in mirror image placed by a glide reflection (a reflection with a rotation and a translation in the plane), which the mirrored-pair mechanism's single plane cannot express, and the two differ in their holes. So the plate is modelled once in `parts/_tibia.py`, in its own frame (the origin midway between the Servo Mount's screw holes, s along the tibia towards the foot), and each side's file holds its measured `ORIGIN`, `ANGLE` and `MIRRORED` and its own holes: Tibia Left's foot-end hole is countersunk for the foot's M3 × 25 screw; Tibia Right's is a blind hole for the M3 heat-set insert that screw runs into (`INSERT_RADIUS` 2.2 mm, `INSERT_DEPTH` 5.85 mm), and its Servo Mount holes are countersunk underneath. A plate dimension in `parts/_tibia.py` changes both sides; `test_tibia.py` checks that, and that Tibia Right's insert radius changes Tibia Right only.
+- The plate: a fork round the Servo Mount (57 × 37 mm, r 7 corners, a 20 mm slot), then two pairs of large arcs tangent to the arms (the outline r 290.311 and r 196.612, the inner pair r 264.61 and r 208.288), 8 mm bars across them separating the slot's end and two pockets, a straight foot end with a 12 mm wall, r 4 inside corners and 1 mm chamfers, 8.2 mm thick.
+- Tibia Support follows the plate's arcs and bars from `parts/_tibia.py`: a 14.9 mm tall shell with 1 mm edge chamfers, an open cradle with a 0.5 mm cap, two locating nubs up to z 10.4, two blind pilot holes, two screw holes and a trapezoid tunnel normal to the foot end. Its STL's regions touch along a line at z 5.0 (the cap below and the nubs above); modelled as they are, OpenCascade gives one valid closed solid, so **no bridge** is needed and none is modelled.
+
 ## Groups still to model
 
 Each is a later change adding its part files, its STEP files, its table here and a `CHANGELOG.md` line:
 
-- **Tibia:** Tibia Left and Tibia Right (a mirrored pair), Tibia Support.
 - **Plates:** Leg Parts A, Leg Parts B and Foot Left Right, arrangements of the single parts.

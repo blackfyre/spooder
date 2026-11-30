@@ -173,7 +173,7 @@ uv run --locked --quiet --script build.py                # the gates, then STEP 
 uv run --locked --quiet --script build.py --chord-error  # each STL's chord error; nothing written
 ```
 
-From the repository root, `mise run cad-reference` runs the tests and then the default build. It is a verification gate when this folder changes. `--check` of every part takes about twenty minutes, most of it in the surface deviation's closest-point queries: 1140 s before the absolute-deflection mesh and 1204 s with it, each measured alone with `/usr/bin/time` on the same 16-thread Linux machine on 2026-11-11 (frame, coxa, femur and feet groups). A run that leaves `git status` clean has reproduced the committed STEP files byte for byte (their header time is fixed).
+From the repository root, `mise run cad-reference` runs the tests and then the default build. It is a verification gate when this folder changes. `--check` of every part takes about twenty minutes, most of it in the surface deviation's closest-point queries: 1140 s before the absolute-deflection mesh and 1204 s with it, each measured alone with `/usr/bin/time` on the same 16-thread Linux machine on 2026-11-11, with the frame, coxa, femur and feet groups only; the tibia group's three parts, added since, are not in those figures and add to them. A run that leaves `git status` clean has reproduced the committed STEP files byte for byte (their header time is fixed).
 
 Dependencies are pinned inline in `build.py` (Python 3.12, build123d 0.13.0, numpy 2.1.3, trimesh 4.5.3, rtree 1.4.1 for trimesh's closest-point query, `exclude-newer`) and locked in `build.py.lock` (`uv lock --script build.py` after a reviewed change of pins).
 

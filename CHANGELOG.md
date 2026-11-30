@@ -4,6 +4,10 @@ All notable changes to Spooder are recorded here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Added
+
+- **Parametric tibias.** `hardware/parametric-reference-parts/aecert-hexapod-v1/` adds Aecert's tibia group: Tibia Left, Tibia Right and Tibia Support, each within the global gates against its STL and exported as STEP. The two plates are one plate in mirror image placed by a glide reflection, not a mirrored pair, so each is a part file of its own over the shared plate in `parts/_tibia.py`, with its own foot-end hole (countersunk in Tibia Left, an M3 insert hole in Tibia Right); Tibia Support is one valid solid across its STL's line contact at z 5.0 with no bridge. `test_tibia.py` checks the group, the shared plate and Tibia Right's own insert hole.
+
 ### Fixed
 
 - **Parametric parts' deviation gate meshes to its stated tolerance.** `hardware/parametric-reference-parts/gates.py` meshed each part through build123d's `tessellate`, whose 0.005 mm tolerance is relative to each edge's size, so on long arc walls the part's mesh stood up to 0.09 mm inside the true surface and the gate measured its own mesh. It now meshes with an absolute 0.005 mm deflection, which a unit test on an r 250 mm arc holds; every existing part still passes, and the folder README's mirrored-pair example, worst chord error and exception format are corrected.
