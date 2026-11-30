@@ -157,7 +157,7 @@ flowchart LR
 - **Bench simulation.** `main.cpp` keeps passing the measured battery while the supply reading is modelled. This matches the controller-link requirement and `low-battery-shutdown`'s plan.
 - **Virtual robot.** It passes the battery as absent: it is a build without a divider, until `low-battery-shutdown` makes the battery settable.
 - **Spooder's own `power_limits.h`.** It stays unconfigured until the divider is wired to A2 (by the operator or `electronics-mount-v2`).
-- **Accuracy.** The ADC's LSB is 3.4 mV at the input scale. The error is dominated by the 3.3 V reference and the ADC's nonlinearity, not by the 0.1 % resistors. The spec's tolerance is 0.05 V per cell (0.10 V at 7.40 V, about 1.4 %), the figure `low-battery-shutdown` requires of the same reading (its task 7.1), so that both changes accept the same board: half the 0.1 V-per-cell gap between that change's warning and shutdown levels. The on-board task measures the error against a multimeter. If it is larger, the configured ratio absorbs a measured correction (a trimmed ratio), and the task is repeated with it.
+- **Accuracy.** The ADC's LSB is 3.4 mV at the input scale. The error is dominated by the 3.3 V reference and the ADC's nonlinearity, not by the 0.1 % resistors. The 2 % figure in the spec is a judgement: 0.15 V at 7.4 V, or 0.074 V per cell, small against the 0.1 V-per-cell gap between `low-battery-shutdown`'s warning and shutdown levels. The on-board task measures the error against a multimeter at one voltage. If it is larger, the configured ratio can absorb a measured correction. `low-battery-shutdown`, which acts on the reading, deliberately tightens this to 0.05 V per cell at several voltages (its task 7.1 and Risks); this change only reports the reading.
 
 ### D7. The bridge sees every frame
 
@@ -168,7 +168,8 @@ flowchart LR
 
   `firmware/bridge/main/link.*` only holds them under the lock and calls the fold; it has no folding logic of its own.
 - `display::update` takes each accumulator when it uses it. The 100 ms history sample and every `peak_hold` update therefore cover all the frames since the previous one, however late `loop()` ran.
-- **No frame since the previous take.** While the link is up (telemetry less than 1 s old) a take can be empty: on the samples before a link loss is shown, or when several frames in a row are lost. The history sample then holds the newest telemetry frame's window extremes again, as today's sampling repeats the newest telemetry. `peak_hold` takes no new extreme: it only advances its hold and fall-back timers, so a repeated old frame does not keep a held extreme from falling back.
+- **No frame since the previous take.** While the link is up (telemetry less than 1 s old) a take can be empty: on the samples before a link loss is shown, or when several frames in a row are lost. The history sample then holds the newest telemetry frame's window extremes again, as today's sampling repeats the newest telemetry. `peak_hold` gets an update for an empty take: it falls back towards the newest frame's extreme at the normal rate once the hold has run out, and ends a warning whose 1 s has passed, but it neither re-arms the hold nor starts or keeps a warning, so a repeated old frame does not keep a held extreme from falling back. Today's `peak_hold::update` re-arms on a reading at or beyond the held value, so it gains this case (a function or a parameter); `test_peak_hold` tests it.
+- **Where the choice is made.** `power_history` and `peak_hold` take the accumulator's take (empty or not) and the newest frame's extremes, so the empty-take rules live in `core/status`, under the host tests. `display.cpp` only passes them through.
 - `power_history::Sample` keeps its size: `voltageMv` becomes the sample's lowest voltage, and `currentMa` its highest current. A column's range is the range of those. The window's MIN and MAX are the lowest of the sample minima and the highest of the sample maxima.
 - The drive page's numbers and bars stay the newest point values. Supply bands colour the point values as now, and the power page's MIN and MAX by their own band.
 - `SAMPLE_MS` stays 100 ms and `SAMPLE_COUNT` 600. The power page note becomes `100 MS EXTREMES · 60 S`, checked to fit by the screenshot render.
@@ -227,7 +228,7 @@ flowchart TD
   - `add-wifi-drive`: Link page (merged with `relay-pose-diagnostics`' text in the main spec when they were archived).
 - **Implementation order.** Implementation does not have to wait, since the code is already there.
 - **After this change.** `low-battery-shutdown` builds on D5 and D6 and on `protocol_v5.txt`. `handheld-session-log` records version 5 frames.
-- **`waveshare-bridge`.** It modifies controller-link's Physical link only, which is not touched here. If it lands after this change, it builds its screen on these status-display requirements. If it lands first, this change's bridge work targets the new board, and the sensor-line fit check moves to the 480×320 screen.
+- **`waveshare-bridge`.** Its controller-link delta (Physical link) does not overlap this change's. Two requirements are modified by both changes: status-display's Link page and virtual-robot's Virtual bridge in WiFi drive. `waveshare-bridge` words their rates as the protocol's telemetry rate, so its text holds at 25 Hz; it also removes Bluetooth drive and the GPIO35 `estop` from them. Whichever archives second rebases its delta on the other's text: if `waveshare-bridge` archives first, this change's two deltas take its text, keeping its removals, and change only the rates (task 0.1); if this change archives first, `waveshare-bridge`'s rate-neutral text replaces these numbers without loss. If it lands after this change, it builds its screen on these status-display requirements. If it lands first, this change's bridge work targets the new board, and the sensor-line fit check moves to the 480×320 screen.
 
 ## Risks / Trade-offs
 
@@ -250,7 +251,7 @@ Rollback: flash both boards and install the pak from the v1.0.0 tag. A mismatche
 
 ## Open Questions
 
-- **Is 0.05 V per cell reachable untrimmed?** The tolerance follows `low-battery-shutdown` (D6). If the on-board measurement shows a larger systematic error, the fix is a measured ratio in the build configuration, not a design change.
+- **Is 2 % right?** The 2 % accuracy is a judgement (D6). If the on-board measurement shows a larger systematic error, the fix is a measured ratio in the build configuration, not a design change.
 - **What does an open A2 read?** A configured but unwired A2 floats with the pull off. Its reading is unknown until measured on the board (on-board task 9.3).
 - **Does the joint-speed chart need smoothing at 40 ms?** To be judged from use.
 - **Interpretation of the brief.** "Not fitted → reported as absent, not 0 V" is implemented as "not configured in the build → unavailable". A configured divider with no pack connected reports the measured voltage, close to 0 V, as `low-battery-shutdown` expects for its idle rule ("fitted but no pack").

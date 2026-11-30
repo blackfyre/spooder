@@ -2,7 +2,7 @@
 
 ## 0. Preconditions
 
-- [ ] 0.1 The four changes this one builds on are archived (design, Sequencing). Before archiving this change, verify that `openspec validate telemetry-v5 --strict` passes and reports no "Archive would refuse this delta".
+- [ ] 0.1 The four changes this one builds on are archived (design, Sequencing). Before archiving this change, check whether `waveshare-bridge` has been archived: if it has, rebase this change's Link page (status-display) and Virtual bridge in WiFi drive (virtual-robot) deltas on the main specs' text, keeping its removals (no GPIO35 `estop`, no Bluetooth drive lines) and changing only the rates (design, Sequencing). Verify that `openspec validate telemetry-v5 --strict` passes and reports no "Archive would refuse this delta".
 
 ## 1. Protocol version 5
 
@@ -56,7 +56,7 @@
 
 ## 4. Bridge
 
-- [ ] 4.1 Add the window-extremes accumulator to `core/status` (design D7): fold a frame's window lowest voltage and highest current, and take-and-reset, which returns the extremes folded since the previous take and whether any frame was folded. Add it to the host tests' source list. In `firmware/bridge/main/link.*`, hold two of them under the `Status` lock and fold every received telemetry frame into both: one for the power history and one for the held extremes. Verify with `test/test_power_history` that:
+- [ ] 4.1 Add the window-extremes accumulator to `core/status` (design D7): fold a frame's window lowest voltage and highest current, and take-and-reset, which returns the extremes folded since the previous take and whether any frame was folded. Add it to the host tests' source list and, if it has a `.cpp`, to `firmware/bridge/main/CMakeLists.txt`. In `firmware/bridge/main/link.*`, hold two of them under the `Status` lock and fold every received telemetry frame into both: one for the power history and one for the held extremes. Verify with `test/test_power_history` that:
   - three frames folded between two takes, only the first holding the lowest voltage and only the second the highest current, give both extremes in the next take (status-display, scenario Frames while the screen is busy);
   - a take resets the accumulator, so the next take holds only later frames;
   - a take with no frame folded reports itself empty, with no extremes.
@@ -66,8 +66,12 @@
   - a 9.89 A window extreme between two samples shows as the power page's MAX and in the trace;
   - three frames between two updates count in one sample;
   - the drive-bar mark takes a 6.0 A extreme that arrived with a later 1.0 A frame;
-  - a sample due with an empty take holds the newest frame's extremes again (status-display, scenario No frame since the previous sample);
-  - an update with an empty take gives `peak_hold` no new extreme, so a 4.3 A mark falls back 3 s after its frame through a 0.9 s pause (status-display, scenario No frame between screen updates).
+  - a sample due with an empty take holds the newest frame's extremes again (status-display, scenario No frame since the previous sample).
+
+  In `core/status/peak_hold`, add the update for an empty take (design D7): it falls back towards the newest frame's extreme and ends an expired warning, but neither re-arms the hold nor starts or keeps a warning. Have `display.cpp` pass each take through to `power_history` and `peak_hold` without choosing itself. Verify with `test/test_peak_hold` that:
+  - a 4.3 A mark followed by a 0.9 s pause of empty takes, then frames at 0.4 A, starts to fall back 3 s after the 4.3 A frame (status-display, scenario No frame between screen updates);
+  - a mark already falling at 2 A per second keeps falling through empty takes at that rate;
+  - a warning set before a pause of empty takes ends 1 s after it was set.
 - [ ] 4.3 In `core/status/status_screen`:
   - change the power page note to `100 MS EXTREMES · 60 S`;
   - show the battery as `BAT <V>V`, first on the drive page's sensor line, when `SENSOR_BATTERY` is set (design D5);
@@ -115,7 +119,8 @@
   - the 25 Hz rounds;
   - the window extremes;
   - the battery voltage and its configuration;
-  - the power page's 100 ms extremes.
+  - the power page's 100 ms extremes;
+  - the handheld's leave confirmed on time at 25 Hz (design D9).
 
   Verify that the entries exist in the commit with the change.
 
@@ -129,11 +134,12 @@
   - the bridge link page shows about 50 accepted by the robot and about 75 by the bridge, none rejected;
   - the calibrator shows no false chart gaps;
   - the diagnostics' mean and longest tick times stay within 50 µs of v1.0.0's, measured the same way, as `relay-pose-diagnostics` did;
-  - the pak shows about 25 frames per second per type and drives as before.
+  - the pak shows about 25 frames per second per type and drives as before;
+  - Menu pressed while walking: the pak exits on the Sleep confirmation once the body has folded, before the 3 s timeout.
 - [ ] 9.2 On the bench supply, walk HOP. Verify that the bridge's power page MAX and the calibrator's current chart show the peaks above the point values (the 9.89 A class seen before). Verify that MIN shows the walking sag, and that the drive bar's mark holds the peak.
 - [ ] 9.3 Wire the divider (107 kΩ / 33.2 kΩ, both 0.1 %, 100 nF across the bottom) to J6 pin 8 (A2) and pin 16 (GND), and configure it in `power_limits.h`. Then verify:
   - with the divider configured, the diagnostics' mean and longest tick times, measured as in task 9.1 for 60 s standing and 60 s walking, stay within 50 µs of task 9.1's (which ran without it), and the longest stays well under the 20 ms period;
-  - with a 2S pack at rest, the reported battery voltage is within 0.10 V (0.05 V per cell) of a multimeter reading at the pack. Record the error; if it is larger, trim the ratio in `power_limits.h`, record it (design D6) and repeat;
+  - with a 2S pack at rest, the reported battery voltage is within 2 % of a multimeter reading at the pack. Record the error; if it is larger, record the corrected ratio (design D6);
   - on USB power with no pack, the voltage reads close to 0 V with the bit set;
   - in bench simulation, the reading is the measured one;
   - the supply voltage and current read the same with and without the divider configured, on the same supply;

@@ -56,7 +56,7 @@ None.
 - **Bridge code:**
   - `firmware/bridge/main/link.*`: the extremes of every received frame, kept for the display.
   - `firmware/bridge/main/display.cpp`.
-  - `core/status/power_history` (with the window-extremes accumulator that the bridge's link task fills), `core/status/status_screen` and their bridge-screenshot renders.
+  - `core/status/power_history` (with the window-extremes accumulator that the bridge's link task fills), `core/status/peak_hold` (an update for an empty take), `core/status/status_screen` and their bridge-screenshot renders.
 - **Desktop, handheld and tools:**
   - `desktop/internal/protocol`: the Go protocol, shared with the handheld through the module replace.
   - `desktop/internal/session`, `desktop/internal/ui` and `desktop/internal/console`.
@@ -64,7 +64,7 @@ None.
   - The desktop and handheld tests and end-to-end tests.
   - `tools/virtual-robot`.
 - **Tests:**
-  - Host tests: `test_protocol`, `test_protocol_golden`, `test_robot_tick`, `test_power_history`, `test_status_screen` and `test_relay_queue`.
+  - Host tests: `test_protocol`, `test_protocol_golden`, `test_robot_tick`, `test_power_history`, `test_peak_hold`, `test_status_screen` and `test_relay_queue`.
   - `test/golden/protocol_v5.txt` replaces the version 4 file.
   - Go golden and fuzz tests.
 - **Bandwidth.** The UART link at 115,200 baud carries 195 B per round (47 + 31 + 117), about 4.9 kB/s. That is about 42 % of the line, against about 16 % now.
