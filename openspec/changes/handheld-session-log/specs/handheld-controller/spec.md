@@ -1,0 +1,111 @@
+## ADDED Requirements
+
+### Requirement: Session log
+While logging is on (settings screen) the handheld SHALL record each run it drives in a session log (session-log: log file format) on the SD card, in the directory `Spooder/logs/` at the card's root, named `handheld-` and the session counter as six decimal digits, with the extension `.splog`. The session counter SHALL be one more than the highest of the counter it kept and the counters of the logs in that directory, and a log SHALL never replace an existing file. The log SHALL open when driving starts and SHALL hold, each with the time it was received or sent: every robot frame the handheld accepts (Received frames), as received; every command frame it sends; its link quality once a second; and its events: a leave started and ended, a return from suspend, `wlan0` leaving and rejoining the network the run started on, a gesture request accepted or refused (by the rules of sound feedback, whether the sound is on or off), and records dropped. It SHALL write the records in blocks, handing them to the card and syncing them at least every 2 s, and before it runs the suspend script or powers off, so that a handheld that loses power loses at most the last 2 s of the log. A return from suspend SHALL continue the same log. However the run ends through the pak (Menu, a signal, power-off through the pak), the handheld SHALL write the log end event and close the log. Sending SHALL never wait for the card: records the card cannot take in time SHALL be dropped and counted, and the count logged once the card takes records again. When the card fails a write or is full, the handheld SHALL stop logging for the run and go on driving; when the card has less than 64 MB free at the start, it SHALL drive without a log. The drive screen SHALL show while a log is recorded, and that logging stopped, with the reason, when a problem stopped it or kept it from starting. Off the device the handheld SHALL log only into a directory given on its command line.
+
+#### Scenario: One session, one file
+- **WHEN** logging is on, `Spooder/logs/` holds `handheld-000041.splog` and the kept counter is 39, and the user drives and leaves with Menu
+- **THEN** `handheld-000042.splog` is written, it holds every robot frame accepted and every command frame sent during the run, each with its time, and it ends with the log end event
+
+#### Scenario: Frames as received
+- **WHEN** a telemetry frame is accepted during a logged run
+- **THEN** its record's payload is the datagram's bytes, unchanged
+
+#### Scenario: Power lost while driving
+- **WHEN** the handheld loses power 30 s into a logged run
+- **THEN** the log on the card reads as cut off and holds the records of at least the first 28 s
+
+#### Scenario: Card stalls
+- **WHEN** the card takes no record for 10 s while the handheld drives
+- **THEN** command frames go on leaving every 20 ms, and once the card takes records again the log holds a records dropped event with the count dropped
+
+#### Scenario: Card full
+- **WHEN** a write fails because the card is full
+- **THEN** the handheld goes on driving, writes no further record, and the drive screen shows that logging stopped because the card is full
+
+#### Scenario: Logging off
+- **WHEN** logging is switched off on the settings screen and the user drives
+- **THEN** no file is written in `Spooder/logs/` and the drive screen shows no log being recorded
+
+#### Scenario: Suspend continues the log
+- **WHEN** a short Power press suspends the handheld during a logged run and it resumes
+- **THEN** the log is synced before the suspend script runs, and after the resume the same log goes on with a resumed event
+
+#### Scenario: Leave recorded
+- **WHEN** Menu is pressed during a logged run and two telemetry frames confirm Sleep
+- **THEN** the log holds a leave started event with the exit action, then a leave ended event with the exit action confirmed, then the log end event
+
+### Requirement: Settings screen
+The handheld SHALL have a settings screen, reached by X from the start screen and never while driving, drawn in the Blackfyre look (Blackfyre screens). It SHALL show: logging, on or off; the sound, on or off; the logs in `Spooder/logs/`, by count and total size; and an action to delete them. The D-pad up and down SHALL move the selection, A SHALL switch the selected setting or start the selected action, and B SHALL return to the start screen as it was left; Menu SHALL quit as it does on the start screen. A switched setting SHALL be kept at once, for this run and the next. Logging SHALL be on unless switched off. The sound setting SHALL be the one Select + B switches (sound feedback). Deleting SHALL ask for a second press of A within 3 s, B or 3 s without it cancelling, and SHALL delete only the files in `Spooder/logs/` named as session logs, leaving everything else there; the counts SHALL then show what is left.
+
+#### Scenario: Logging switched off and kept
+- **WHEN** logging is selected on the settings screen, A is pressed, and the pak is quit and started again
+- **THEN** the settings screen shows logging off, and the next run writes no log
+
+#### Scenario: Sound switched from the settings
+- **WHEN** the sound is switched off on the settings screen and the user then drives
+- **THEN** no tone plays, the drive screen shows the sound is off, and Select + B switches it on again
+
+#### Scenario: Delete confirmed
+- **WHEN** `Spooder/logs/` holds three logs and a file `notes.txt`, the delete action is selected and A is pressed twice within 3 s
+- **THEN** the three logs are deleted, `notes.txt` is kept, and the screen shows no logs
+
+#### Scenario: Delete cancelled
+- **WHEN** the delete action is selected, A is pressed once, and 3 s pass, or B is pressed
+- **THEN** no log is deleted
+
+#### Scenario: Back to the start screen
+- **WHEN** the settings screen was opened from the start screen's ready state and B is pressed
+- **THEN** the start screen shows the ready state again and nothing has been sent
+
+## MODIFIED Requirements
+
+### Requirement: Blackfyre screens
+Every screen the handheld shows, from start-up to exit, SHALL follow the Blackfyre design system's dark app palette and type: the window in `bf-ink`, panels in `bf-ink-raised` with a black outline, wells in `bf-ink-code`, text in `bf-surface`, labels, kickers, chips and keycaps in uppercase tracked JetBrains Mono, labels in `bf-ink-subtle`, what is read in Archivo, `bf-accent` the one accent with `bf-accent-on-dark` for orange text and `bf-on-accent` on orange fills, and status fills (`bf-ok`, `bf-warn`) always with a label. No screen SHALL be drawn by gabagool's or NextUI's own components. The start-up messages (the join message and any other start-up error) SHALL show on the pak's own start screen: the `Spooder.` title, a panel with the message and keycaps to retry (A), open the settings (X) and quit (B); a press of A SHALL retry the start, a press of X SHALL open the settings screen, and a press of B or Menu SHALL quit. While a start check runs, the start screen SHALL say so. When the start check passes, the start screen SHALL show that the handheld is ready, naming the bridge's network it is on (off the device, the address it drives), with keycaps to drive (A), open the settings (X) and quit (B); a press of A SHALL start driving, a press of X SHALL open the settings screen, and a press of B or Menu SHALL quit. The handheld SHALL send no command frame before A is pressed in the ready state.
+
+#### Scenario: Join message in the Blackfyre look
+- **WHEN** the pak starts on a network that is not a bridge's WiFi drive network
+- **THEN** it shows the join message on its start screen, in the Blackfyre palette, with the A RETRY, X SETTINGS and B QUIT keycaps, not on a gabagool message screen
+
+#### Scenario: Retry from the start screen
+- **WHEN** the join message shows, the user joins the bridge's network and presses A
+- **THEN** the start screen shows the check under way, then the ready state naming the network
+
+#### Scenario: Held A from the launcher
+- **WHEN** the join message shows while A is still held from launching the pak, and A is released
+- **THEN** the start is not retried until A is pressed again
+
+#### Scenario: Ready, then drive
+- **WHEN** the start check passes
+- **THEN** the start screen shows the ready state with the A DRIVE, X SETTINGS and B QUIT keycaps, no datagram leaves the handheld, and a press of A shows the drive screen and starts sending
+
+#### Scenario: Settings from the start screen
+- **WHEN** the start screen shows the ready state or the join message and X is pressed
+- **THEN** the settings screen shows
+
+### Requirement: Sound feedback
+The handheld SHALL play a short tone, generated by the pak, for each of these events: a protection fault newly latched in fresh telemetry (the emergency stop's fault excepted), its emergency stop set, its emergency stop released, telemetry turning stale, telemetry fresh again, a gesture request that the robot is not playing 600 ms later, a gesture request that fresh telemetry reports playing, and the start of a leave. Each event SHALL have its own tone, at about -12 dBFS before the device's volume. What is already so when the run starts or resumes from suspend SHALL NOT sound, and the first fresh telemetry since then SHALL NOT sound as telemetry fresh again. During a leave, telemetry turning stale and fresh again SHALL NOT sound; the other events SHALL. One event SHALL sound at most once a second, and an event that cannot sound within a second of happening SHALL be dropped; a fault, the emergency stop set and the link lost SHALL take precedence over the confirmations, replacing one still playing. Select + B while driving, and the sound setting on the settings screen, SHALL switch the sound off and on without changing what is sent; both SHALL switch the same choice, and the choice SHALL be kept for the next run. The screen SHALL show while the sound is off. Without an audio device the handheld SHALL drive without sound.
+
+#### Scenario: Silent start
+- **WHEN** the pak starts, or resumes from suspend, and the robot's telemetry arrives 200 ms later
+- **THEN** no tone plays; when telemetry then lapses for 500 ms and returns, the link lost and the link regained tones play once each
+
+#### Scenario: Fault during a leave
+- **WHEN** Menu starts a leave and a protection fault latches in fresh telemetry before Sleep is confirmed, and telemetry then lapses
+- **THEN** the leave's tone and the fault tone play once each, and the lapse plays no tone
+
+#### Scenario: E-stop set sounds once
+- **WHEN** Select + Start sets the emergency stop, and Select + Start releases and sets it again within a second
+- **THEN** the e-stop tone plays once for the first set, the release tone once, and the second set does not sound
+
+#### Scenario: Gesture refused
+- **WHEN** L2 + B requests wiggle and telemetry stays fresh without wiggle playing for 600 ms
+- **THEN** the refused tone plays; had telemetry reported wiggle playing first, the accepted tone would have played instead
+
+#### Scenario: Sound off kept
+- **WHEN** Select + B switches the sound off and the pak is started again
+- **THEN** a fault latching plays no tone, the screen shows the sound is off, and the stick mode is unchanged
+
+#### Scenario: One choice in two places
+- **WHEN** Select + B switches the sound off while driving, and the pak is quit and started again
+- **THEN** the settings screen shows the sound off
