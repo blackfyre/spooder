@@ -28,14 +28,14 @@ type Bridge struct {
 }
 
 // StartBridge runs the virtual robot with --wifi-bridge on a free loopback
-// port, or skips the test if it is not built.
-func StartBridge(t *testing.T) *Bridge {
+// port and any further options in args, or skips the test if it is not built.
+func StartBridge(t *testing.T, args ...string) *Bridge {
 	t.Helper()
 	bin, ok := virtualrobot.Binary()
 	if !ok {
 		t.Skip("virtual robot not built (mise run virtual-robot):", bin)
 	}
-	vr, err := virtualrobot.Start(bin, filepath.Join(t.TempDir(), "usb"), "--wifi-bridge", "127.0.0.1:0")
+	vr, err := virtualrobot.Start(bin, filepath.Join(t.TempDir(), "usb"), append([]string{"--wifi-bridge", "127.0.0.1:0"}, args...)...)
 	if err != nil {
 		t.Fatal(err)
 	}

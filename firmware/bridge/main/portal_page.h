@@ -173,8 +173,12 @@ function render(){
   txt('req','Requesting '+s.req+(s.portal?'':' (not connected)'));
   ['Stand','Calibrate','Sleep'].forEach(function(m){$('m-'+m).className=s.req==m?'sel':''});
   var c=s.cal,calib=s.link&&!stopped&&t.mode==4;
-  txt('hint',!s.link?'Robot link lost.':!c?'No calibration table yet: press Calibrate (the robot reports it in Calibrate).':
-      calib?'':stopped?'The robot is stopped: changes are rejected until it runs in Calibrate.':'Changes are rejected outside Calibrate.','warn');
+  // The low-battery fault, and the battery-low flag (the warning) without it.
+  var flat=s.link&&(t.faults&128),low=s.link&&(fl&128)&&!flat;
+  var batt=flat?'Battery flat: unplug the battery. ':low?'Battery low: charge the battery. ':'';
+  txt('hint',batt+(!s.link?'Robot link lost.':!c?'No calibration table yet: press Calibrate (the robot reports it in Calibrate).':
+      calib?'':stopped?'The robot is stopped: changes are rejected until it runs in Calibrate.':'Changes are rejected outside Calibrate.'),
+      flat?'bad':'warn');
   var j=c?c.j[cur()]:null;
   txt('e-offset',j?off(cur(),j[0]):'--');txt('l-offset',joint?'Offset':'Offset from centre','lbl');txt('e-p0',j?j[1]+' µs':'--');txt('e-p180',j?j[2]+' µs':'--');
   txt('e-rev',j?(j[3]?'reversed':'normal'):'--');

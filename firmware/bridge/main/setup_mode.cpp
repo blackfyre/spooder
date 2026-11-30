@@ -26,11 +26,14 @@
 #include "setup/calibration_export.h"
 #include "setup/setup_entry.h"
 
-// portal_page.h tests the telemetry flags by value (fl&64 is the body-stopped flag).
+// portal_page.h tests the telemetry flags and faults by value (fl&64 is the
+// body-stopped flag, fl&128 the battery-low flag, t.faults&32 the emergency
+// stop, the portal's only e-stop indication, t.faults&128 the low-battery
+// fault) and names the faults by bit (FAULTS).
 static_assert(protocol::TELEMETRY_BODY_STOPPED == 64, "update portal_page.h with the flag");
-// It tests the fault bits by value too (t.faults&32 is the emergency stop,
-// the portal's only e-stop indication).
 static_assert(protection::EMERGENCY_STOP == 32, "update portal_page.h with the fault bit");
+static_assert(protocol::TELEMETRY_BATTERY_LOW == 128, "update portal_page.h with the flag");
+static_assert(protection::LOW_BATTERY == 128, "update portal_page.h's FAULTS and fault test");
 
 // Survives esp_restart(), not a power-up; its power-up contents are
 // arbitrary, which is why the reset reason is checked as well.

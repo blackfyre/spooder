@@ -199,8 +199,7 @@ func TestSteppedLowBatteryShutdownAndRecovery(t *testing.T) {
 // internal/ui.
 func TestCalibratorLowBatteryWarningAndShutdown(t *testing.T) {
 	t.Parallel()
-	r := StartRobot(t)
-	r.Do("battery 7.1")
+	r := StartRobot(t, "--battery", "7.1") // 7.1 V from the first tick
 	c := Connect(t, r)
 	if err := c.S.TakeControl(); err != nil {
 		t.Fatal(err)

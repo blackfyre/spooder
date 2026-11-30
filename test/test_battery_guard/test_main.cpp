@@ -244,6 +244,38 @@ void test_one_reading_after_a_stall_does_not_fill_the_window()
   TEST_ASSERT_TRUE(st().gate == StartGate::Pending);
 }
 
+void test_heavy_load_shorter_than_the_debounce_does_not_shut_down()
+{
+  // 4 s with the average below 7.00 V, a recovery above it, then a second
+  // dip: the debounce restarts, so neither run reaches 5 s on its own.
+  uint32_t filled = fillRunning(6.9f);
+  while (now - filled < 4000)
+  {
+    tick(6.9f, true);
+    TEST_ASSERT_FALSE(last.shutdown);
+  }
+  while (st().averageV < 7.00f)
+  {
+    tick(7.4f, true);
+    TEST_ASSERT_FALSE(last.shutdown);
+  }
+  feed(7.4f, 200, true);
+  TEST_ASSERT_FALSE(last.shutdown);
+  while (st().averageV >= 7.00f)
+  {
+    tick(6.9f, true);
+    TEST_ASSERT_FALSE(last.shutdown);
+  }
+  uint32_t belowAgain = now;
+  while (now - belowAgain < 4980)
+  {
+    tick(6.9f, true);
+    TEST_ASSERT_FALSE(last.shutdown);
+  }
+  tick(6.9f, true); // 5 s after the second dip began
+  TEST_ASSERT_TRUE(last.shutdown);
+}
+
 void test_shutdown_recovery_and_restore()
 {
   uint32_t filled = fillRunning(6.9f);
@@ -326,6 +358,7 @@ int main()
   RUN_TEST(test_load_peaks_do_not_shut_down);
   RUN_TEST(test_shutdown_is_judged_on_the_average_not_the_readings);
   RUN_TEST(test_one_reading_after_a_stall_does_not_fill_the_window);
+  RUN_TEST(test_heavy_load_shorter_than_the_debounce_does_not_shut_down);
   RUN_TEST(test_shutdown_recovery_and_restore);
   RUN_TEST(test_at_rest_the_warning_is_raised_on_the_tick_the_window_fills);
   RUN_TEST(test_gate_opens_at_the_warning_voltage_then_needs_restore);

@@ -50,6 +50,7 @@ static const char USAGE[] = "usage: virtual-robot [options]\n"
                             "  --speed N           tick N times faster than real time\n"
                             "  --stepped           tick only on 'step N' commands\n"
                             "  --supply V          initial supply voltage (default 6.0)\n"
+                            "  --battery V         initial pack voltage (default charged: 4.1 V per cell)\n"
                             "  --echo              copy the debug text to standard error\n"
                             "commands on standard input:\n"
                             "  supply V | current A | current auto | load K\n"
@@ -77,6 +78,7 @@ struct Options
   uint32_t wifiAddress = 0; // network byte order
   uint16_t wifiPort = 0;
   float supplyV = sim::DEFAULT_SUPPLY_V;
+  float batteryV = CHARGED_PACK_V;
   bool echo = false;
 };
 
@@ -130,7 +132,8 @@ static Options opts;
 static uint32_t nowMs = 0;
 static joint_calibration::Table lastApplied;
 static bool lastOn = false;
-// The simulated battery measurement: a charged pack until a battery command.
+// The simulated battery measurement: --battery's pack (default charged) until
+// a battery command.
 static protection::BatteryReading pack = {true, CHARGED_PACK_V};
 
 static void say(const char *format, ...) __attribute__((format(printf, 1, 2)));
@@ -430,6 +433,11 @@ static bool parseArgs(int argc, char **argv)
       if (!parseFloat(value("--supply"), opts.supplyV) || opts.supplyV < 0)
         return false;
     }
+    else if (a == "--battery")
+    {
+      if (!parseFloat(value("--battery"), opts.batteryV) || opts.batteryV < 0)
+        return false;
+    }
     else if (a == "--echo")
       opts.echo = true;
     else if (a == "--help" || a == "-h")
@@ -474,6 +482,7 @@ int main(int argc, char **argv)
 
   board.echo = opts.echo;
   supply.voltageV = opts.supplyV;
+  pack = {true, opts.batteryV};
   robot_tick::init(robot, robot_tick::InputMode::Links, config::POWER_LIMITS, config::BATTERY_PACK_LIMITS, nowMs,
                    build_identity::ID);
   lastApplied = robot.applied;

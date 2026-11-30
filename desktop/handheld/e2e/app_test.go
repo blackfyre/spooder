@@ -238,10 +238,7 @@ func (p *Pak) waitScreen(what string, timeout time.Duration, cond func(app.Scree
 // asleep; 8.0 V and the fault clear (Select + Y held) recover. The screen's
 // texts and colours for these states are tested in cmd/spooder-handheld.
 func TestPakLowBatteryWarningAndShutdown(t *testing.T) {
-	b := StartBridge(t)
-	if _, err := b.Do("battery 7.1"); err != nil {
-		t.Fatal(err)
-	}
+	b := StartBridge(t, "--battery", "7.1") // 7.1 V from the first tick
 	p := StartPak(t, b)
 	b.WaitSessions(1, 2*time.Second)
 	time.Sleep(200 * time.Millisecond) // Begin masks controls held at the start
