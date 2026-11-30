@@ -62,7 +62,7 @@ None.
   - `tools/assembly-page/` (`wiring.mjs`, `content.mjs`, `page.css`, and `extract.py` reading `layout.json` instead of importing `layout.py`) and `docs/assembly/index.html`;
   - `docs/wiring.md` (power), `docs/bom.md`, `.claude/skills/spooder-hardware-check/SKILL.md` (battery wiring), `.claude/skills/spooder-printed-parts/SKILL.md` (rewritten for MitCad, with v2's part names and orientations), `REVIEW.md` (printed-parts row), `CLAUDE.md` (the mount's description), `CHANGELOG.md`.
 - **New reference folder:** the Waveshare board's dimension drawing (and STEP model, if Waveshare publishes one) under `hardware/`, with its source and licence, unless `waveshare-bridge` has already added it.
-- **Dependencies:** MitCad 0.77.0 (AppImage, pinned by version and SHA-256, the pin shared with `mitcad-assembly`; published 2026-11-29, so the seven-day rule holds the pin until 2026-12-06 unless the user waives it) replaces build123d for the mount; the check wrapper keeps uv with numpy and trimesh, locked. build123d stays for the reference parts and the assembly page. Porting the reference parts to MitCad is an open question.
+- **Dependencies:** MitCad 0.77.0 (AppImage, pinned by version and SHA-256, the pin shared with `mitcad-assembly`; published 2026-11-29; the user waived the seven-day rule on 2026-11-30) replaces build123d for the mount; the check wrapper keeps uv with numpy and trimesh, locked. build123d stays for the reference parts and the assembly page. Porting the reference parts to MitCad is an open question.
 - **Hardware:**
   - the XT60E-M and the KCD4 (owned);
   - an XL4005-M buck (two ordered);
