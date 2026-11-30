@@ -24,6 +24,17 @@
 
 using robot_tick::Link;
 
+// The simulated pack is judged with the build's battery limits, which every
+// power limits file defines, whether or not it configures the divider.
+#ifndef SPOODER_HAS_BATTERY_LIMITS
+#error                                                                                                                 \
+    "the virtual robot simulates a battery: configure the battery limits: SPOODER_BATTERY_CELLS, SPOODER_BATTERY_WARN_CELL_V, SPOODER_BATTERY_SHUTDOWN_CELL_V, SPOODER_BATTERY_RESTORE_CELL_V and SPOODER_BATTERY_DEBOUNCE_MS (see power_limits.example.h)"
+#endif
+
+// The simulated pack at start-up: charged, per cell (8.2 V for 2S).
+constexpr float CHARGED_CELL_V = 4.1f;
+constexpr float CHARGED_PACK_V = config::BATTERY_PACK_LIMITS.cells * CHARGED_CELL_V;
+
 // The board reads at most this much per link and tick (link's receive ring,
 // usb_link::MAX_BYTES_PER_POLL).
 constexpr int MAX_BYTES_PER_TICK = 256;
@@ -42,6 +53,7 @@ static const char USAGE[] = "usage: virtual-robot [options]\n"
                             "  --echo              copy the debug text to standard error\n"
                             "commands on standard input:\n"
                             "  supply V | current A | current auto | load K\n"
+                            "  battery V | battery absent\n"
                             "  bridge off|idle|gamepad|clear | estop [on|off]\n"
                             "                      (the simulated bridge; refused with --wifi-bridge,\n"
                             "                      where the handheld's e-stop is the only one)\n"
@@ -118,6 +130,8 @@ static Options opts;
 static uint32_t nowMs = 0;
 static joint_calibration::Table lastApplied;
 static bool lastOn = false;
+// The simulated battery measurement: a charged pack until a battery command.
+static protection::BatteryReading pack = {true, CHARGED_PACK_V};
 
 static void say(const char *format, ...) __attribute__((format(printf, 1, 2)));
 static void say(const char *format, ...)
@@ -193,8 +207,7 @@ static void tickOnce()
     in.byteCount[(int)Link::Bridge] = (int)simulated.size();
   }
   in.power = supply.read(board.servos);
-  // A build without a battery divider: telemetry reports it unavailable.
-  in.battery = protection::BatteryReading{false, 0.0f};
+  in.battery = pack;
   // The working time of the previous tick, as the board measures it.
   static uint32_t previousTickUs = 0;
   in.previousTickUs = previousTickUs;
@@ -240,6 +253,16 @@ static bool command(char *line)
   {
     supply.voltageV = v;
     say("ok supply %.2f", v);
+  }
+  else if (c == "battery" && argc == 2 && strcmp(argv[1], "absent") == 0)
+  {
+    pack = {false, 0.0f}; // as a build without a divider
+    say("ok battery absent");
+  }
+  else if (c == "battery" && argc == 2 && parseFloat(argv[1], v) && v >= 0)
+  {
+    pack = {true, v};
+    say("ok battery %.2f", v);
   }
   else if (c == "current" && argc == 2 && strcmp(argv[1], "auto") == 0)
   {
@@ -311,9 +334,14 @@ static bool command(char *line)
   else if (c == "status" && argc == 1)
   {
     protection::Reading r = supply.read(board.servos);
-    say("status t=%u mode=%s running=%d output=%s faults=0x%02x supply=%.2f current=%.2f", nowMs,
+    char battery[16];
+    if (pack.present)
+      snprintf(battery, sizeof battery, "%.2f", pack.voltageV);
+    else
+      snprintf(battery, sizeof battery, "absent");
+    say("status t=%u mode=%s running=%d output=%s faults=0x%02x supply=%.2f current=%.2f battery=%s", nowMs,
         MODE_NAMES[(int)robot.body.mode], robot.supervisor.runState == protection::RunState::Running ? 1 : 0,
-        board.servos.on ? "on" : "off", robot.protection.faults, r.voltageV, r.currentA);
+        board.servos.on ? "on" : "off", robot.protection.faults, r.voltageV, r.currentA, battery);
   }
   else
     say("error unknown command: %s (see --help)", argv[0]);
@@ -446,7 +474,7 @@ int main(int argc, char **argv)
 
   board.echo = opts.echo;
   supply.voltageV = opts.supplyV;
-  robot_tick::init(robot, robot_tick::InputMode::Links, config::POWER_LIMITS, config::BATTERY_LIMITS, nowMs,
+  robot_tick::init(robot, robot_tick::InputMode::Links, config::POWER_LIMITS, config::BATTERY_PACK_LIMITS, nowMs,
                    build_identity::ID);
   lastApplied = robot.applied;
   if (!openUsb())

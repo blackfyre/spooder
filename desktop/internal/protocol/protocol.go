@@ -112,6 +112,9 @@ const (
 	// stops it, until it restarts. The body mode and gait are then its last
 	// ones, not live.
 	TelemetryBodyStopped uint8 = 1 << 6
+	// The battery is low: set while the robot's low-battery warning is
+	// raised, so also while the low-battery fault (fault bit 7) is latched.
+	TelemetryBatteryLow uint8 = 1 << 7
 )
 
 // Telemetry is sent by the robot to every link, every 40 ms (every second

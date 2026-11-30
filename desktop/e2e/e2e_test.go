@@ -39,9 +39,9 @@ func TestObserveSendsNoController(t *testing.T) {
 	if !s.HavePose || !s.PoseFresh {
 		t.Fatal("no pose frames on USB")
 	}
-	// A build without a battery divider (task 3.4): no battery reading.
-	if s.Telemetry.SensorsAvailable&protocol.SensorBattery != 0 || s.Telemetry.BatteryMv != 0 {
-		t.Fatalf("sensors %#x, battery %d mV, want no battery", s.Telemetry.SensorsAvailable, s.Telemetry.BatteryMv)
+	// The virtual robot's simulated pack, charged for 2S.
+	if s.Telemetry.SensorsAvailable&protocol.SensorBattery == 0 || s.Telemetry.BatteryMv != 8200 {
+		t.Fatalf("sensors %#x, battery %d mV, want the simulated 8.2 V pack", s.Telemetry.SensorsAvailable, s.Telemetry.BatteryMv)
 	}
 }
 

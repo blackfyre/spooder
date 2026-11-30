@@ -20,34 +20,35 @@
 12:00:02.000  > telemetry #61  Stand  gait Tri  output on  6.04 V  0.98 A  low 6.02 V  high 1.01 A  faults none  link 3000 ok 0 bad  source bridge  bridge up (gamepad) 3000 ok 0 bad
 12:00:02.100  > telemetry #62  Walk  gait Bi  output on  6.05 V  2.10 A  low 5.57 V  high 9.89 A  faults none  link 3100 ok 0 bad  source bridge  bridge up (gamepad) 3100 ok 0 bad
 12:00:02.200  > telemetry #63  Walk  gait Bi  output on  6.05 V  2.10 A  low 0.00 V  high 65.53 A  faults overcurrent  link 3100 ok 0 bad  source bridge  bridge up (gamepad) 3100 ok 0 bad  battery 0.00 V
-12:00:02.300  > calibration_set seq=1 requestId=1 joint=0 offsetCentideg=9000 pulse0Us=500 pulse180Us=2500 flags=0
-12:00:02.400  > calibration_set seq=42 requestId=200 joint=17 offsetCentideg=-2450 pulse0Us=2400 pulse180Us=600 flags=1
-12:00:02.500  > calibration_set seq=255 requestId=255 joint=255 offsetCentideg=-32768 pulse0Us=0 pulse180Us=65535 flags=255
-12:00:02.600  > calibration report #0  request 0  none yet  reversed 0
-12:00:02.700  > calibration report #9  request 17  clamped  reversed 1
-12:00:02.800  > calibration report #0  request 18  rejected  reversed 1
-12:00:02.900  > calibration report #255  request 255  result 255  reversed 18
-12:00:03.000  ! frame candidate rejected (2 in total)
-12:00:03.100  \xA5\x02\x01\x03\x0C\x01\x00\x00\x00\x00\x00\x00\x00\x01\x00\x00\x00   [1 stray 0xA5]
-12:00:03.200  r
-12:00:03.300  ! frame candidate rejected (3 in total)
-12:00:03.400  \xA5\x03\x01\x05\x0E\x02\x00\x00\x00\x00\x00\x00\x00\x01\x00\x01\x00\x00\x005I   [1 stray 0xA5]
-12:00:03.500  ! frame candidate rejected (4 in total)
-12:00:03.600  \xA5\x04\x01\x06\x0E\x02\x00(\x00\x00\x00\x00\x00\x01\x00\x02\x00\x00\x00y\xBF   [1 stray 0xA5]
-12:00:03.700  ! frame candidate rejected (5 in total)
-12:00:03.800  \xA5\x04\x02\x08 \x02\x00\x01\x00\x00z\x17\xDC\x05\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x0C\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xD1\xA0   [1 stray 0xA5]
-12:00:03.900  ! frame candidate rejected (6 in total)
-12:00:04.000  \xA5\x05\x03\x04	\x05\x03d\x00\xF4\x01\xC4	\x00:U   [1 stray 0xA5]
-12:00:04.100  > pose seq=3 flags=1
-12:00:04.200  > pose seq=200 flags=0
-12:00:04.300  > pose seq=255 flags=255
-12:00:04.400  ! frame candidate rejected (7 in total)
-12:00:04.500  \xA5\x05\x05\x06n\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\xE5   [1 stray 0xA5]
-12:00:04.600  > diagnostics #4  motion 41.2 %  backstop 0  tick 6.48 ms max 5.21 ms mean  average 2.38 A
-12:00:04.700  > diagnostics #99  motion 100.0 %  backstop 37  tick 1.91 ms max 1.65 ms mean  average 0.00 A
-12:00:04.800  > diagnostics #255  motion 6553.5 %  backstop 65535  tick 65.53 ms max 65.53 ms mean  average 65.53 A
-12:00:04.900  ! frame candidate rejected (8 in total)
-12:00:05.000  \xA5\x05\x06\x07\x18\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00m\x07   [1 stray 0xA5]
-12:00:05.100  movement stopped: waiting for the fault to clear and a new request
-12:00:05.200  -- disconnected
-12:00:05.300  -- totals: 11 telemetry, 4 calibration reports, 13 other; 8 rejected; 8 stray 0xA5
+12:00:02.300  > telemetry #64  Sleep  gait Tri  output off  6.07 V  0.09 A  low 6.05 V  high 0.14 A  faults fault bit 7  link 3200 ok 0 bad  source bridge  bridge up (gamepad) 3200 ok 0 bad  battery 6.98 V
+12:00:02.400  > calibration_set seq=1 requestId=1 joint=0 offsetCentideg=9000 pulse0Us=500 pulse180Us=2500 flags=0
+12:00:02.500  > calibration_set seq=42 requestId=200 joint=17 offsetCentideg=-2450 pulse0Us=2400 pulse180Us=600 flags=1
+12:00:02.600  > calibration_set seq=255 requestId=255 joint=255 offsetCentideg=-32768 pulse0Us=0 pulse180Us=65535 flags=255
+12:00:02.700  > calibration report #0  request 0  none yet  reversed 0
+12:00:02.800  > calibration report #9  request 17  clamped  reversed 1
+12:00:02.900  > calibration report #0  request 18  rejected  reversed 1
+12:00:03.000  > calibration report #255  request 255  result 255  reversed 18
+12:00:03.100  ! frame candidate rejected (2 in total)
+12:00:03.200  \xA5\x02\x01\x03\x0C\x01\x00\x00\x00\x00\x00\x00\x00\x01\x00\x00\x00   [1 stray 0xA5]
+12:00:03.300  r
+12:00:03.400  ! frame candidate rejected (3 in total)
+12:00:03.500  \xA5\x03\x01\x05\x0E\x02\x00\x00\x00\x00\x00\x00\x00\x01\x00\x01\x00\x00\x005I   [1 stray 0xA5]
+12:00:03.600  ! frame candidate rejected (4 in total)
+12:00:03.700  \xA5\x04\x01\x06\x0E\x02\x00(\x00\x00\x00\x00\x00\x01\x00\x02\x00\x00\x00y\xBF   [1 stray 0xA5]
+12:00:03.800  ! frame candidate rejected (5 in total)
+12:00:03.900  \xA5\x04\x02\x08 \x02\x00\x01\x00\x00z\x17\xDC\x05\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x0C\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xD1\xA0   [1 stray 0xA5]
+12:00:04.000  ! frame candidate rejected (6 in total)
+12:00:04.100  \xA5\x05\x03\x04	\x05\x03d\x00\xF4\x01\xC4	\x00:U   [1 stray 0xA5]
+12:00:04.200  > pose seq=3 flags=1
+12:00:04.300  > pose seq=200 flags=0
+12:00:04.400  > pose seq=255 flags=255
+12:00:04.500  ! frame candidate rejected (7 in total)
+12:00:04.600  \xA5\x05\x05\x06n\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\xE5   [1 stray 0xA5]
+12:00:04.700  > diagnostics #4  motion 41.2 %  backstop 0  tick 6.48 ms max 5.21 ms mean  average 2.38 A
+12:00:04.800  > diagnostics #99  motion 100.0 %  backstop 37  tick 1.91 ms max 1.65 ms mean  average 0.00 A
+12:00:04.900  > diagnostics #255  motion 6553.5 %  backstop 65535  tick 65.53 ms max 65.53 ms mean  average 65.53 A
+12:00:05.000  ! frame candidate rejected (8 in total)
+12:00:05.100  \xA5\x05\x06\x07\x18\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00m\x07   [1 stray 0xA5]
+12:00:05.200  movement stopped: waiting for the fault to clear and a new request
+12:00:05.300  -- disconnected
+12:00:05.400  -- totals: 12 telemetry, 4 calibration reports, 13 other; 8 rejected; 8 stray 0xA5

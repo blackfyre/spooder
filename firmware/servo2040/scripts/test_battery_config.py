@@ -17,6 +17,8 @@ SRC = os.path.normpath(os.path.join(HERE, "..", "src"))
 CORE = os.path.normpath(os.path.join(HERE, "..", "..", "..", "core"))
 EXAMPLE = os.path.join(SRC, "power_limits.example.h")
 TRACKED = os.path.join(SRC, "power_limits.h")
+# The virtual robot simulates a pack and needs the battery limits in any case.
+VIRTUAL_ROBOT = os.path.normpath(os.path.join(HERE, "..", "..", "..", "tools", "virtual-robot", "src"))
 
 DIVIDER = ("#define SPOODER_BATTERY_ADC_PIN 28", "#define SPOODER_BATTERY_DIVIDER_RATIO 0.2368f")
 BATTERY_LIMITS = ("SPOODER_BATTERY_CELLS", "SPOODER_BATTERY_WARN_CELL_V", "SPOODER_BATTERY_SHUTDOWN_CELL_V",
@@ -40,10 +42,11 @@ def compiler():
 
 
 class BatteryConfigTest(unittest.TestCase):
-    def build(self, *lines, source=EXAMPLE, raw=False):
+    def build(self, *lines, source=EXAMPLE, raw=False, virtual_robot=False):
         """Whether config.h compiles with the @p source limits and @p lines appended.
 
-        Unless @p raw, the divider macros are undefined first, so only the test's own count."""
+        Unless @p raw, the divider macros are undefined first, so only the test's own count. With
+        @p virtual_robot, the virtual robot's main.cpp is compiled in place of config.h alone."""
         with open(source) as f:
             limits = f.read()
         with tempfile.TemporaryDirectory() as d:
@@ -54,9 +57,12 @@ class BatteryConfigTest(unittest.TestCase):
             unit = os.path.join(d, "unit.cpp")
             with open(unit, "w") as f:
                 f.write('#include "config.h"\n')
+            if virtual_robot:
+                unit = os.path.join(VIRTUAL_ROBOT, "main.cpp")
             result = subprocess.run(
                 [compiler(), "-std=c++17", "-fsyntax-only", "-Wall", "-Wextra", "-Werror", "-I", SRC, "-I", CORE,
-                 '-DSPOODER_POWER_LIMITS_HEADER="%s"' % header, unit],
+                 "-I", VIRTUAL_ROBOT, '-DSPOODER_POWER_LIMITS_HEADER="%s"' % header,
+                 '-DSPOODER_SERVO_PROFILE="MG996R"', unit],
                 capture_output=True, text=True)
             return result.returncode == 0, result.stderr
 
@@ -125,6 +131,17 @@ class BatteryConfigTest(unittest.TestCase):
 
     def test_no_divider_and_no_battery_limits_builds(self):
         self.assertBuilds(*without_battery_limits())
+
+    def test_the_virtual_robot_builds_with_either_file(self):
+        for source in (EXAMPLE, TRACKED):
+            with self.subTest(source=os.path.basename(source)):
+                self.assertBuilds(source=source, virtual_robot=True)
+
+    def test_the_virtual_robot_without_the_battery_limits_fails_naming_them(self):
+        ok, err = self.build(*without_battery_limits(), source=TRACKED, virtual_robot=True)
+        self.assertFalse(ok, "the virtual robot built without the battery limits")
+        for name in BATTERY_LIMITS:
+            self.assertIn(name, err)
 
     def test_some_battery_limits_missing_fails(self):
         self.assertFails("SPOODER_BATTERY_DEBOUNCE_MS", "#undef SPOODER_BATTERY_DEBOUNCE_MS")

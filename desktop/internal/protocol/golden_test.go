@@ -196,3 +196,32 @@ func TestGoldenBodyStopped(t *testing.T) {
 		t.Errorf("telemetry %+v, want flags %#x, Walk, Ripple, output off, emergency stop, no gesture", got, wantFlags)
 	}
 }
+
+// The low-battery vector: fault bit 7 and the battery-low flag (bit 7), with
+// the battery measured at 6.98 V, the body asleep with output off.
+func TestGoldenLowBattery(t *testing.T) {
+	if TelemetryBatteryLow != 0x80 {
+		t.Fatalf("TelemetryBatteryLow %#x, want 0x80", TelemetryBatteryLow)
+	}
+	var found *vector
+	vectors := readVectors(t)
+	for i := range vectors {
+		if vectors[i].name == "telemetry_low_battery" {
+			found = &vectors[i]
+		}
+	}
+	if found == nil {
+		t.Fatal("no telemetry_low_battery vector")
+	}
+	var d Decoder
+	frames := decodeAll(&d, found.frame)
+	if len(frames) != 1 || d.Discarded() != 0 {
+		t.Fatalf("decoded %d frames, %d discarded", len(frames), d.Discarded())
+	}
+	got := frames[0].Telemetry
+	wantFlags := TelemetryBridgeInControl | TelemetryBridgeLinkUp | TelemetryBridgeGamepad | TelemetryBatteryLow
+	if got.Flags != wantFlags || got.Faults != 1<<7 || got.SensorsAvailable != SensorBattery || got.BatteryMv != 6980 ||
+		got.BodyMode != 3 || got.OutputsOn {
+		t.Errorf("telemetry %+v, want flags %#x, fault bit 7, the battery at 6980 mV, Sleep, output off", got, wantFlags)
+	}
+}

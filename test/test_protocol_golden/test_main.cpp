@@ -365,6 +365,23 @@ static void buildGolden(Text &t)
   f.telemetry.batteryMv = 0;
   addFrame(t, "telemetry_window_limits", f);
 
+  // The low-battery shutdown: fault bit 7 and the battery-low flag with a
+  // flat 2S pack at 6.98 V; the body asleep with output off.
+  f = frame(FrameType::Telemetry, 64);
+  f.telemetry.bodyMode = 3;    // Sleep
+  f.telemetry.faults = 0x0080; // LOW_BATTERY
+  f.telemetry.voltageMv = 6070;
+  f.telemetry.currentMa = 90;
+  f.telemetry.validFrames = 3200;
+  f.telemetry.sensorsAvailable = SENSOR_BATTERY;
+  f.telemetry.flags = TELEMETRY_BRIDGE_IN_CONTROL | TELEMETRY_BRIDGE_LINK_UP | TELEMETRY_BRIDGE_GAMEPAD |
+                      TELEMETRY_BATTERY_LOW;
+  f.telemetry.bridgeValidFrames = 3200;
+  f.telemetry.windowMinVoltageMv = 6050;
+  f.telemetry.windowMaxCurrentMa = 140;
+  f.telemetry.batteryMv = 6980;
+  addFrame(t, "telemetry_low_battery", f);
+
   f = frame(FrameType::CalibrationSet, 1);
   f.calibrationSet = {1, 0, 9000, 500, 2500, 0};
   addFrame(t, "calibration_set_default_joint0", f);
