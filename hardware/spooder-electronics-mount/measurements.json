@@ -1,0 +1,56 @@
+{
+  "FRAME_FLOOR_INSERT_X": {
+    "value": 12.86,
+    "unit": "mm",
+    "status": "reference",
+    "source": "Frame Top.stl: the four floor insert holes' centroids in its height map, at (±x, ±y); v1's FRAME_FLOOR_INSERTS"
+  },
+  "FRAME_FLOOR_INSERT_Y": {
+    "value": 19.06,
+    "unit": "mm",
+    "status": "reference",
+    "source": "Frame Top.stl, as FRAME_FLOOR_INSERT_X"
+  },
+  "FRAME_FLOOR_Z": {
+    "value": 20.0,
+    "unit": "mm",
+    "status": "reference",
+    "source": "Frame Top.stl: its second level of upward faces (the recessed floor); v1's FRAME_FLOOR_Z"
+  },
+  "FRAME_RING_INSERT_X": {
+    "value": 20.0,
+    "unit": "mm",
+    "status": "reference",
+    "source": "Frame Top.stl: the four ring insert holes' centroids in its height map, at (±x, ±y); v1's FRAME_RING_INSERTS"
+  },
+  "FRAME_RING_INSERT_Y": {
+    "value": 73.0,
+    "unit": "mm",
+    "status": "reference",
+    "source": "Frame Top.stl, as FRAME_RING_INSERT_X"
+  },
+  "FRAME_RING_TOP_Z": {
+    "value": 25.75,
+    "unit": "mm",
+    "status": "reference",
+    "source": "Frame Top.stl: its upward faces' highest z (the raised ring's top); v1's FRAME_RING_Z"
+  },
+  "KEEP_CLEAR_R": {
+    "value": 78.8,
+    "unit": "mm",
+    "status": "reference",
+    "source": "the spec's \"Fit to the frame and the legs\": nothing on the legs comes nearer than r 81.8 above the frame top, less a 3 mm margin"
+  },
+  "KEEP_CLEAR_TAB_X": {
+    "value": 24.0,
+    "unit": "mm",
+    "status": "reference",
+    "source": "the spec's \"Fit to the frame and the legs\": the front and rear tabs, |x| <= 24"
+  },
+  "KEEP_CLEAR_TAB_Y": {
+    "value": 79.0,
+    "unit": "mm",
+    "status": "reference",
+    "source": "the spec's \"Fit to the frame and the legs\": the front and rear tabs, |y| <= 79"
+  }
+}

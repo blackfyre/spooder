@@ -1,0 +1,7 @@
+[
+ {"comment": "Hand-written expectations, run on the finished design (check.py: run checks.json --open). Kept apart from mount.json, whose expectations export-script rewrites. Minimums and maximums cannot be expectations: they are check.py's."},
+ {"expect": {"feature": "frame-ring-top", "status": "ok"}},
+ {"expect": {"feature": "frame-floor", "status": "ok"}},
+ {"expect": {"query": {"query": "datum", "uid": "F1"}, "result": {"origin": [0, 0, 25.75]}}},
+ {"expect": {"query": {"query": "datum", "uid": "F2"}, "result": {"origin": [0, 0, 20.0]}}}
+]

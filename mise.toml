@@ -212,17 +212,20 @@ run = [
   "build/bridge-screenshots/bridge-screenshots docs/images",
 ]
 
-# The electronics mount (hardware/spooder-electronics-mount): build123d
-# scripts run with uv, each locked in its <script>.lock. cad checks the
-# reference data, runs the unit tests, then checks the parts and writes their
-# print and CAD files only if every check passes.
+# The electronics mount (hardware/spooder-electronics-mount): a MitCad design
+# replayed from its committed script (mount.json) with the MitCad that
+# tools/mitcad.sh pins, checked by check.py (uv, locked in check.py.lock).
+# cad runs the tests, then builds and checks the design and writes its print
+# and CAD files and layout.json only if every check passes.
 [tasks.cad]
-description = "Check the electronics mount and write its print (STL, 3MF) and STEP files"
+description = "Build the electronics mount in MitCad (tools/mitcad.sh), check it, and write its print (STL, 3MF) and STEP files and layout.json"
 dir = "hardware/spooder-electronics-mount"
+# check.py runs every MitCad step itself (mount.json, export-script --check,
+# finish.json, checks.json, the checks, the staged export and its re-read),
+# so that nothing is written unless all of them pass.
 run = [
-  "uv run --locked --quiet --script reference_check.py",
-  "uv run --locked --quiet --script build.py --test",
-  "uv run --locked --quiet --script build.py",
+  "uv run --locked --quiet --script check.py --test",
+  "uv run --locked --quiet --script check.py",
 ]
 
 [tasks.cad-reference]
@@ -252,9 +255,9 @@ run = [
 ]
 
 [tasks.cad-preview]
-description = "Render the electronics mount on the frame top to hardware/spooder-electronics-mount/images"
+description = "Render the electronics mount's named views (MitCad) to hardware/spooder-electronics-mount/images"
 dir = "hardware/spooder-electronics-mount"
-run = "uv run --locked --quiet --script preview.py"
+run = "uv run --locked --quiet --script check.py --preview"
 
 [tasks.virtual-robot-run]
 description = "Build and run the virtual robot, its USB port linked at build/virtual-robot/usb"

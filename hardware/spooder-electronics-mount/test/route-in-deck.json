@@ -1,0 +1,309 @@
+[
+ {
+  "comment": "Bad: a reserved route runs through the deck."
+ },
+ {
+  "cmd": "add_parameter",
+  "name": "FRAME_RING_TOP_Z",
+  "value": "25.75 mm",
+  "group": "measurements"
+ },
+ {
+  "cmd": "add_parameter",
+  "name": "FRAME_FLOOR_Z",
+  "value": "20.0 mm",
+  "group": "measurements"
+ },
+ {
+  "cmd": "add_parameter",
+  "name": "KEEP_CLEAR_R",
+  "value": "78.8 mm",
+  "group": "measurements"
+ },
+ {
+  "cmd": "add_parameter",
+  "name": "KEEP_CLEAR_TAB_X",
+  "value": "24.0 mm",
+  "group": "measurements"
+ },
+ {
+  "cmd": "add_parameter",
+  "name": "KEEP_CLEAR_TAB_Y",
+  "value": "79.0 mm",
+  "group": "measurements"
+ },
+ {
+  "cmd": "add_parameter",
+  "name": "FRAME_RING_INSERT_X",
+  "value": "20.0 mm",
+  "group": "measurements"
+ },
+ {
+  "cmd": "add_parameter",
+  "name": "FRAME_RING_INSERT_Y",
+  "value": "73.0 mm",
+  "group": "measurements"
+ },
+ {
+  "cmd": "add_parameter",
+  "name": "FRAME_FLOOR_INSERT_X",
+  "value": "12.86 mm",
+  "group": "measurements"
+ },
+ {
+  "cmd": "add_parameter",
+  "name": "FRAME_FLOOR_INSERT_Y",
+  "value": "19.06 mm",
+  "group": "measurements"
+ },
+ {
+  "cmd": "create_appearance",
+  "id": "petg-black",
+  "name": "PETG black",
+  "class": "fdm_plastic",
+  "base_color": [
+   0.03,
+   0.03,
+   0.03
+  ]
+ },
+ {
+  "cmd": "create_appearance",
+  "id": "petg-orange",
+  "name": "PETG orange",
+  "class": "fdm_plastic",
+  "base_color": [
+   0.95,
+   0.42,
+   0.05
+  ]
+ },
+ {
+  "comment": "The deck: a disc on the ring's top with a clear M3 hole at each of the frame's inserts."
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "construction_plane",
+   "definition": {
+    "type": "offset",
+    "plane": "xy",
+    "distance": "FRAME_RING_TOP_Z"
+   }
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "cylinder",
+   "plane": "F1",
+   "center": [
+    0,
+    0
+   ],
+   "diameter": 154,
+   "height": 3,
+   "operation": "new_body"
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "cylinder",
+   "plane": "xy",
+   "center": [
+    20.0,
+    73.0
+   ],
+   "diameter": 3.4,
+   "height": 100,
+   "operation": "cut",
+   "participants": [
+    "F2.b0"
+   ]
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "cylinder",
+   "plane": "xy",
+   "center": [
+    -20.0,
+    73.0
+   ],
+   "diameter": 3.4,
+   "height": 100,
+   "operation": "cut",
+   "participants": [
+    "F2.b0"
+   ]
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "cylinder",
+   "plane": "xy",
+   "center": [
+    20.0,
+    -73.0
+   ],
+   "diameter": 3.4,
+   "height": 100,
+   "operation": "cut",
+   "participants": [
+    "F2.b0"
+   ]
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "cylinder",
+   "plane": "xy",
+   "center": [
+    -20.0,
+    -73.0
+   ],
+   "diameter": 3.4,
+   "height": 100,
+   "operation": "cut",
+   "participants": [
+    "F2.b0"
+   ]
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "cylinder",
+   "plane": "xy",
+   "center": [
+    12.86,
+    19.06
+   ],
+   "diameter": 3.4,
+   "height": 100,
+   "operation": "cut",
+   "participants": [
+    "F2.b0"
+   ]
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "cylinder",
+   "plane": "xy",
+   "center": [
+    -12.86,
+    19.06
+   ],
+   "diameter": 3.4,
+   "height": 100,
+   "operation": "cut",
+   "participants": [
+    "F2.b0"
+   ]
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "cylinder",
+   "plane": "xy",
+   "center": [
+    12.86,
+    -19.06
+   ],
+   "diameter": 3.4,
+   "height": 100,
+   "operation": "cut",
+   "participants": [
+    "F2.b0"
+   ]
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "cylinder",
+   "plane": "xy",
+   "center": [
+    -12.86,
+    -19.06
+   ],
+   "diameter": 3.4,
+   "height": 100,
+   "operation": "cut",
+   "participants": [
+    "F2.b0"
+   ]
+  }
+ },
+ {
+  "cmd": "rename_body",
+  "uid": "F2.b0",
+  "name": "deck"
+ },
+ {
+  "cmd": "set_body_appearance",
+  "uid": "F2.b0",
+  "appearance": "petg-black"
+ },
+ {
+  "cmd": "set_print_bed_face",
+  "uid": "F2.b0",
+  "face": "F2:bottom"
+ },
+ {
+  "cmd": "create_component",
+  "name": "reference"
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": "xy",
+   "corner": [
+    -30,
+    -50
+   ],
+   "length": 10,
+   "width": 100,
+   "height": 5,
+   "operation": "new_body"
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "move",
+   "bodies": [
+    "F11.b0"
+   ],
+   "copy": false,
+   "transform": {
+    "type": "translate_xyz",
+    "x": 0,
+    "y": 0,
+    "z": 27.0
+   }
+  }
+ },
+ {
+  "cmd": "rename_body",
+  "uid": "F11.b0",
+  "name": "zone/route-test"
+ },
+ {
+  "cmd": "set_body_visible",
+  "uid": "F11.b0",
+  "visible": false
+ },
+ {
+  "cmd": "activate_component",
+  "component": "C0"
+ }
+]

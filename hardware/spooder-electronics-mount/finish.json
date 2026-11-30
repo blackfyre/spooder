@@ -1,0 +1,10 @@
+[
+ {"comment": "What MitCad's script export leaves out of mount.json (task 1.0: appearances, bodies' appearances and visibility, print bed faces and named views are omitted or dropped), added after mount.json is built. Hand-written; keep it in step with the bodies of mount.json."},
+ {"comment": "The two filament colours. A printed body or inlay has one of them (check.py: black or orange only)."},
+ {"cmd": "create_appearance", "id": "petg-black", "name": "PETG black", "class": "fdm_plastic", "base_color": [0.03, 0.03, 0.03]},
+ {"cmd": "create_appearance", "id": "petg-orange", "name": "PETG orange", "class": "fdm_plastic", "base_color": [0.95, 0.42, 0.05]},
+ {"comment": "The views mise run cad-preview renders, centred on the frame top (r 78.8 keep-clear region, ring top at z 25.75)."},
+ {"cmd": "add_named_view", "name": "top", "eye": [0, 0, 400], "target": [0, 0, 25.75], "up": [0, 1, 0], "height": 180},
+ {"cmd": "add_named_view", "name": "iso", "eye": [260, -260, 240], "target": [0, 0, 40], "up": [0, 0, 1], "height": 200},
+ {"cmd": "add_named_view", "name": "underside", "eye": [0, 0, -400], "target": [0, 0, 20], "up": [0, 1, 0], "height": 180}
+]

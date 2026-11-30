@@ -1,0 +1,18 @@
+[
+  {"comment":"The timeline of a design as a script, made by MitCad's export_script: 2 features. Run it on an empty design (mitcad-cli run, or Run Script in the application)."},
+  {"activate":false,"cmd":"create_component","name":"reference"},
+  {"cmd":"add_parameter","expression":"12.86 mm","group":"measurements","name":"FRAME_FLOOR_INSERT_X","unit":"mm"},
+  {"cmd":"add_parameter","expression":"19.06 mm","group":"measurements","name":"FRAME_FLOOR_INSERT_Y","unit":"mm"},
+  {"cmd":"add_parameter","expression":"20.0 mm","group":"measurements","name":"FRAME_FLOOR_Z","unit":"mm"},
+  {"cmd":"add_parameter","expression":"20.0 mm","group":"measurements","name":"FRAME_RING_INSERT_X","unit":"mm"},
+  {"cmd":"add_parameter","expression":"73.0 mm","group":"measurements","name":"FRAME_RING_INSERT_Y","unit":"mm"},
+  {"cmd":"add_parameter","expression":"25.75 mm","group":"measurements","name":"FRAME_RING_TOP_Z","unit":"mm"},
+  {"cmd":"add_parameter","expression":"78.8 mm","group":"measurements","name":"KEEP_CLEAR_R","unit":"mm"},
+  {"cmd":"add_parameter","expression":"24.0 mm","group":"measurements","name":"KEEP_CLEAR_TAB_X","unit":"mm"},
+  {"cmd":"add_parameter","expression":"79.0 mm","group":"measurements","name":"KEEP_CLEAR_TAB_Y","unit":"mm"},
+  {"comment":"frame-ring-top"},
+  {"cmd":"add_feature","component":"C1","def":{"definition":{"distance":"FRAME_RING_TOP_Z","plane":"xy","type":"offset"},"type":"construction_plane"},"name":"frame-ring-top","uid":"F1"},
+  {"comment":"frame-floor"},
+  {"cmd":"add_feature","component":"C1","def":{"definition":{"distance":"FRAME_FLOOR_Z","plane":"xy","type":"offset"},"type":"construction_plane"},"name":"frame-floor","uid":"F2"},
+  {"expect":{"bodies":0}}
+]

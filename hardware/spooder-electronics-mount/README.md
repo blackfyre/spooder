@@ -1,28 +1,25 @@
 # Spooder electronics mount
 
-Spooder's own printed mount for its electronics on the frame top: a deck screwed to the frame's inserts, a cover, corner bumpers and small holders. It is generated as code and checked before export (the `spooder-printed-parts` skill); the OpenSpec change `add-electronics-mount` describes it.
+Spooder's own printed mount for its electronics on the frame top. Version 2 (the OpenSpec change `electronics-mount-v2`) is built in MitCad and replaces v1 here; v1, generated with build123d, is whole at the tag `v1.0.0` (`git checkout v1.0.0 -- hardware/spooder-electronics-mount`).
 
-The sizes are nominal until the bought parts are measured: read "Measure before printing" below before printing anything.
+**State:** the MitCad toolchain and the checks are in place and the design holds only the frame top's reference and the named measurements, so `print/` and `step/` are empty. The sections from "Parts and colours" on still describe v1 until the v2 layout replaces them (the change's tasks 3 to 10).
 
 | File | What it is |
 |---|---|
-| `measurements.py` | every size, as a named constant with its source in a comment |
-| `reference_check.py` | re-derives the reference data in `measurements.py` from the frame top STL, the T-Display STEP model and the Servo 2040 drawing, and fails on any mismatch |
-| `build.py` | generates the parts, runs every check, and only when all pass writes the print and CAD files, re-reads them, and only then moves them into `print/` and `step/` |
-| `layout.py` | the layout: where each held part sits, the deck with its stops, standoffs, the XT60's cradle, the cover's posts and the holders' pockets, the spacers under it, the cover with the bumpers' rails, the bumpers, the loose holders (the LM2596's standoffs, the IMU's pad, the fans' holders, the T-Display's holder), the cable routes with the terminals they reach, the slots, tie holes, wire entry and pass-through, the vents, the fan positions, the air channel and the screws |
-| `model.py` | the part set's model (printed parts, held parts, cable routes and their terminals, deck openings, screws, the air channel, vents, fan positions, the IMU's pad) and geometry helpers such as `box()`, `turned()` and `teardrop()` |
-| `checks.py` | the checks, each rule's number named with its source |
-| `export.py` | the export, and the re-reading of what it wrote |
-| `preview.py` | renders the assembly on the frame top to `images/`: open (`assembly.png`, `top.png`) and closed (`closed.png`); and each part in its print orientation on a build plate (`images/print/<part>.png`) |
-| `test_build.py` | shows each check failing on a bad shape and passing on a good one, tests the export, and tests the layout as built |
-| `test_measurements.py` | checks that every constant has a source and that the table below lists each nominal value |
+| `mount.json` | the design: a MitCad command script that `mitcad cli run` replays on an empty design (parameters, features, components). The source of truth: an edit made in MitCad reaches the files only once `mitcad cli export-script <design> mount.json` writes it back |
+| `finish.json` | what MitCad's script export leaves out, added after `mount.json`: the two filament appearances, each part's appearance and print bed face, the reference bodies' visibility and the named views |
+| `checks.json` | hand-written expectations run on the finished design |
+| `measurements.json` | every named measurement: value, unit, status (`measured`, `nominal` or `reference`) and source; each equals the design's parameter of its name (group `measurements`) |
+| `check.py` | builds the design with the MitCad that `tools/mitcad.sh` pins, checks it, and only when every check passes exports each distinct part once to a staging folder, re-reads every file, and then replaces `print/` and `step/` and writes `layout.json`; `--test` runs its tests on the designs in `test/`, `--preview` renders the named views |
+| `test/` | small designs the tests build: each check's bad design and its good twin |
+| `layout.json` | the mount's published description for the assembly and the assembly guide: each part's files, colours and copies' placements (design.md of `electronics-mount-v2`, "`layout.json` schema") |
 
-The scripts pin their dependencies inline (build123d, numpy, trimesh, matplotlib and, for the reference check, pillow), locked in `<script>.lock` by `uv lock --script`:
+`check.py` pins numpy and trimesh inline, locked in `check.py.lock` (`uv lock --script check.py`). MitCad is fetched and checked by `tools/mitcad.sh` (or `MITCAD=/path/to/AppImage`):
 
 ```sh
-mise run cad          # reference check, unit tests, then build.py: check and write
-mise run cad-preview  # images/assembly.png, images/top.png, images/closed.png and images/print/*.png
-uv run --locked --quiet --script hardware/spooder-electronics-mount/build.py --check  # check, write nothing
+mise run cad          # check.py --test, then check.py: build, check, write
+mise run cad-preview  # images/top.png, images/iso.png, images/underside.png
+uv run --locked --quiet --script hardware/spooder-electronics-mount/check.py --check  # build and check, write nothing
 ```
 
 ## Parts and colours
