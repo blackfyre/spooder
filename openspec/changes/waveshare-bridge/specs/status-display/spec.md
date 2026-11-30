@@ -53,11 +53,11 @@ Every page SHALL show a status strip that names, in words: an active emergency s
 - **THEN** it shows no gamepad and no gamepad battery level, since the bridge has no gamepad
 
 ### Requirement: Start-up sequence
-At power-up the screen SHALL show the Spooder logo, then a start-up log of the bridge's set-up steps, for no more than 3 seconds in total, and then the status screen. The start-up log SHALL begin with the bridge's build identity (see the build-identity capability). Command frames SHALL be sent throughout. If emergency stop becomes active during the sequence, the status screen SHALL be shown at once.
+At power-up the screen SHALL show the Spooder logo, then a start-up log of the bridge's set-up steps, for no more than 3 seconds in total, and then the status screen. The start-up log SHALL begin with the bridge's build identity (see the build-identity capability). Command frames SHALL be sent throughout. If the commanded emergency stop (the one the command frames carry) becomes active during the sequence, the status screen SHALL be shown at once; the robot's latched emergency-stop fault alone does not cut the sequence short.
 
 #### Scenario: Normal power-up
 - **WHEN** the bridge powers up
-- **THEN** the logo is shown, then the start-up log, and the status screen appears within 3 seconds
+- **THEN** the logo is shown, then the start-up log, and the status screen appears within 3 seconds of the logo appearing
 
 #### Scenario: Build shown at start-up
 - **WHEN** the start-up log is shown
@@ -89,9 +89,13 @@ The link page SHALL show, while the link is up: the frames the robot's decoder a
 - **WHEN** no handheld has joined
 - **THEN** the link page shows the network name and the password to join with, and no handheld connected
 
-### Requirement: The emergency stop shown is the one the command frames carry
+### Requirement: The emergency stops shown
 
-The emergency stop the bridge screen shows SHALL be the emergency stop the bridge's command frames carry, computed by the same rule: in WiFi drive the handheld's emergency-stop flag, kept through a lapse; in setup mode none. The screen SHALL take it from the same snapshot of the link state as the telemetry it shows with it, never by combining values read at different times.
+The bridge screen SHALL show two sources of the emergency stop, and no other:
+- the commanded emergency stop, which SHALL be the emergency stop the bridge's command frames carry, computed by the same rule: in WiFi drive the handheld's emergency-stop flag, kept through a lapse; in setup mode none;
+- the robot's latched emergency-stop fault, while fresh telemetry reports it.
+
+The status strip SHALL name the emergency stop while either is active. The setup screen's e-stop line SHALL show `E-STOP` while fresh telemetry reports the fault latched, `E-stop: off` while fresh telemetry reports it clear, and `E-stop: --` while no fresh telemetry has arrived. The screen SHALL take the commanded emergency stop from the same snapshot of the link state as the telemetry it shows with it, never by combining values read at different times.
 
 #### Scenario: Handheld emergency stop in WiFi drive
 
@@ -112,6 +116,21 @@ The emergency stop the bridge screen shows SHALL be the emergency stop the bridg
 
 - **WHEN** the handheld clears its emergency-stop flag and the robot keeps its emergency-stop fault latched
 - **THEN** the command frames no longer carry the emergency stop, and the status strip keeps naming the emergency stop while fresh telemetry reports the fault latched, until a fault clear
+
+#### Scenario: Robot's e-stop fault in setup mode
+
+- **WHEN** the bridge is in setup mode and fresh telemetry reports the emergency-stop fault latched (an e-stop from the USB link)
+- **THEN** the command frames carry no emergency stop, and the setup screen's e-stop line shows `E-STOP` until telemetry reports the fault cleared, then `E-stop: off`
+
+#### Scenario: Setup screen without telemetry
+
+- **WHEN** the bridge is in setup mode and no fresh telemetry has arrived
+- **THEN** the setup screen's e-stop line shows `E-stop: --`
+
+## RENAMED Requirements
+
+- FROM: `### Requirement: The emergency stop shown is the one the command frames carry`
+- TO: `### Requirement: The emergency stops shown`
 
 ## REMOVED Requirements
 

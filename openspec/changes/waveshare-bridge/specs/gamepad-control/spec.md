@@ -88,19 +88,26 @@ While L2 is held, the gamepad mapping SHALL map `a`, `b`, `x`, `y` and R2 to ges
 - **WHEN** L2 is held and `b` is pressed
 - **THEN** one wiggle request is made and the stick mode is not toggled
 
+### Requirement: Controller connection
+While the mapping's controller is not connected, the gamepad mapping SHALL request Sleep with zero translate and rotate, and report that no controller is connected. When the controller connects, the requested mode SHALL start as Stand, and the height, speed, gait and stride settings SHALL be kept from before. Both implementations of the mapping SHALL pass the shared golden steps for it.
+
+#### Scenario: Gamepad disconnects while walking
+- **WHEN** the controller disconnects while the requested mode is Walk
+- **THEN** the desired state requests Sleep with zero input and reports no controller connected
+
+#### Scenario: Reconnect
+- **WHEN** the controller reconnects
+- **THEN** the requested mode is Stand and the previous height, speed, gait and stride are kept
+
 ## REMOVED Requirements
 
 ### Requirement: Supported controllers
 **Reason**: Bluetooth drive and Bluepad32 are removed from the bridge; the TrimUI handheld, in WiFi drive, replaces the Bluetooth gamepad.
 **Migration**: Drive the robot with the handheld (`Spooder.pak`) through the bridge's WiFi drive, or with the desktop calibrator on USB. A Bluetooth gamepad needs the v1.0.0 bridge firmware on a TTGO T-Display.
 
-### Requirement: Controller connection
-**Reason**: It described the bridge's behaviour around a Bluetooth gamepad's connection, which no longer exists. In WiFi drive the controller's presence is the handheld session (wifi-drive: handheld liveness), which requests Sleep with no controller when the session lapses.
-**Migration**: None: wifi-drive's handheld liveness and counter translation cover the controller's arrival and departure.
-
 ### Requirement: Bridge emergency-stop button
-**Reason**: The bridge's e-stop button is not carried over to the Waveshare board: the handheld's emergency stop stops the robot while it is driven, and the inline servo power switch cuts the servos at the robot.
-**Migration**: Stop the robot with the handheld's emergency stop (Select + Start), the USB link's emergency stop, or the servo power switch.
+**Reason**: The bridge's e-stop button is not carried over to the Waveshare board: the handheld's emergency stop stops the robot while it is driven, and the battery's XT60 plug at the robot cuts all power (and, once `electronics-mount-v2` is fitted, its servo power switch cuts the servos).
+**Migration**: Stop the robot with the handheld's emergency stop (Select + Start), the USB link's emergency stop, or by pulling the battery's XT60 plug (the servo power switch, once `electronics-mount-v2` is fitted).
 
 ### Requirement: Rumble feedback
 **Reason**: It rumbled the Bluetooth gamepad, which is no longer supported. The handheld's sound feedback (handheld-controller: sound feedback) gives the operator the same events.

@@ -24,10 +24,11 @@ The bridge moves from the TTGO T-Display (ESP32, 240×135 screen, 4 MB flash, mi
 ### Modified Capabilities
 
 - `bridge-build`: the boot-mode requirement names two boot modes; a new requirement checks the built board configuration (ESP32-S3, 16 MB flash, octal PSRAM, USB-Serial-JTAG console, no Bluetooth).
+- `diagnostics-telemetry`, `pose-telemetry`: the bridge-compatibility scenarios name WiFi drive and setup mode, not Bluetooth drive; the bridge link state reports a connected controller, not a paired gamepad.
 - `controller-link`: the physical link on the bridge moves to GPIO17 (TX) and GPIO18 (RX) on the board's J8 header.
-- `gamepad-control`: Supported controllers, Controller connection, Bridge emergency-stop button and Rumble feedback are removed; Stick modes, Input mapping, Stick dead zone and Gesture layer describe the shared mapping rather than the bridge.
+- `gamepad-control`: Supported controllers, Bridge emergency-stop button and Rumble feedback are removed; Stick modes, Input mapping, Stick dead zone, Gesture layer and Controller connection describe the shared mapping rather than the bridge.
 - `setup-portal`: setup mode entered with the BOOT button from WiFi drive and left into WiFi drive; no Bluetooth at all; setup mode's safety without a bridge e-stop button.
-- `status-display`: no gamepad or stick mode on the pages; the drive mode switch notice is removed; the emergency stop shown is the handheld's; the BOOT button pages; the screen fills the 480×320 panel.
+- `status-display`: no gamepad or stick mode on the pages; the drive mode switch notice is removed; the emergency stop shown is the handheld's, or the robot's latched fault; the BOOT button pages; the screen fills the 480×320 panel.
 - `wifi-drive`: the drive mode switch is removed and WiFi drive starts at every power-up; the emergency stop in WiFi drive is the handheld's flag alone.
 - `virtual-robot`: the virtual bridge's `estop` command no longer stands for a GPIO35 button.
 
