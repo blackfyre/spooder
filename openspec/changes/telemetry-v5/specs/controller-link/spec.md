@@ -94,7 +94,7 @@ The reported value SHALL be the newest control tick's reading. The robot SHALL r
 
 #### Scenario: Pack measured
 - **WHEN** the robot is built with the divider on A2 and a 2S pack at 7.40 V is connected
-- **THEN** telemetry reports the battery voltage within 2 % of 7.40 V, as measured with a multimeter at the pack
+- **THEN** telemetry reports the battery voltage within 0.10 V (0.05 V per cell) of 7.40 V, as measured with a multimeter at the pack, with the divider ratio trimmed in the build configuration where the untrimmed ratio misses it
 
 #### Scenario: No pack on USB power
 - **WHEN** the robot is built with the divider and runs on USB power with no pack connected

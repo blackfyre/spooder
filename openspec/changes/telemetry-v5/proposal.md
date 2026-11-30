@@ -35,18 +35,18 @@ None.
 - `status-display`: the power history keeps the window extremes and states its sampling, the drive-bar held extremes follow the window extremes, and the link page's healthy rates change.
 - `desktop-calibrator`: the telemetry view shows the battery voltage, the supply charts and held lines use the window extremes, a battery chart is added, and the CSV export's row rate changes.
 - `robot-console`: the frame view's telemetry line shows the window extremes.
-- `virtual-robot`: the stepped-timing scenario changes to the 40 ms telemetry period.
+- `virtual-robot`: the stepped-timing scenario changes to the 40 ms telemetry period, and the virtual bridge's sustained-flood scenario to the robot's telemetry rate.
 - `link-fuzzing`: the decoder fuzz test is seeded from `protocol_v5.txt`.
 
 ## Impact
 
-- **Sequencing.** These deltas are written against the requirement text of these unarchived changes, so they must be archived first:
+- **Sequencing.** These deltas are written against the requirement text that four earlier changes introduced, and those changes are already archived (2026-11-30):
   - `add-bench-simulation`: Telemetry frames.
   - `body-stopped-telemetry`: Body run state in telemetry, and Fuzzed frame decoder.
   - `relay-pose-diagnostics`: pose and diagnostics on both links, and the Link page.
   - `add-wifi-drive`: the Link page.
 
-  Their code is already on `main`, and only their on-board tasks remain. `low-battery-shutdown` depends on this change. `handheld-session-log` logs version 5 frames. If `waveshare-bridge` lands after this change, it builds on these status-display requirements. See design.md, Sequencing.
+  `low-battery-shutdown` depends on this change. `handheld-session-log` logs version 5 frames. If `waveshare-bridge` lands after this change, it builds on these status-display requirements. See design.md, Sequencing.
 - **Robot code:**
   - `core/protocol`: the version, the telemetry layout and a new sensor bit.
   - `core/robot/robot_tick`: the schedule, the window extremes and the battery input.
@@ -56,10 +56,11 @@ None.
 - **Bridge code:**
   - `firmware/bridge/main/link.*`: the extremes of every received frame, kept for the display.
   - `firmware/bridge/main/display.cpp`.
-  - `core/status/power_history`, `core/status/status_screen` and their bridge-screenshot renders.
+  - `core/status/power_history` (with the window-extremes accumulator that the bridge's link task fills), `core/status/status_screen` and their bridge-screenshot renders.
 - **Desktop, handheld and tools:**
   - `desktop/internal/protocol`: the Go protocol, shared with the handheld through the module replace.
   - `desktop/internal/session`, `desktop/internal/ui` and `desktop/internal/console`.
+  - `desktop/handheld/internal/app`: the leave's sequence comparison, which the faster frames would otherwise wrap within its 3 s wait (design D9).
   - The desktop and handheld tests and end-to-end tests.
   - `tools/virtual-robot`.
 - **Tests:**

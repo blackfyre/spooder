@@ -157,14 +157,18 @@ flowchart LR
 - **Bench simulation.** `main.cpp` keeps passing the measured battery while the supply reading is modelled. This matches the controller-link requirement and `low-battery-shutdown`'s plan.
 - **Virtual robot.** It passes the battery as absent: it is a build without a divider, until `low-battery-shutdown` makes the battery settable.
 - **Spooder's own `power_limits.h`.** It stays unconfigured until the divider is wired to A2 (by the operator or `electronics-mount-v2`).
-- **Accuracy.** The ADC's LSB is 3.4 mV at the input scale. The error is dominated by the 3.3 V reference and the ADC's nonlinearity, not by the 0.1 % resistors. The 2 % figure in the spec is a judgement: 0.15 V at 7.4 V, or 0.074 V per cell, small against the 0.1 V-per-cell gap between `low-battery-shutdown`'s warning and shutdown levels. The on-board task measures the error against a multimeter. If it is larger, the configured ratio can absorb a measured correction.
+- **Accuracy.** The ADC's LSB is 3.4 mV at the input scale. The error is dominated by the 3.3 V reference and the ADC's nonlinearity, not by the 0.1 % resistors. The spec's tolerance is 0.05 V per cell (0.10 V at 7.40 V, about 1.4 %), the figure `low-battery-shutdown` requires of the same reading (its task 7.1), so that both changes accept the same board: half the 0.1 V-per-cell gap between that change's warning and shutdown levels. The on-board task measures the error against a multimeter. If it is larger, the configured ratio absorbs a measured correction (a trimmed ratio), and the task is repeated with it.
 
 ### D7. The bridge sees every frame
 
-- The link task folds each received telemetry frame's `windowMinVoltageMv` and `windowMaxCurrentMa` into two accumulators in `robot_link`, under the same lock that guards `Status`:
+- The accumulator is a hardware-free type in `core/status` (beside `power_history`): it folds a frame's `windowMinVoltageMv` and `windowMaxCurrentMa` in, and a take returns the lowest voltage and highest current folded since the previous take, and whether any frame was folded at all, then resets it. An empty accumulator has no extremes to give, never a sentinel value. Host tests in `test_power_history` check the fold, the take-and-reset and the empty take.
+- The link task folds each received telemetry frame into two such accumulators in `robot_link`, under the same lock that guards `Status`:
   - one for the power history;
   - one for the drive bars' held extremes.
-- `display::update` takes each accumulator, reading and resetting it, when it uses it. The 100 ms history sample and every `peak_hold` update therefore cover all the frames since the previous one, however late `loop()` ran.
+
+  `firmware/bridge/main/link.*` only holds them under the lock and calls the fold; it has no folding logic of its own.
+- `display::update` takes each accumulator when it uses it. The 100 ms history sample and every `peak_hold` update therefore cover all the frames since the previous one, however late `loop()` ran.
+- **No frame since the previous take.** While the link is up (telemetry less than 1 s old) a take can be empty: on the samples before a link loss is shown, or when several frames in a row are lost. The history sample then holds the newest telemetry frame's window extremes again, as today's sampling repeats the newest telemetry. `peak_hold` takes no new extreme: it only advances its hold and fall-back timers, so a repeated old frame does not keep a held extreme from falling back.
 - `power_history::Sample` keeps its size: `voltageMv` becomes the sample's lowest voltage, and `currentMa` its highest current. A column's range is the range of those. The window's MIN and MAX are the lowest of the sample minima and the highest of the sample maxima.
 - The drive page's numbers and bars stay the newest point values. Supply bands colour the point values as now, and the power page's MIN and MAX by their own band.
 - `SAMPLE_MS` stays 100 ms and `SAMPLE_COUNT` 600. The power page note becomes `100 MS EXTREMES · 60 S`, checked to fit by the screenshot render.
@@ -182,13 +186,14 @@ flowchart LR
 
 ### D9. Handheld pak
 
-- No requirement changes, and no code change beyond tests and fixtures:
+- No requirement changes. The code is unchanged but for the leave's comparison below:
   - The version comes from the shared protocol package.
   - `StaleAfter` stays 500 ms. It is a time, now about 12 frames.
   - `LeaveConfirmations` stays 2. It means two consecutive telemetry frames newer than the press, not a duration.
   - The frames-per-second display shows about 25 per type.
+- **The leave's comparison.** The robot numbers every frame on a link from one 8-bit counter, so the bridge link's 75 frames per second wrap its 128-frame half-range in about 1.7 s, less than the 3 s `LeaveTimeout` (at 30 frames per second it took 4.3 s). `leave.observe` (`desktop/handheld/internal/app/app.go`) compares each telemetry frame with the reference fixed at the press, so from about 1.7 s after the press no frame would count, and a fold that takes longer would always wait the full 3 s. The leave therefore advances its reference to every frame of the same baseline that it takes during the wait and that is newer than the reference, of any type, so the comparison is always with a frame at most a few frames old. A frame newer than the advanced reference is newer than every frame taken before the press, which is what the handheld-controller requirement asks; late frames still neither count nor break the run, and a renumbering still counts as after the press. A host test in `desktop/handheld/internal/app` confirms a leave whose Sleep arrives 2 s after the press, at 75 frames per second, without the full 3 s wait.
 - The udplink event queue (256) holds over 3 s of the 75 frames/s.
-- Tests and fixtures that assume 100 ms spacing (`feedback_test`, `receiver_test`, the end-to-end bridge test) move to 40 ms where the spacing matters to the test.
+- Tests and fixtures that assume 100 ms spacing (`feedback_test`, `receiver_test`, the end-to-end bridge test) move to 40 ms where the spacing matters to the test. The end-to-end sustained-flood test's 8 to 12 telemetry frames per second become 20 to 30 (virtual-robot, Virtual bridge in WiFi drive).
 
 ### D10. Golden file and fuzzing
 
@@ -215,13 +220,11 @@ flowchart TD
   hob[handheld-observations] --> hsl
 ```
 
-- **Archive before.** This change's deltas use the requirement text of four unarchived changes. Their code is on `main`, and only their on-board tasks remain. They must be archived (synced) before this change is archived:
+- **Archived before.** This change's deltas use requirement text that four earlier changes introduced, and all four were archived on 2026-11-30, so the main specs hold that text and `openspec validate telemetry-v5 --strict` passes with no refusal:
   - `add-bench-simulation`: Telemetry frames.
   - `body-stopped-telemetry`: Body run state in telemetry, and Fuzzed frame decoder.
   - `relay-pose-diagnostics`: pose and diagnostics on both links.
-  - `add-wifi-drive`: Link page.
-
-  `openspec validate --strict` passes now, but reports that archive would refuse the three MODIFIED requirements those changes introduce.
+  - `add-wifi-drive`: Link page (merged with `relay-pose-diagnostics`' text in the main spec when they were archived).
 - **Implementation order.** Implementation does not have to wait, since the code is already there.
 - **After this change.** `low-battery-shutdown` builds on D5 and D6 and on `protocol_v5.txt`. `handheld-session-log` records version 5 frames.
 - **`waveshare-bridge`.** It modifies controller-link's Physical link only, which is not touched here. If it lands after this change, it builds its screen on these status-display requirements. If it lands first, this change's bridge work targets the new board, and the sensor-line fit check moves to the 480×320 screen.
@@ -247,8 +250,7 @@ Rollback: flash both boards and install the pak from the v1.0.0 tag. A mismatche
 
 ## Open Questions
 
-- **Is 2 % right?** The 2 % accuracy is a judgement (D6). If the on-board measurement shows a larger systematic error, the fix is a measured ratio in the build configuration, not a design change.
+- **Is 0.05 V per cell reachable untrimmed?** The tolerance follows `low-battery-shutdown` (D6). If the on-board measurement shows a larger systematic error, the fix is a measured ratio in the build configuration, not a design change.
 - **What does an open A2 read?** A configured but unwired A2 floats with the pull off. Its reading is unknown until measured on the board (on-board task 9.3).
 - **Does the joint-speed chart need smoothing at 40 ms?** To be judged from use.
-- **Conflict between two open changes.** `add-wifi-drive` and `relay-pose-diagnostics` both MODIFY status-display's Link page from the same base. `relay-pose-diagnostics`' text lacks the WiFi drive lines, and `add-wifi-drive`'s keeps the 10 Hz scenario. Whichever archives last overwrites the other. This change's delta merges them: the WiFi drive text with the new rates. The two open changes should be archived with that merge in mind. Their own deltas are not touched here.
 - **Interpretation of the brief.** "Not fitted → reported as absent, not 0 V" is implemented as "not configured in the build → unavailable". A configured divider with no pack connected reports the measured voltage, close to 0 V, as `low-battery-shutdown` expects for its idle rule ("fitted but no pack").

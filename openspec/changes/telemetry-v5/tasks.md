@@ -2,7 +2,7 @@
 
 ## 0. Preconditions
 
-- [ ] 0.1 Before archiving this change, confirm that `add-bench-simulation`, `body-stopped-telemetry`, `relay-pose-diagnostics` and `add-wifi-drive` are archived (design, Sequencing). Archiving them is the operator's decision: if any is still open, surface it rather than archiving it here. Their two Link page texts need merging when they are archived. Verify that `openspec validate telemetry-v5 --strict` passes and no longer reports "Archive would refuse this delta".
+- [ ] 0.1 The four changes this one builds on are archived (design, Sequencing). Before archiving this change, verify that `openspec validate telemetry-v5 --strict` passes and reports no "Archive would refuse this delta".
 
 ## 1. Protocol version 5
 
@@ -41,7 +41,7 @@
   - the next window restarts;
   - a window refused on both links is not carried into the next frame;
   - the extremes bracket the point values in bench simulation.
-- [ ] 2.3 Add a `test/test_robot_tick` test of the lost-link path for a version mismatch: with the body walking under version 5 command frames on the bridge link, feed only version 4 command frames (otherwise valid, with the controller-connected flag set and Walk requested) for more than 1 s. Verify that the robot's discarded-frame count rises and its valid-frame count does not, that the command goes stale and the body is requested Sleep once the 1 s staleness time has passed, and that before 1 s it is still walking (controller-link, Link protocol version 5, scenario Mismatched versions).
+- [ ] 2.3 Add a `test/test_robot_tick` test of the lost-link path for a version mismatch: with the body walking under version 5 command frames on the bridge link, feed only version 4 command frames (otherwise valid, with the controller-connected flag set and Walk requested) for more than 1 s. Verify that the robot's discarded-frame count rises and its valid-frame count does not, that the command goes stale and the body is requested Sleep once the 1 s staleness time has passed, and that before 1 s it is still walking (controller-link, Body run state in telemetry, scenario Mismatched versions). In the same file, feed version 4 command frames with the controller-connected flag set and a mode request on the USB link while the bridge link drives: verify that USB never becomes the source in control, that the robot keeps following the bridge, and that the USB link's discarded-frame count rises (controller-link, Link protocol version 5, scenario Older calibrator on USB).
 - [ ] 2.4 In `firmware/servo2040/src/link.cpp`, replace the transmit-queue `static_assert`s with "report + telemetry + diagnostics fit" and "report + pose fit", and update the comment's byte counts (design D2). Verify with `mise run build` and `mise run build --serial`.
 
 ## 3. Battery voltage
@@ -56,11 +56,18 @@
 
 ## 4. Bridge
 
-- [ ] 4.1 In `firmware/bridge/main/link.*`, fold every received telemetry frame's window extremes into two accumulators, under the `Status` lock, with take-and-reset accessors: one for the power history and one for the held extremes (design D7). Verify with `mise run build-bridge`. The behaviour is checked through 4.2 and on the board in task 9.2.
+- [ ] 4.1 Add the window-extremes accumulator to `core/status` (design D7): fold a frame's window lowest voltage and highest current, and take-and-reset, which returns the extremes folded since the previous take and whether any frame was folded. Add it to the host tests' source list. In `firmware/bridge/main/link.*`, hold two of them under the `Status` lock and fold every received telemetry frame into both: one for the power history and one for the held extremes. Verify with `test/test_power_history` that:
+  - three frames folded between two takes, only the first holding the lowest voltage and only the second the highest current, give both extremes in the next take (status-display, scenario Frames while the screen is busy);
+  - a take resets the accumulator, so the next take holds only later frames;
+  - a take with no frame folded reports itself empty, with no extremes.
+
+  Verify the bridge with `mise run build-bridge`, and on the board in task 9.2.
 - [ ] 4.2 In `core/status/power_history`, make each sample the lowest voltage and the highest current that it is given, and have `display.cpp` feed it, and both `peak_hold`s, from the accumulators. Keep the drive page's values and bars at the newest point values. Verify with `test/test_power_history` and `test/test_status_screen` that:
   - a 9.89 A window extreme between two samples shows as the power page's MAX and in the trace;
   - three frames between two updates count in one sample;
-  - the drive-bar mark takes a 6.0 A extreme that arrived with a later 1.0 A frame.
+  - the drive-bar mark takes a 6.0 A extreme that arrived with a later 1.0 A frame;
+  - a sample due with an empty take holds the newest frame's extremes again (status-display, scenario No frame since the previous sample);
+  - an update with an empty take gives `peak_hold` no new extreme, so a 4.3 A mark falls back 3 s after its frame through a 0.9 s pause (status-display, scenario No frame between screen updates).
 - [ ] 4.3 In `core/status/status_screen`:
   - change the power page note to `100 MS EXTREMES · 60 S`;
   - show the battery as `BAT <V>V`, first on the drive page's sensor line, when `SENSOR_BATTERY` is set (design D5);
@@ -80,16 +87,17 @@
   Verify with Go tests in `desktop/internal/ui` and `desktop/internal/session`:
   - a 9.89 A window extreme is drawn and held;
   - an unavailable battery gives the chart's no-data text;
-  - a minute of 25 Hz samples exports about 1500 rows with the new header columns;
+  - a minute of 25 Hz samples exports about 1500 rows with the new header columns, and the battery cell is empty in rows whose `SENSOR_BATTERY` is clear and holds 7.40 V where it is set at 7400 mV;
+  - the telemetry view shows 7.40 V for a frame with `SENSOR_BATTERY` set and 7400 mV, and that no battery is measured for a frame with the bit clear (desktop-calibrator, Telemetry view scenarios);
   - samples 40 ms apart draw no gap and samples 200 ms apart draw one.
 - [ ] 5.2 In `desktop/internal/console`, print the window's lowest voltage and highest current, and the battery voltage when `SENSOR_BATTERY` is set, on the telemetry line. Verify with `desktop/internal/console` tests for the robot-console scenarios (Telemetry line, Battery reading).
 - [ ] 5.3 In `desktop/internal/wifiprobe`, update any rate or layout expectations that assume 10 Hz or a 32-byte telemetry payload. Verify with `go test ./internal/wifiprobe/...`.
 
 ## 6. Handheld and end-to-end tests
 
-- [ ] 6.1 In `desktop/handheld`, update the tests and fixtures that assume 100 ms frame spacing or version 4 (`feedback_test`, `receiver_test`, the `e2e` bridge test) where the spacing matters to the test. Keep `StaleAfter` and `LeaveConfirmations` (design D9). Verify that `mise run handheld-test` and `mise run handheld-build` pass.
+- [ ] 6.1 In `desktop/handheld`, update the tests and fixtures that assume 100 ms frame spacing or version 4 (`feedback_test`, `receiver_test`, the `e2e` bridge test) where the spacing matters to the test. Move `TestSustainedFlood`'s telemetry bounds from 8 to 12 to 20 to 30 frames in 1 s (virtual-robot, Virtual bridge in WiFi drive). Keep `StaleAfter` and `LeaveConfirmations` (design D9). In `desktop/handheld/internal/app`, advance the leave's reference to each newer frame taken during the wait (design D9, The leave's comparison), and add a test that feeds 75 frames per second of one baseline, with Sleep reported from 2 s after the press: verify that the leave is confirmed on the second Sleep frame, before `LeaveTimeout`. Verify that the existing leave tests (renumbering, rejoin, late frames) still pass, and that `mise run handheld-test` and `mise run handheld-build` pass.
 - [ ] 6.2 Run `mise run handheld-package`. Verify that the arm64 build and `build/handheld/Spooder.pak.zip` are produced.
-- [ ] 6.3 Update `desktop/e2e` (diagnostics "at about 10 Hz" and the rate expectations) to 25 Hz. Add a check that the virtual robot's telemetry reports the battery as unavailable. Verify that `mise run e2e` and `mise run e2e --wifi-bridge` pass, and that the WiFi bridge run shows no relay drops.
+- [ ] 6.3 Update `desktop/e2e` (diagnostics "at about 10 Hz" and the rate expectations) to 25 Hz. Add a check that the virtual robot's telemetry reports the battery as unavailable. Add a test that starts the virtual robot with `--stepped`, sends `step 10`, and verifies that robot time advanced by exactly 200 ms and that each link received five telemetry, five diagnostics and five pose frames (virtual-robot, Timing modes, scenario Stepped). Verify that `mise run e2e` and `mise run e2e --wifi-bridge` pass, and that the WiFi bridge run shows no relay drops.
 - [ ] 6.4 Run every verification gate: `mise run lint`, `mise run test`, `mise run build` (with and without `--serial`), `mise run build-bridge`, `mise run desktop-test`, `mise run desktop-build`, `mise run e2e`, `mise run handheld-test`, `mise run handheld-build` and `mise run handheld-package`. Verify that all pass.
 
 ## 7. Documentation
@@ -101,7 +109,7 @@
   - the `spooder-hardware-check` skill (flash both boards and reinstall the pak and calibrator together; reading the battery voltage);
   - the docs that describe the power page or the rates.
 
-  Verify that `grep -rn -E "now 4|VERSION = 4|Version = 4|protocol_v4|10 Hz|10 HZ" CLAUDE.md */CLAUDE.md desktop/CLAUDE.md .claude/skills docs` finds nothing stale.
+  Verify that `grep -rn -E "now 4|VERSION = 4|Version = 4|protocol_v4|10 Hz|10 HZ|100 ms|fifth tick|five ticks|about 30 by the bridge" --include="*.md" --exclude=CHANGELOG.md --exclude-dir=openspec --exclude-dir=external --exclude-dir=build --exclude-dir=worktrees .` (every `CLAUDE.md` at any depth, the skills and the docs) finds no stale rate or version text. A `100 ms` match that is not the telemetry period (the power page's sample interval, a switch debounce) stays.
 - [ ] 7.2 Add `CHANGELOG.md` entries under Unreleased:
   - the version 5 break, and flashing both boards together with the pak and the calibrator;
   - the 25 Hz rounds;
@@ -125,7 +133,7 @@
 - [ ] 9.2 On the bench supply, walk HOP. Verify that the bridge's power page MAX and the calibrator's current chart show the peaks above the point values (the 9.89 A class seen before). Verify that MIN shows the walking sag, and that the drive bar's mark holds the peak.
 - [ ] 9.3 Wire the divider (107 kΩ / 33.2 kΩ, both 0.1 %, 100 nF across the bottom) to J6 pin 8 (A2) and pin 16 (GND), and configure it in `power_limits.h`. Then verify:
   - with the divider configured, the diagnostics' mean and longest tick times, measured as in task 9.1 for 60 s standing and 60 s walking, stay within 50 µs of task 9.1's (which ran without it), and the longest stays well under the 20 ms period;
-  - with a 2S pack at rest, the reported battery voltage is within 2 % of a multimeter reading at the pack. Record the error; if it is larger, record the corrected ratio (design D6);
+  - with a 2S pack at rest, the reported battery voltage is within 0.10 V (0.05 V per cell) of a multimeter reading at the pack. Record the error; if it is larger, trim the ratio in `power_limits.h`, record it (design D6) and repeat;
   - on USB power with no pack, the voltage reads close to 0 V with the bit set;
   - in bench simulation, the reading is the measured one;
   - the supply voltage and current read the same with and without the divider configured, on the same supply;

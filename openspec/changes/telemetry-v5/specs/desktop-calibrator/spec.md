@@ -65,7 +65,7 @@ Each chart SHALL have one value axis. Charts of two or more series SHALL have a 
 - **THEN** the history starts empty
 
 ### Requirement: CSV export of the history
-The charts tab SHALL offer to save the kept history as a CSV file. The file SHALL have a header row naming the columns and their units, then one row per telemetry sample. Each row SHALL hold the sample's time, the telemetry values (the window extremes and the battery voltage included), the latest diagnostics and the joint speeds at that time. The app SHALL write the file whole, to a temporary file that it then renames. It SHALL write it in the user's downloads directory, or the home directory when there is none, and SHALL name the file it wrote.
+The charts tab SHALL offer to save the kept history as a CSV file. The file SHALL have a header row naming the columns and their units, then one row per telemetry sample. Each row SHALL hold the sample's time, the telemetry values (the window extremes and the battery voltage included, the battery voltage's cell empty in a sample with no battery measurement), the latest diagnostics and the joint speeds at that time. The app SHALL write the file whole, to a temporary file that it then renames. It SHALL write it in the user's downloads directory, or the home directory when there is none, and SHALL name the file it wrote.
 
 #### Scenario: Save
 - **WHEN** the operator saves the history after a minute of telemetry
