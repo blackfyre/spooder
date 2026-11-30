@@ -6,7 +6,7 @@ Spooder is firmware for a hexapod robot, derived from [Aecert's Hexapod V1](http
 
 A computer can speak the same link protocol on the robot's USB port, alongside the debug text, to calibrate, monitor, control and drive (from the keyboard) the robot without the bridge. Joint calibration can be changed live (in RAM) and exported as the compiled defaults. The desktop calibrator (`desktop/`, Go with a Gio UI) is that computer-side front-end.
 
-In the bridge's WiFi drive, the handheld drives the robot: a TrimUI Smart Pro running NextUI with the tool pak `Spooder.pak` (`desktop/handheld/`, a nested Go module with gabagool and SDL2), sending command frames over UDP and showing the robot's relayed frames and the link's quality. `spooder-wifi-probe` on a laptop stands in for it.
+In the bridge's WiFi drive, the handheld drives the robot: a TrimUI Smart Pro running NextUI with the tool pak `Spooder.pak` (`desktop/handheld/`, a nested Go module with gabagool and SDL2), sending command frames over UDP, showing the robot's relayed frames and the link's quality, and recording each run in a session log on its SD card (`splog`, converted to CSV by `spooder-log` on a computer). `spooder-wifi-probe` on a laptop stands in for it.
 
 Bench simulation (`core/robot/bench_sim`, spec `bench-simulation`) drives the real robot board end to end on USB alone, with no servo supply: a press of the USER button in the first 3 s after start-up enters it, servo output stays forced off until restart and protection, telemetry and the pose run on a modelled supply and servos (`core/robot/bench_model`, shared with the virtual robot). Telemetry flags it (`TELEMETRY_SIMULATED`), and the calibrator and the bridge screen show `SIM`.
 
