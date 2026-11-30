@@ -14,8 +14,9 @@ See proposal.md (Why) for the measurements behind the change.
 
 **Power sensing.**
 - `power_monitor::read` selects the current and voltage sense channels on the Servo 2040's analogue mux and reads the shared ADC (GPIO29).
-- The same mux addresses the six sensor inputs: `servo2040::SENSOR_1_ADDR` to `SENSOR_6_ADDR`, addresses 0b000 to 0b101.
-- pimoroni's `AnalogMux::configure_pulls` can put the RP2040's internal pull on the shared pin while an address is selected. pimoroni's sensor examples enable the pull-down.
+- The same mux addresses the six sensor inputs (`servo2040::SENSOR_1_ADDR` to `SENSOR_6_ADDR`), which stay free for the end stops.
+- The RP2040 has one ADC with an input selector: channels 0–2 are GPIO26–28 (J6's A0–A2), channel 3 is GPIO29, the mux output. pimoroni's `Analog` selects its channel on every read (`adc_select_input(pin − 26)`), and its constructor runs `adc_gpio_init` on its pin (digital input off, no pulls). The mux address lines (GPIO22/24/25) are separate from the ADC selector.
+- J6 today: GPIO26/27 are reserved for I²C1 (`add-body-sensing`), GPIO28 was planned as the IMU interrupt and GPIO19 is spare. By the user's decision (2026-11-30) GPIO28 becomes the battery divider (A2), and the IMU interrupt moves to GPIO19.
 
 **Bench simulation.**
 - In simulation, `main.cpp` hands the tick the modelled supply from `bench_model::Supply::read`, in place of `power_monitor::read()`.
@@ -120,32 +121,42 @@ See proposal.md (Why) for the measurements behind the change.
 ```mermaid
 flowchart LR
   pack[2S pack] --> top[107 kΩ 0.1 %]
-  top --> node((sensor input n))
+  top --> node((J6 pin 8, A2 / GPIO28))
   node --> bot[33.2 kΩ 0.1 %]
   node --> cap[100 nF]
-  bot --> gnd[GND]
+  bot --> gnd[J6 pin 16, GND]
   cap --> gnd
-  node --> mux[analogue mux address n-1]
-  mux --> adc[shared ADC GPIO29]
+  node --> ch2[ADC channel 2]
+  mux[analogue mux: current, voltage, sensors 1-6] --> ch3[ADC channel 3, GPIO29]
+  ch2 --> adc[RP2040 ADC]
+  ch3 --> adc
   adc --> pm[power_monitor::read]
   pm --> tick[robot_tick Inputs::battery]
 ```
 
-- **Configuration.** Two optional macros in `power_limits.h`, beside the limits: `SPOODER_BATTERY_SENSOR` (1–6, the Servo 2040's sensor header) and `SPOODER_BATTERY_DIVIDER_RATIO` (bottom ÷ (top + bottom)). `config.h` checks them:
+- **Pin (user decision).** The divider's output goes to A2 on J6 (pin 8, GPIO28, ADC channel 2), its ground to J6 pin 16. All six sensor inputs stay free for the end stops. GPIO26/27 stay I²C1 for `add-body-sensing`, whose IMU interrupt moves to GPIO19 (J6 pin 12, pimoroni `I2C_INT`).
+- **Configuration.** Two optional macros in `power_limits.h`, beside the limits: `SPOODER_BATTERY_ADC_PIN` (must be 28) and `SPOODER_BATTERY_DIVIDER_RATIO` (bottom ÷ (top + bottom)). `config.h` checks them:
   - both or neither, or the build fails;
-  - the sensor input from 1 to 6;
+  - the pin is 28: GPIO26/27 are I²C1, and GPIO29 is the mux output;
   - a ratio greater than 0 and less than 1.
 
-  Without them the battery is not measured, and telemetry reports it unavailable. `power_limits.example.h` documents the 107 kΩ / 33.2 kΩ / 100 nF divider: ratio 0.2368, full scale about 13.9 V at 3.3 V.
-- **Reading.** When the divider is configured, `power_monitor::read` selects `SENSOR_1_ADDR + n − 1` after the voltage channel, waits the mux's 10 µs settle, and averages 8 samples. It reads them through an `Analog` on the shared ADC whose gain is the ratio, as the voltage sense already does with its own gain. This adds about 30 µs to the power reading.
-- **No pull.** `configure_pulls` is not called for that address, so the pull stays off. The RP2040's internal pull-down (50–80 kΩ in its datasheet) would sit in parallel with the 33.2 kΩ bottom resistor and lower the ratio by a quarter to a third.
-- **Filtering.** The divider's source impedance is 25.3 kΩ. The 100 nF capacitor holds the node, so the mux's charge sharing has no visible effect, and it filters at about 63 Hz (τ ≈ 2.5 ms). That is fast enough for walking sag at 25 Hz.
+  Naming the pin, rather than only a "fitted" switch, keeps the configuration readable against the wiring and makes a wrong pin a build error. Without the macros the battery is not measured, GPIO28 is left as it is, and telemetry reports the battery unavailable. `power_limits.example.h` documents the 107 kΩ / 33.2 kΩ / 100 nF divider on A2: ratio 0.2368, full scale about 13.9 V at 3.3 V.
+- **Initialisation.** When configured, `power_monitor::setup` constructs an `Analog` on GPIO28 whose gain is the ratio. Its constructor runs `adc_gpio_init(28)`: digital input disabled, no pulls. A pull would sit in parallel with the 33.2 kΩ bottom resistor; the RP2040's 50–80 kΩ pull-down would lower the ratio by a quarter to a third.
+- **Switching inside the tick.** `power_monitor::read` keeps its order and adds the battery last:
+  1. the current (mux address 7, ADC channel 3), 8 samples;
+  2. the voltage (mux address 6, ADC channel 3), 8 samples;
+  3. the battery: the ADC selector moves to channel 2, one conversion is discarded, then 8 samples are averaged.
+
+  The mux selection is left at the voltage address, untouched by the battery read. Every `Analog` read selects its own channel, so the next tick's current and voltage reads are back on channel 3 whatever ran before. Nothing else uses the ADC (the sensor inputs are not read yet), and `power_monitor::read` runs on core 0 only, from `main.cpp` before `robot_tick::tick`, so no other code can switch the ADC in between. A future reader of the sensor inputs (the end stops) must use the same rule: select the channel on every read, from the same core.
+- **Settling.** The divider's source impedance is 25.3 kΩ. The RP2040 samples for 96 ADC clocks (2 µs), and its few-pF sample capacitor is charged from the 100 nF capacitor, so the node droops by about 0.005 % per conversion: no visible error. The discarded first conversion after the switch absorbs the ADC's own settling after a channel change (its input selector and the previous channel's residual charge). The RC filter of the divider (τ ≈ 2.5 ms, about 63 Hz) is fast enough for walking sag at 25 Hz.
+- **Budget.** The battery adds one channel switch, 9 conversions at 2 µs each and the averaging: about 20–25 µs per tick, against today's power reading of two mux settles (10 µs each) and 16 conversions. The whole power reading stays well under 100 µs of the 20 ms period. The on-board loop-time check (task 9.1) runs with the divider configured.
 - **Standing drain.** The divider takes about 53 µA from a plugged-in pack, which is negligible against the electronics' few hundred mA.
-- **Headroom.** A full 2S pack (8.4 V) puts 1.99 V on the input. A 3S pack (12.6 V) would still be within range.
+- **Headroom.** A full 2S pack (8.4 V) puts 1.99 V on A2. A 3S pack (12.6 V) would still be within range.
 - **Delivery to the tick.** The reading travels as `Inputs::battery` = `{present, voltageV}`, a type next to `protection::Reading` in `core/protection`. It is not a field of `protection::Reading`, so protection, its tests and `bench_model` stay unchanged. `low-battery-shutdown` decides how protection consumes it.
+- **Availability bit.** The bit stays `SENSOR_BATTERY` (D5). It describes a reading in the sensor-availability byte, not a sensor header, so the move to A2 does not rename it, and `low-battery-shutdown`'s references stay valid.
 - **Bench simulation.** `main.cpp` keeps passing the measured battery while the supply reading is modelled. This matches the controller-link requirement and `low-battery-shutdown`'s plan.
 - **Virtual robot.** It passes the battery as absent: it is a build without a divider, until `low-battery-shutdown` makes the battery settable.
-- **Spooder's own `power_limits.h`.** It stays unconfigured until the divider is wired (see Open Questions).
+- **Spooder's own `power_limits.h`.** It stays unconfigured until the divider is wired to A2 (by the operator or `electronics-mount-v2`).
 - **Accuracy.** The ADC's LSB is 3.4 mV at the input scale. The error is dominated by the 3.3 V reference and the ADC's nonlinearity, not by the 0.1 % resistors. The 2 % figure in the spec is a judgement: 0.15 V at 7.4 V, or 0.074 V per cell, small against the 0.1 V-per-cell gap between `low-battery-shutdown`'s warning and shutdown levels. The on-board task measures the error against a multimeter. If it is larger, the configured ratio can absorb a measured correction.
 
 ### D7. The bridge sees every frame
@@ -219,7 +230,8 @@ flowchart TD
 
 - [The 4 → 5 break strands a stale handheld pak or calibrator] → Both fail safe as a lost link, and their decoders count the rejected frames. The changelog and `spooder-hardware-check` say to flash both boards and reinstall the pak and calibrator together. The bridge screen already shows a lost link.
 - [The UART line goes from 16 % to 42 % load] → D2 shows that every tick fits the queue in steady state. A late tick can still have a frame refused, and it is dropped whole as now. The on-board task watches the bridge's and the robot's rejected rates for 60 s of walking.
-- [A configured but unwired sensor input floats with the pull off, and reads an arbitrary voltage] → The build configuration is the source of truth for "fitted". Spooder's `power_limits.h` enables the divider only once it is wired. The on-board task records what an open input reads. `low-battery-shutdown` decides how to treat an implausible reading.
+- [A configured but unwired A2 floats with the pull off, and reads an arbitrary voltage] → The build configuration is the source of truth for "fitted". Spooder's `power_limits.h` enables the divider only once it is wired. The on-board task records what an open input reads. `low-battery-shutdown` decides how to treat an implausible reading.
+- [The pack is plugged in while the Servo 2040's logic is unpowered: A2 is then above the RP2040's rail, and about 65 µA flows through the 107 kΩ resistor into the pin's clamp diode] → Small against the clamp's rating and limited by the resistor; in the v2 power chain the buck converter powers the logic whenever the pack is plugged in. The on-board task checks that the board does not come up partly powered from the divider.
 - [Bursty USB delivery makes the desktop's tighter gap rule show false gaps] → D8: checked end to end and on the board, with a fallback rule.
 - [Noisier joint-speed chart at 40 ms] → Accepted. The data is truer, and smoothing can come later.
 - [The sensor line overflows the 240-px screen] → Battery first, with the screenshot check (D5).
@@ -235,10 +247,8 @@ Rollback: flash both boards and install the pak from the v1.0.0 tag. A mismatche
 
 ## Open Questions
 
-- **Blocks apply: the divider against six end stops (user decision).** The Servo 2040 has six analogue sensor inputs. This change gives one of them to the battery divider (controller-link, Battery voltage sensing), while `electronics-mount-v2` plans routes for end-stop signals to the same header, and six end stops are planned. With the divider and six end stops fitted, one signal has no input: either the battery is not measured (and `low-battery-shutdown` is inactive) or one end stop is disconnected. Both cannot hold, and deferring the choice does not make them satisfiable. This change does not resolve it. The user decides, for example: five end stops; the divider on another ADC input (J6 GPIO26–28 are reserved for `add-body-sensing`); or end stops on digital inputs instead of the sensor header. Apply SHALL NOT start until the decision is recorded here and in `electronics-mount-v2` (task 0.2). If the decision moves the divider off the sensor header, the Battery voltage sensing requirement, D6 and group 3's tasks change with it.
-- **Which sensor input?** Once the question above is settled, the divider's input (SENSOR_1 to SENSOR_6) is chosen when it is wired, by the operator or `electronics-mount-v2`. Until then Spooder's own `power_limits.h` leaves the battery unconfigured, and `power_limits.example.h` shows SENSOR_1. Which of the six inputs it is does not change the specs or tasks.
 - **Is 2 % right?** The 2 % accuracy is a judgement (D6). If the on-board measurement shows a larger systematic error, the fix is a measured ratio in the build configuration, not a design change.
-- **What does an open input read?** A configured but unwired input floats with the pull off. Its reading is unknown until measured on the board (on-board task 9.3).
+- **What does an open A2 read?** A configured but unwired A2 floats with the pull off. Its reading is unknown until measured on the board (on-board task 9.3).
 - **Does the joint-speed chart need smoothing at 40 ms?** To be judged from use.
 - **Conflict between two open changes.** `add-wifi-drive` and `relay-pose-diagnostics` both MODIFY status-display's Link page from the same base. `relay-pose-diagnostics`' text lacks the WiFi drive lines, and `add-wifi-drive`'s keeps the 10 Hz scenario. Whichever archives last overwrites the other. This change's delta merges them: the WiFi drive text with the new rates. The two open changes should be archived with that merge in mind. Their own deltas are not touched here.
 - **Interpretation of the brief.** "Not fitted → reported as absent, not 0 V" is implemented as "not configured in the build → unavailable". A configured divider with no pack connected reports the measured voltage, close to 0 V, as `low-battery-shutdown` expects for its idle rule ("fitted but no pack").

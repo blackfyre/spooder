@@ -55,9 +55,9 @@ Each cable run SHALL have a reserved route that no printed or held part enters, 
 - the + splitter to the buck's input;
 - the buck's output to J6 pin 17 (through the Schottky diode) and to the bridge's 5 V (VBUS) header pin;
 - the bridge's GPIO17 TX, GPIO18 RX and GND header pins to J6;
-- the sense lead from the + splitter through the divider to the Servo 2040's sensor header;
+- the sense lead from the + splitter through the divider to J6's A2 (GPIO28) pin, with the divider's ground from J6's GND pin 16;
 - the 18 servo leads from below the deck to their headers;
-- the sensor wires.
+- the sensor wires: the six end-stop signal wires and their ground to the sensor header, and the I²C sensors' wires to J6.
 
 Each route SHALL reach its terminal from the side that terminal takes its wires from; at the bridge's header, that is the space behind the board, where the jumpers' plugs stand straight out of the header with their wires bent. Wherever a 12 AWG wire turns in its route, the bend's inner radius SHALL be at least the radius the documentation states for that wire. Every cable-tie hole and wire slot through the deck SHALL open onto at least 1.5 mm of free space under the deck, measured on the frame top's model.
 
@@ -138,9 +138,9 @@ The cover and the power panel SHALL each be produced as a multi-part print file,
 
 ### Requirement: Sensor provisions
 The mount SHALL reserve:
-- a flat pad with two screw bosses for the LSM6DSO IMU breakout that `add-body-sensing` reads, within 30 mm of the body's centre, with at least 10 mm between the breakout's outline and the servo converter's outline, and with a route to the Servo 2040's J6 header;
-- a pass-through for four wires from the inside of the mount to below the frame top, for a distance sensor under the body;
-- an entry for the end-stop signal wires of the sensor inputs left free (the battery sense divider takes one of the six) and a shared ground, with a route to the Servo 2040's sensor header.
+- a flat pad with two screw bosses for the I²C IMU breakout that `add-body-sensing` reads (on I²C1, GPIO26/27, with its interrupt on GPIO19, J6 pin 12), within 30 mm of the body's centre, with at least 10 mm between the breakout's outline and the servo converter's outline, and with a route to the Servo 2040's J6 header;
+- a pass-through for four wires from the inside of the mount to below the frame top, for an I²C distance sensor under the body on the same bus;
+- an entry for six end-stop signal wires and a shared ground, with a route to the Servo 2040's sensor header (all six analogue sensor inputs are the end-stops').
 
 #### Scenario: IMU pad
 - **WHEN** the deck is checked
@@ -152,7 +152,7 @@ The mount SHALL reserve:
 
 #### Scenario: End-stop entry
 - **WHEN** the end-stop entry is checked
-- **THEN** it takes one wire for each sensor input left free and one for the ground, and its reserved route reaches the Servo 2040's sensor header from the side the header takes its wires from
+- **THEN** it takes seven wires, and its reserved route reaches the Servo 2040's sensor header from the side the header takes its wires from
 
 ## ADDED Requirements
 

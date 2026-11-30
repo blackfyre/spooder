@@ -7,7 +7,7 @@
   - ServoCluster's DMA IRQ is on core 0;
   - J6 gives GPIO26/27/28. The board has no pull-ups on them (schematic sheet 1).
 - **Depends on `add-gamepad-bridge`:** telemetry already has a sensor block, holding an availability bitmask, ToF mm and status, and pitch and roll in centidegrees.
-- **GPIO26/27 can be I²C1** (RP2040 pin mux: even pins are SDA, odd are SCL, and the controller is (n/2) mod 2). GPIO28 is free for the IMU interrupt.
+- **GPIO26/27 can be I²C1** (RP2040 pin mux: even pins are SDA, odd are SCL, and the controller is (n/2) mod 2). GPIO19 (the J6 `INT` pin, pimoroni's `I2C_INT`) carries the IMU interrupt; GPIO28 (A2) is the battery divider's ADC input since `telemetry-v5`.
 - **Drivers:**
   - **VL6180X:** ST's application note sequence. It needs the private register "mandatory settings" load after reset, then single-shot or continuous ranging, and reports a 0–255 mm range with a status register.
   - **LSM6DSO:** the ST platform-independent `lsm6dso-pid` driver (BSD-3, v3.2.2), which needs only read and write register callbacks. Its `WHO_AM_I` is 0x6C.
@@ -65,7 +65,7 @@
 
 - Probe `WHO_AM_I` at 0x6A, then at 0x6B, and remember the address that answers.
 - Configure the accelerometer at 208 Hz ±4 g, and the gyro at 208 Hz ±500 dps.
-- The data-ready interrupt on INT1 goes to GPIO28. Core 1 waits on it with a timeout, or falls back to polling if the INT line isn't wired.
+- The data-ready interrupt on INT1 goes to GPIO19. Core 1 waits on it with a timeout, or falls back to polling if the INT line isn't wired.
 - `lsm6dso-pid` is used through read and write callbacks over I²C1. The submodule is `external/lsm6dso-pid` at v3.2.2.
 
 ### D6. Attitude estimation (hardware-free, `core/attitude`)

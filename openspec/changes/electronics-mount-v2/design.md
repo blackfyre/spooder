@@ -36,7 +36,7 @@ See proposal.md for the motivation. The current state that shapes the approach:
 - One mount in the repository, with v1 recoverable from git.
 
 **Non-Goals:**
-- Choosing the divider's values or input. They come from `telemetry-v5`, and the mount only holds and routes the divider.
+- Choosing the divider's values. They come from `telemetry-v5`; its input is decided (J6's A2, GPIO28, pin 8, with GND on pin 16), and the mount holds and routes it there.
 - Redrawing Aecert's printed parts. Only their accent colour changes in the assembly.
 - Touch-specific features. Touch is optional for the bridge, and the bezel only keeps the active area uncovered.
 
@@ -216,7 +216,7 @@ flowchart LR
     WAGO --> BUCK
     BUCK["5 V buck<br/>XL4005-M"] --> D1["Schottky"] --> J6["J6 pin 17"]
     BUCK --> VBUS["Bridge 5 V (VBUS)<br/>via a disconnect plug"]
-    WAGO --> DIV["Divider<br/>(telemetry-v5 values)"] --> SENS["Sensor header input"]
+    WAGO --> DIV["Divider<br/>(telemetry-v5 values)"] --> SENS["J6 pin 8, A2 (GPIO28)<br/>GND: J6 pin 16"]
     NEG["WAGO 221-420<br/>− splitter"] --> BEC
     NEG --> BUCK
     XT -- "−" --> NEG
@@ -225,7 +225,7 @@ flowchart LR
 - **Short heavy runs:** the panel, the fuse, the two splitters and the servo converter's input end lie together, so the 12–14 AWG runs stay short and their bends are drawn at the documented radius.
 - **The servo converter's output end** faces the Servo 2040's EXT terminal, as in v1.
 - **The buck** sits between the splitters and the two boards it feeds. Its output runs to J6 through the diode, and to the bridge's header.
-- **The divider** sits on its lead near the sensor header, tied down like v1's diode. Its high-impedance node then stays short and away from the servo converter's switching node.
+- **The divider** sits on its lead near J6, tied down like v1's diode, and its lead ends at J6 pin 8 (A2, GPIO28, read directly by the RP2040's ADC) with its ground on J6 pin 16. All six analogue sensor inputs on the sensor header stay free for the six end-stops. J6 also carries the planned I²C sensors (an IMU and a distance sensor on I²C1, GPIO26/27, pins 10/9) with their interrupt on GPIO19 (pin 12). Its high-impedance node then stays short and away from the servo converter's switching node.
 
 ### Power panel: a bulkhead on the deck, printed face down
 
@@ -253,7 +253,7 @@ flowchart LR
     - each pocket on the side of the inlet's terminal of the same polarity, marked on the deck (`+` in orange, `−` in black), and an orange mark on the + block;
     - the layout declares each block's polarity, and a check fails if a positive route ends at the − block or the reverse.
   - A tie-down crosses each block's wires behind the levers.
-  - With both blocks in use there is no spare 221-420. The two WAGO 221-413s (three-way) are for small taps (for example the divider's ground, or the fans' supply), used only if a tap cannot land on a spare clamp of the right block, each in a pocket of its own.
+  - With both blocks in use there is no spare 221-420. The two WAGO 221-413s (three-way) are for small taps (for example the fans' supply), used only if a tap cannot land on a spare clamp of the right block, each in a pocket of its own.
 - **Back-feed.** v1's Schottky diode stays on the buck's feed to J6 pin 17. It stops a computer on the Servo 2040's USB from back-feeding the buck's output through the board's 5 V rail.
   - On the 3.5" board, nothing blocks back-feed into its USB-C: D3 is a bidirectional TVS diode to ground, not a series diode, and the USB-C VBUS joins the board's VBUS through the ferrite bead L9 only (`waveshare-bridge` design, "Contradictions with the notes"). 5 V fed into the header therefore reaches a computer on the USB-C port, and a diode in the buck's feed would not prevent it.
   - **Rule:** the bridge's 5 V feed is disconnected, by a plug or connector on that route, before the USB-C port goes to a computer. This matches `waveshare-bridge`'s plan of flashing with the feed disconnected. The simplest plug is the 5 V lead's own Dupont jumper on the header, so the route keeps that jumper reachable and labelled with the cover off, with slack to pull it. A better hardware remedy is an open question.
@@ -365,7 +365,7 @@ Where each check runs is in "Built in MitCad". Against v1's catalogue:
 
 Several v2 changes touch the same documents. This change owns:
 - the mount's README;
-- the power section of `docs/wiring.md` (with the divider drawn as `telemetry-v5` specifies it);
+- the power section of `docs/wiring.md` (with the divider drawn as `telemetry-v5` specifies it, on J6 pin 8 with GND on pin 16);
 - `docs/bom.md`'s power, bridge-board and printed-part rows;
 - the hardware-check skill's "Battery wiring";
 - the assembly guide's wiring figure.
@@ -405,7 +405,6 @@ Several v2 changes touch the same documents. This change owns:
 - **The fuse (affects the spec).** The brief's chain names no fuse. This design keeps the inline 15 A fuse between the inlet and the splitter, and the spec's "What the mount holds" and "Power chain" requirements include it. The user must confirm this before apply. Dropping it changes both requirements and the safety case.
 - **The BEC is the SZBK07.** The brief's "20 A BEC (6 V)" is taken to be the fitted SZBK07 (SPX-20A, 20 A), whose nominal 60 × 54 × 28 mm is its pending size. Confirm, or name the new part (task 2.5 measures whichever it is).
 - **A hardware remedy for the bridge's back-feed.** The spec only requires a disconnect point and the rule. A better remedy could go in the mount, for example a keyed 2-pin connector on the 5 V lead, or a USB-C cable for flashing that carries data only (no VBUS). The user decides; either fits the route as drawn.
-- **Sensor inputs (blocks apply; the user decides).** The divider takes one of the Servo 2040's six analogue sensor inputs (`telemetry-v5`), leaving five for six planned end-stops (`add-body-sensing`, suspended). With the divider and six end-stops fitted, one signal has no input. The mount does not settle this: it reserves an entry and route for the end-stop inputs left free, plus their ground. Which input the divider takes, and how six end-stops share five inputs (or whether one goes elsewhere), must be decided by the user before apply (task 0.1); `telemetry-v5` records the same question.
 - **The board's revision.** V1 and V2 of the 3.5" board differ (V2 adds TF card-detect, battery reverse protection and a PWR pull-up). The reseller does not say which ships, so the back label is read when it arrives. The drawing is assumed to hold for both.
 - **Jumper depth.** Straight Dupont jumpers need about 14 mm of plug plus their wires' bend behind the header. If that sets the lid too high, right-angle jumpers or a bent-pin plug are the alternatives (task 2.6 decides).
 - **TF card with the cover on.** The spec requires access with the cover off only. A slot through the wall could be added if the user wants to swap cards without opening.

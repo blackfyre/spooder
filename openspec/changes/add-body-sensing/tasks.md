@@ -9,7 +9,7 @@
 
 - [ ] 2.1 Add `external/lsm6dso-pid` (tag v3.2.2) as a submodule. Bring up I²C1 on GPIO26 (SDA) and GPIO27 (SCL) at 400 kHz, with timeout-based transfers and 9-clock bus recovery. Verify the build.
 - [ ] 2.2 Implement the VL6180X driver: model-ID probe, mandatory and recommended settings, continuous ranging at about 20 Hz, and status mapping to valid, out-of-range or error. Verify the build.
-- [ ] 2.3 Implement the LSM6DSO driver through `lsm6dso-pid`: probe 0x6A then 0x6B, 208 Hz accelerometer and gyro, INT1 data-ready on GPIO28 with a polling fallback. Verify the build.
+- [ ] 2.3 Implement the LSM6DSO driver through `lsm6dso-pid`: probe 0x6A then 0x6B, 208 Hz accelerometer and gyro, INT1 data-ready on GPIO19 with a polling fallback. Verify the build.
 - [ ] 2.4 Implement `sensorsMain` on core 1: an availability state per sensor (5 failures marks it unavailable, then a 1 s re-init period), the bias window, attitude updates, and snapshot publishing. Launch it after core 0 set-up, behind the `SPOODER_SENSORS` build flag (on by default). Verify the build with the flag on and off.
 
 ## 3. Integration

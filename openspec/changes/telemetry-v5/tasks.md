@@ -3,7 +3,6 @@
 ## 0. Preconditions
 
 - [ ] 0.1 Before archiving this change, confirm that `add-bench-simulation`, `body-stopped-telemetry`, `relay-pose-diagnostics` and `add-wifi-drive` are archived (design, Sequencing). Archiving them is the operator's decision: if any is still open, surface it rather than archiving it here. Their two Link page texts need merging when they are archived. Verify that `openspec validate telemetry-v5 --strict` passes and no longer reports "Archive would refuse this delta".
-- [ ] 0.2 Blocks apply: confirm that the user has decided how the battery divider and the planned six end stops share the Servo 2040's six analogue sensor inputs (design, Open Questions), and that the decision is recorded in this design and in `electronics-mount-v2`. Do not start any other task until then; if the decision moves the divider off the sensor header, update the Battery voltage sensing requirement, D6 and group 3 first. Verify that the open question in design.md is marked resolved, with the decision stated.
 
 ## 1. Protocol version 5
 
@@ -51,8 +50,8 @@
   - an absent battery gives the bit clear and the field zero;
   - a present 7.40 V battery gives the bit set and 7400 mV;
   - a present 0 V battery gives the bit set and 0 mV.
-- [ ] 3.2 In `firmware/servo2040/src/config.h`, accept the optional `SPOODER_BATTERY_SENSOR` (1–6) and `SPOODER_BATTERY_DIVIDER_RATIO`, with `static_assert`s for "both or neither", the input range and 0 < ratio < 1. Document the 107 kΩ / 33.2 kΩ / 100 nF divider in `power_limits.example.h`, as a commented-out SENSOR_1 example. Leave Spooder's `power_limits.h` unconfigured (design D6, Open Questions). Verify that `mise run build` passes with and without the macros, and fails with the sensor input set to 7 or the ratio set to 1.2.
-- [ ] 3.3 In `firmware/servo2040/src/power_monitor`, read the configured sensor input after the voltage channel: select it, settle, then average 8 samples through an `Analog` with the ratio as its gain, with no `configure_pulls` for that address. Return the battery reading to `main.cpp`, which passes it as `Inputs::battery` in live mode and in bench simulation alike. Verify with `mise run build`, with and without the macros, and on the board in task 9.3.
+- [ ] 3.2 In `firmware/servo2040/src/config.h`, accept the optional `SPOODER_BATTERY_ADC_PIN` and `SPOODER_BATTERY_DIVIDER_RATIO`, with `static_assert`s for "both or neither", the pin being 28 (A2, ADC channel 2) and 0 < ratio < 1. Document the 107 kΩ / 33.2 kΩ / 100 nF divider on J6 pin 8 (A2) and pin 16 (GND) in `power_limits.example.h`, as a commented-out example. Leave Spooder's `power_limits.h` unconfigured (design D6). Verify that `mise run build` passes with and without the macros, and fails with the pin set to 27 or the ratio set to 1.2.
+- [ ] 3.3 In `firmware/servo2040/src/power_monitor`, when the divider is configured, construct an `Analog` on GPIO28 with the ratio as its gain (its constructor runs `adc_gpio_init`: digital input off, no pulls). After the current and voltage reads on channel 3, read the battery on channel 2: discard one conversion, then average 8 samples. Leave the mux selection untouched, and keep every read selecting its own channel (design D6). Return the battery reading to `main.cpp`, which passes it as `Inputs::battery` in live mode and in bench simulation alike. Verify with `mise run build`, with and without the macros, and on the board in tasks 9.1 (loop time with the divider configured) and 9.3.
 - [ ] 3.4 In `tools/virtual-robot`, pass the battery as absent. Verify that `mise run virtual-robot` builds and that its telemetry has `SENSOR_BATTERY` clear, in the desktop end-to-end test (task 6.3).
 
 ## 4. Bridge
@@ -98,7 +97,7 @@
 - [ ] 7.1 Update the following for version 5, the 25 Hz rounds, the telemetry fields, `SENSOR_BATTERY` and the battery configuration:
   - `CLAUDE.md` (`protocol::VERSION`, now 5);
   - `core/CLAUDE.md`, `firmware/servo2040/CLAUDE.md`, `desktop/CLAUDE.md` and `test/CLAUDE.md`;
-  - the `spooder-firmware-shape` skill (the frames, their rates, the J6 note that the battery uses a sensor header and not GPIO26–28);
+  - the `spooder-firmware-shape` skill: the frames and their rates; the J6 table, with pin 8 / GPIO28 as the battery divider (ADC2, read directly) and pin 12 / GPIO19 as the I²C sensors' interrupt (planned); and the ADC row, with channel 2 (GPIO28) for the battery beside channel 3 (the mux) for `power_monitor`, and the rule that every ADC read selects its own channel from core 0;
   - the `spooder-hardware-check` skill (flash both boards and reinstall the pak and calibrator together; reading the battery voltage);
   - the docs that describe the power page or the rates.
 
@@ -124,9 +123,11 @@
   - the diagnostics' mean and longest tick times stay within 50 µs of v1.0.0's, measured the same way, as `relay-pose-diagnostics` did;
   - the pak shows about 25 frames per second per type and drives as before.
 - [ ] 9.2 On the bench supply, walk HOP. Verify that the bridge's power page MAX and the calibrator's current chart show the peaks above the point values (the 9.89 A class seen before). Verify that MIN shows the walking sag, and that the drive bar's mark holds the peak.
-- [ ] 9.3 Wire the divider (107 kΩ / 33.2 kΩ, both 0.1 %, 100 nF across the bottom) to the chosen sensor header, and configure it in `power_limits.h`. Then verify:
+- [ ] 9.3 Wire the divider (107 kΩ / 33.2 kΩ, both 0.1 %, 100 nF across the bottom) to J6 pin 8 (A2) and pin 16 (GND), and configure it in `power_limits.h`. Then verify:
   - with a 2S pack at rest, the reported battery voltage is within 2 % of a multimeter reading at the pack. Record the error; if it is larger, record the corrected ratio (design D6);
   - on USB power with no pack, the voltage reads close to 0 V with the bit set;
   - in bench simulation, the reading is the measured one;
-  - with the divider unwired but configured, record what the floating input reads (Open Questions).
+  - the supply voltage and current read the same with and without the divider configured, on the same supply;
+  - with the pack plugged in and the Servo 2040's logic unpowered, the board does not come up partly powered from the divider (design, Risks);
+  - with the divider unwired but configured, record what the floating A2 reads (Open Questions).
 - [ ] 9.4 Connect a version 4 bridge, or a version 4 calibrator, to the version 5 robot. Verify that the link shows as lost, the robot sleeps after 1 s, and the calibrator shows no live telemetry.

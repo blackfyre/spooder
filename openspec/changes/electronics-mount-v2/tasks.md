@@ -2,8 +2,7 @@
 
 - [ ] 0.1 Confirm with the user the open questions that affect the spec or the layout:
   - the fuse stays between the inlet and the + splitter;
-  - the 20 A BEC is the SZBK07;
-  - the sensor inputs (blocks apply): the divider takes one of the six, so which input it takes and how the planned end-stops use the five left (design, Open Questions). Do not start group 3 until the user has decided.
+  - the 20 A BEC is the SZBK07.
 
   Record the answers in design.md. Verify that design.md's Open Questions no longer lists them as open.
 - [ ] 0.2 Check the sequencing: `waveshare-bridge`, `telemetry-v5` and `low-battery-shutdown` are merged, or their divider, board and VBus decisions are fixed in their artifacts. `add-electronics-mount` is archived before this change's archive. Verify with `openspec list` and the other changes' design files.
@@ -57,14 +56,14 @@
   - the guard rays.
 
   Verify each failing on a bad shape and passing on a good one in `check.py --test`, each bad case a `test/` script.
-- [ ] 4.2 Add the 12 AWG bend-radius check along the heavy routes, and route checks that allow several inline parts, each only in its own route (the Schottky diode and the divider). Verify each against a bad and a good case.
+- [ ] 4.2 Add the 12 AWG bend-radius check along the heavy routes, and route checks that allow several inline parts, each only in its own route (the Schottky diode, and the divider in the sense lead's route to J6's A2 and GND pins), and route-end checks for that lead at J6 pins 8 and 16 and for the six end-stop wires at the sensor header. Verify each against a bad and a good case.
 - [ ] 4.3 Add the bezel check (rays up from the active area leave the cover; the screen at least `BEZEL_DEPTH` below the lid's top), the BOOT plunger's travel check (it meets BOOT, clears it at rest, stays at least 3 mm from RESET and PWR), and the USB-C and TF access envelopes. Verify each against a bad and a good case.
 - [ ] 4.3a Add the splitter checks: each block's pocket seats it only with its levers towards the access side, a wall at least as high as the blocks separates the two pockets, and each route ends at the block of its own polarity. Verify that a positive route moved to the − block fails naming the route, and that a wall lower than the blocks fails.
 - [ ] 4.4 Add the markings check: each inlay's and engraving's narrowest section at least 0.8 mm, and engravings on bed faces at most 3 mm wide. Verify that it fails on a 0.6 mm stroke and on a 3.5 mm engraving.
 
 ## 5. Deck and holders
 
-- [ ] 5.1 Lay out the deck by the power flow: the Servo 2040 on its standoffs; the servo converter's stops; the buck screwed down or clamped; the two keyed pockets for the + and − WAGO 221-420s, each on the side of the inlet's terminal of its polarity, with a wall between them, the `+` (orange) and `−` marks and a tie-down each, and pockets for the 221-413s if used; tie points for the fuse, the diode or diodes and the divider; the IMU pad, the pass-through and the end-stop entry kept; posts with inserts for the lid's four screws; the power panel's seat. Verify that all checks pass, and send a render.
+- [ ] 5.1 Lay out the deck by the power flow: the Servo 2040 on its standoffs; the servo converter's stops; the buck screwed down or clamped; the two keyed pockets for the + and − WAGO 221-420s, each on the side of the inlet's terminal of its polarity, with a wall between them, the `+` (orange) and `−` marks and a tie-down each, and pockets for the 221-413s if used; tie points for the fuse, the diode and the divider (on its sense lead near J6, which it reaches at pin 8, A2/GPIO28, and pin 16, GND); the IMU pad, the pass-through and the end-stop entry kept; posts with inserts for the lid's four screws; the power panel's seat. Verify that all checks pass, and send a render.
 - [ ] 5.2 Add the bridge's holder: four standoffs with M2 pilots on a frame bridging over the parts below, the board screwed down, the lid within `FIT` of the glass border outside the active area, and space behind J8 for the jumpers. Verify that the support check (bearing only round the four M2 holes; moved 1 mm the board meets the holder), the overhang check and the screwdriver paths for its M2 screws pass.
 - [ ] 5.3 Add the cable routes for every run in the spec's "Cable routes", with their tie holes and slots. Verify that the route, route-end, sleeve, bend-radius and frame-clearance checks pass.
 
@@ -105,7 +104,8 @@
 - [ ] 10.2 Update the power section of `docs/wiring.md` and the hardware-check skill's "Battery wiring" for the v2 chain:
   - the switch as the servo power switch, and the XT60 no longer the only switch;
   - unplug the battery after use, because the logic stays on;
-  - the divider as `telemetry-v5` specifies it;
+  - the divider as `telemetry-v5` specifies it, on J6 pin 8 (A2, GPIO28) with GND on pin 16, and the six sensor inputs as the end-stops';
+  - J6's planned I²C sensors (an IMU and a distance sensor on GPIO26/27, pins 10/9) with their interrupt on GPIO19 (pin 12);
   - the Servo 2040's back-feed diode, and the bridge's 5 V feed disconnected at its plug before the bridge's USB-C goes to a computer;
   - the bridge's header connections by signal only (5 V (VBUS), GPIO17 TX, GPIO18 RX, GND), never by pin number.
 

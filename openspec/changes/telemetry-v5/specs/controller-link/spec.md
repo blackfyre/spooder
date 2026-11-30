@@ -81,19 +81,19 @@ The protocol's golden frame file, `test/golden/protocol_v5.txt`, SHALL replace t
 - **THEN** every vector decodes to its listed fields and re-encodes to its bytes, and every line marked rejected yields no frame
 
 ### Requirement: Battery voltage sensing
-The robot SHALL measure the battery (pack) voltage through a resistor divider on one of the Servo 2040's six analogue sensor inputs. The build configuration SHALL choose the input and the divider's ratio, next to the power limits. It SHALL NOT use J6 GPIO26–28, which stay reserved for body sensing.
+The robot SHALL measure the battery (pack) voltage through a resistor divider on the Servo 2040's J6 header: the divider's output on A2 (pin 8, GPIO28, the RP2040's ADC channel 2), its ground on J6 GND (pin 16). The robot SHALL read A2 directly with the RP2040's ADC, not through the board's analogue multiplexer, and SHALL leave the six analogue sensor inputs free (for the end stops) and I²C1 on GPIO26/27 free (for body sensing). The build configuration SHALL state that the divider is fitted on A2 and its ratio, next to the power limits.
 
 - **No divider configured.** Telemetry SHALL report the battery voltage as unavailable: its sensor-availability bit clear and its field zero, never a voltage.
 - **Divider configured.** Every telemetry frame SHALL set the bit and report the measured voltage in millivolts. It SHALL do so also when the reading is close to 0 V, as with no pack connected.
 
-The reported value SHALL be the newest control tick's reading. The robot SHALL read the divider's input with the microcontroller's internal pull resistors off, since they would load the divider. In bench simulation the battery voltage SHALL be the measured one, as in live mode, since the modelled supply stands for the servo rail only. A configuration that names no sensor input from 1 to 6, or a ratio not between 0 and 1, SHALL fail the build.
+The reported value SHALL be the newest control tick's reading. The robot SHALL read A2 as an analogue input with its digital input and internal pull resistors off, since a pull would load the divider. Reading the battery SHALL NOT change the multiplexer's selection or the supply voltage and current readings. In bench simulation the battery voltage SHALL be the measured one, as in live mode, since the modelled supply stands for the servo rail only. A configuration that names any pin other than GPIO28 for the divider, or a ratio not between 0 and 1, SHALL fail the build.
 
 #### Scenario: No divider configured
 - **WHEN** the robot is built without a battery divider
 - **THEN** every telemetry frame has the battery availability bit clear and the battery field zero, and front-ends show no battery voltage
 
 #### Scenario: Pack measured
-- **WHEN** the robot is built with the divider on its configured input and a 2S pack at 7.40 V is connected
+- **WHEN** the robot is built with the divider on A2 and a 2S pack at 7.40 V is connected
 - **THEN** telemetry reports the battery voltage within 2 % of 7.40 V, as measured with a multimeter at the pack
 
 #### Scenario: No pack on USB power
@@ -101,9 +101,13 @@ The reported value SHALL be the newest control tick's reading. The robot SHALL r
 - **THEN** telemetry sets the battery availability bit and reports a battery voltage close to 0 V
 
 #### Scenario: Bad configuration
-- **WHEN** the build configuration names sensor input 7, or a ratio of 1.2
+- **WHEN** the build configuration names GPIO27 for the divider, or a ratio of 1.2
 - **THEN** the robot firmware does not build
 
 #### Scenario: Bench simulation
 - **WHEN** the robot is in bench simulation with the divider configured
 - **THEN** telemetry reports the measured battery voltage, not a modelled one
+
+#### Scenario: Supply readings unaffected
+- **WHEN** the robot is built with the divider on A2 and reads the battery every control tick
+- **THEN** the supply voltage and current that protection and telemetry use match those of a build without the divider on the same supply, and the multiplexer selection is the same as without the battery read

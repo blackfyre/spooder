@@ -1,6 +1,6 @@
 # Tasks
 
-Prerequisite: `telemetry-v5` is implemented (battery reading, divider configuration, the battery's sensor-availability bit, protocol version 5, `test/golden/protocol_v5.txt`). Before task 1.1, check design Open Questions 1 and 2 against its final artifacts, and note here the battery input field of `robot_tick` the tasks use.
+Prerequisite: `telemetry-v5` is implemented (battery reading, divider configuration, the battery's availability bit `SENSOR_BATTERY` in `sensorsAvailable`, read from A2 / GPIO28, protocol version 5, `test/golden/protocol_v5.txt`). Before task 1.1, check design Open Questions 1 and 2 against its final artifacts, and note here the battery input field of `robot_tick` the tasks use.
 
 ## 1. Battery guard and the low-battery fault
 
@@ -34,7 +34,7 @@ Prerequisite: `telemetry-v5` is implemented (battery reading, divider configurat
 
 ## 7. Hardware confirmation
 
-- [ ] 7.1 With the divider fitted and an adjustable bench supply at the pack input, compare the robot's reported pack voltage with a multimeter at 6.5, 7.0, 7.5 and 8.4 V. Verify the difference is within 0.05 V per cell, or trim the divider ratio in the build configuration and repeat.
+- [ ] 7.1 With the divider fitted on A2 (GPIO28, J6 pin 8, GND on J6 pin 16) and an adjustable bench supply at the pack input, compare the robot's reported pack voltage with a multimeter at 6.5, 7.0, 7.5 and 8.4 V. Verify the difference is within 0.05 V per cell, or trim the divider ratio in the build configuration and repeat.
 - [ ] 7.2 With a fully charged pack and with a pack near 3.7 V per cell at rest, walk TRI, QUAD and HOP for 30 s each and record the pack's rested voltage and `telemetry-v5`'s window minimum and the 1 s average from the status line. Verify the averaged sag per cell is at most 0.1 V, or record the measured sag in design D1 and move the default thresholds in `power_limits.example.h` and `power_limits.h` accordingly.
 - [ ] 7.3 With the bench supply at the pack input and the robot walking under the bridge or the handheld, lower the supply to 7.15 V: verify the warning on the bridge screen, the handheld and the calibrator within 6 s. Lower it to 6.95 V: verify the body sits down and output stops within 6 s, the LEDs flash violet with red, and every front-end tells the operator to unplug the battery. Raise it to 7.4 V and clear: verify the fault stays. Raise it to 7.7 V and clear: verify it clears and the body waits for a new request. This confirms on the boards what the host tests of groups 1 to 5 check; it does not replace them.
 - [ ] 7.4 Build without the divider configured and flash: verify the console says battery protection is off, every front-end shows it as off, and the robot stands, walks and faults on the servo supply as before.

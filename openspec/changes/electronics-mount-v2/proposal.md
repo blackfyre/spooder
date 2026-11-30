@@ -28,7 +28,6 @@ The v1 electronics mount (`add-electronics-mount`, released in v1.0.0) no longer
   - the Waveshare board's holes and button, USB-C and TF positions (taken from Waveshare's drawing, confirmed on the board) and the depth its header's jumpers need;
   - the buck's size, holes and dropout at 6 V in;
   - the WAGO 221-420's size;
-- **Open question that blocks apply:** the divider takes one of the six sensor inputs, so only five are left for six planned end-stops. The mount reserves routes for the end-stop inputs left free; the user decides the assignment.
   - the BEC's size;
   - the clearance under the lid.
 - **Documentation:**
@@ -72,7 +71,7 @@ None.
   - M3 heat-set inserts and button-head screws for the lid, the bumpers and the panel.
 - **Sequencing:**
   - after `waveshare-bridge` (the board, its back-feed path, and its task 8.1, which finds the 5 V pin with a meter before any wire goes on);
-  - after `low-battery-shutdown` and `telemetry-v5` (the divider's values and input);
+  - after `low-battery-shutdown` and `telemetry-v5` (the divider's values; its input is decided: J6's A2, GPIO28, pin 8, with GND on pin 16, leaving all six sensor inputs to the end-stops);
   - `add-electronics-mount` must be archived before this change is archived;
   - before `mitcad-assembly` (one agreed order): it adds the v2 mount from `step/` (in the frame top's coordinates, each part with its inlay solids) and `layout.json` (schema in design.md) in its tasks group 5. This change retires the FreeCAD assembly build it leaves broken (task 9.1, conditional only in case the order is broken) and never edits the FreeCAD assembly.
 - **Risk:** medium for the hardware, none for firmware. A misfit costs a reprint. The power chain changes the battery wiring, and a wrong chain could leave the boards unpowered or back-feed a USB host. The checks and the on-board tasks cover both.

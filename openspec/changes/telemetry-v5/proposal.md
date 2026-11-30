@@ -10,7 +10,7 @@ Bench sessions on the fully charged 2S pack showed what telemetry cannot see. Th
   - the lowest supply voltage over the ticks since the previous telemetry frame;
   - the highest supply current over the same ticks;
   - the battery (pack) voltage.
-- The robot measures the pack voltage through a resistor divider on one of the Servo 2040's six analogue sensor inputs. These are read through the shared ADC multiplexer that the current and voltage sensing already use. The divider is 107 kΩ over 33.2 kΩ, both 0.1 %, with 100 nF across the bottom resistor: a ratio of 0.2368 and a full scale of about 13.9 V. The sensor input and the ratio are build configuration, in `power_limits.h`. A build without a divider reports the battery as unavailable, through the existing sensor-availability bits, never as 0 V. J6 GPIO26–28 stay reserved for `add-body-sensing`.
+- The robot measures the pack voltage through a resistor divider on J6's A2 (GPIO28, ADC channel 2), read directly by the RP2040's ADC, not through the board's analogue multiplexer. The divider is 107 kΩ over 33.2 kΩ, both 0.1 %, with 100 nF across the bottom resistor: a ratio of 0.2368 and a full scale of about 13.9 V. Whether it is fitted, and its ratio, are build configuration, in `power_limits.h`. A build without a divider reports the battery as unavailable, through the existing sensor-availability bits, never as 0 V. The six analogue sensor inputs stay free for the end stops, and I²C1 on GPIO26/27 for `add-body-sensing`, whose planned IMU interrupt moves from GPIO28 to GPIO19 (user decision, 2026-11-30).
 - Diagnostics windows shrink from five ticks (100 ms) to two ticks (40 ms).
 - Every consumer of the frame rate moves to 25 Hz:
   - the bridge's power history and its held extremes;
