@@ -144,9 +144,11 @@ struct DriveBody
   Bar voltageBar, currentBar;
   Text height, speed;
   Bar heightBar, speedBar;
-  Text modes;         // the stride mode (command frames carry no stick mode)
-  Text output;        // servo output on or off
-  SensorLine sensors; // empty until telemetry reports sensors (the battery first)
+  Text modes;  // the stride mode (command frames carry no stick mode)
+  Text output; // servo output on or off
+  // The battery first (BATT OFF without a measurement), then the reported
+  // sensors; empty while the link is lost.
+  SensorLine sensors;
 };
 
 struct PowerBody

@@ -266,24 +266,30 @@ void test_sensors_shown_only_when_available()
   in.telemetry.pitchCentideg = -50;
   in.telemetry.rollCentideg = 1234;
   composePage(in, Page::Drive, view);
-  TEST_ASSERT_EQUAL_STRING("", view.drive.sensors.text);
+  TEST_ASSERT_EQUAL_STRING("BATT OFF", view.drive.sensors.text);
   in.telemetry.sensorsAvailable = protocol::SENSOR_TOF | protocol::SENSOR_ATTITUDE;
   composePage(in, Page::Drive, view);
-  TEST_ASSERT_EQUAL_STRING("TOF 123MM P-0.5 R12.3", view.drive.sensors.text);
+  TEST_ASSERT_EQUAL_STRING("BATT OFF TOF 123MM P-0.5 R12.3", view.drive.sensors.text);
   in.telemetry.tofMm = 65535;
   in.telemetry.pitchCentideg = -32768;
   in.telemetry.rollCentideg = -32768;
   composePage(in, Page::Drive, view);
-  TEST_ASSERT_EQUAL_STRING("TOF 65535MM P-327.6 R-327.6", view.drive.sensors.text);
+  TEST_ASSERT_EQUAL_STRING("BATT OFF TOF 65535MM P-327.6 R-327.6", view.drive.sensors.text);
 }
 
-// The battery, first on the sensor line, only with SENSOR_BATTERY (design D5).
+// The battery, first on the sensor line, with its voltage only with
+// SENSOR_BATTERY (telemetry-v5 design D5), and BATT OFF without it
+// (low-battery-shutdown design D8); nothing while the link is lost.
 void test_battery_shown_first_on_the_sensor_line()
 {
   Inputs in = healthy();
   in.telemetry.batteryMv = 7400;
   composePage(in, Page::Drive, view);
-  TEST_ASSERT_EQUAL_STRING("", view.drive.sensors.text); // the bit clear
+  TEST_ASSERT_EQUAL_STRING("BATT OFF", view.drive.sensors.text); // the bit clear
+  in.telemetryFresh = false;
+  composePage(in, Page::Drive, view);
+  TEST_ASSERT_EQUAL_STRING("", view.drive.sensors.text);
+  in.telemetryFresh = true;
   in.telemetry.sensorsAvailable = protocol::SENSOR_BATTERY;
   composePage(in, Page::Drive, view);
   TEST_ASSERT_EQUAL_STRING("BAT 7.40V", view.drive.sensors.text);
@@ -812,7 +818,8 @@ void test_simulation_supply_fault_is_named_beside_sim()
   TEST_ASSERT_EQUAL_STRING("SIM SUPPLY  SIM", view.strip.lines[0]);
   TEST_ASSERT_TRUE(view.strip.tone == Tone::Bad);
   TEST_ASSERT_EQUAL_STRING("sim supply", faultName(protection::SIMULATION_SUPPLY));
-  TEST_ASSERT_NULL(faultName(1u << 7));
+  TEST_ASSERT_EQUAL_STRING("flat batt", faultName(protection::LOW_BATTERY));
+  TEST_ASSERT_NULL(faultName(1u << 8));
 }
 
 // The strip's names of fault bits 0 to 6.
@@ -1177,6 +1184,181 @@ void test_drive_bar_mark_takes_an_extreme_between_updates()
                            view.drive.voltageBar.heldFraction);
 }
 
+// --- the battery (low-battery-shutdown design D8) ---------------------------------
+
+static const char BATTERY_FLAT[] = "BATTERY FLAT - UNPLUG";
+static const char BATTERY_LOW[] = "LOW BATT - CHARGE";
+
+// The delta's shutdown and warning scenarios: each named with its
+// instruction, in its tone, on every page; the warning not while the fault
+// is latched; neither from stale telemetry.
+void test_battery_flat_and_low_are_named_on_every_page_in_their_tones()
+{
+  for (Page p : {Page::Drive, Page::Power, Page::Link})
+  {
+    Inputs in = healthy();
+    in.telemetry.flags = protocol::TELEMETRY_BATTERY_LOW;
+    composePage(in, p, view);
+    TEST_ASSERT_EQUAL_STRING(BATTERY_LOW, view.strip.lines[0]);
+    TEST_ASSERT_FALSE(stripHasWord(BATTERY_FLAT));
+    TEST_ASSERT_FALSE(stripHas("NO FAULTS"));
+    TEST_ASSERT_TRUE(view.strip.tone == Tone::Warn);
+
+    in.telemetry.faults = protection::LOW_BATTERY; // the flag stays set with the fault
+    composePage(in, p, view);
+    TEST_ASSERT_EQUAL_STRING(BATTERY_FLAT, view.strip.lines[0]);
+    TEST_ASSERT_FALSE(stripHas("LOW BATT"));
+    TEST_ASSERT_TRUE(view.strip.tone == Tone::Bad);
+    in.telemetry.flags = 0; // the fault alone
+    composePage(in, p, view);
+    TEST_ASSERT_EQUAL_STRING(BATTERY_FLAT, view.strip.lines[0]);
+    TEST_ASSERT_TRUE(view.strip.tone == Tone::Bad);
+
+    in.telemetry.flags = protocol::TELEMETRY_BATTERY_LOW;
+    in.telemetryFresh = false; // stale: the link lost, not the battery
+    composePage(in, p, view);
+    TEST_ASSERT_FALSE(stripHas("BATT"));
+    TEST_ASSERT_TRUE(stripHas("LINK LOST"));
+  }
+  TEST_ASSERT_EQUAL_STRING("flat batt", faultName(protection::LOW_BATTERY));
+}
+
+// The delta's no-divider scenario: battery protection shown as off on the
+// sensor line, and the strip does not name it.
+void test_no_battery_measurement_shows_batt_off_and_no_strip_word()
+{
+  Inputs in = healthy();
+  composePage(in, Page::Drive, view);
+  TEST_ASSERT_EQUAL_STRING("BATT OFF", view.drive.sensors.text);
+  TEST_ASSERT_EQUAL_STRING("NO FAULTS", view.strip.lines[0]);
+  in.telemetry.sensorsAvailable = protocol::SENSOR_BATTERY;
+  in.telemetry.batteryMv = 6980;
+  composePage(in, Page::Drive, view);
+  TEST_ASSERT_EQUAL_STRING("BAT 6.98V", view.drive.sensors.text);
+}
+
+// Both names whole beside the e-stop, on the first line.
+void test_battery_names_fit_beside_the_e_stop()
+{
+  Inputs in = healthy();
+  in.emergencyStop = true;
+  in.telemetry.faults = protection::EMERGENCY_STOP | protection::LOW_BATTERY;
+  in.telemetry.flags = protocol::TELEMETRY_BATTERY_LOW;
+  composePage(in, Page::Drive, view);
+  TEST_ASSERT_EQUAL_STRING("E-STOP  BATTERY FLAT - UNPLUG", view.strip.lines[0]);
+  in.telemetry.faults = protection::EMERGENCY_STOP;
+  composePage(in, Page::Drive, view);
+  TEST_ASSERT_EQUAL_STRING("E-STOP  LOW BATT - CHARGE", view.strip.lines[0]);
+  TEST_ASSERT_TRUE(view.strip.tone == Tone::Bad);
+}
+
+// True if @p words fit the strip's two lines whole in some split between
+// them (words two spaces apart), found by trying every split.
+static bool someLayoutFits(const char *const *words, int n)
+{
+  for (uint32_t onFirst = 0; onFirst < (1u << n); onFirst++)
+  {
+    int used[2] = {0, 0};
+    for (int i = 0; i < n; i++)
+    {
+      int &u = used[(onFirst >> i) & 1u];
+      u += (u ? 2 : 0) + (int)strlen(words[i]);
+    }
+    if (used[0] <= STRIP_LINE_CHARS && used[1] <= STRIP_LINE_CHARS)
+      return true;
+  }
+  return false;
+}
+
+// Every combination of the eight fault bits, the battery flag, the source
+// states and SIM: the e-stop and the battery's word always whole, every line
+// within its field, and every word whole whenever some layout fits them all
+// (Codex review of group 4: a long battery word must not cut another fault).
+void test_battery_word_is_never_cut()
+{
+  static const char *const FAULT_NAMES[] = {"OVERCURRENT", "OVERLOAD", "LOW V",      "BROWN-OUT",
+                                            "HIGH V",      "E-STOP",   "SIM SUPPLY", BATTERY_FLAT};
+  const uint8_t sources[] = {0, protocol::TELEMETRY_SOURCE_CONFLICT, protocol::TELEMETRY_USB_IN_CONTROL};
+  int allWhole = 0;
+  for (uint8_t source : sources)
+    for (uint8_t sim : {(uint8_t)0, protocol::TELEMETRY_SIMULATED})
+      for (uint8_t low : {(uint8_t)0, protocol::TELEMETRY_BATTERY_LOW})
+        for (uint16_t faults = 0; faults < 256; faults++)
+        {
+          Inputs in = healthy();
+          in.emergencyStop = (faults & protection::EMERGENCY_STOP) != 0;
+          in.telemetry.flags = source | sim | low;
+          in.telemetry.faults = faults;
+          composePage(in, Page::Drive, view);
+          assertStripFits();
+          bool flat = (faults & protection::LOW_BATTERY) != 0;
+          TEST_ASSERT_EQUAL(flat, stripHasWord(BATTERY_FLAT));
+          TEST_ASSERT_EQUAL(!flat && low, stripHasWord(BATTERY_LOW));
+          TEST_ASSERT_EQUAL(in.emergencyStop, stripHasWord("E-STOP"));
+          if (flat || low)
+            TEST_ASSERT_FALSE(stripHas("NO FAULTS"));
+
+          const char *words[12];
+          int n = 0;
+          for (int i = 0; i < 8; i++)
+            if (faults & (1u << i))
+              words[n++] = FAULT_NAMES[i];
+          if (!flat && low)
+            words[n++] = BATTERY_LOW;
+          if (source == protocol::TELEMETRY_SOURCE_CONFLICT)
+            words[n++] = "SOURCE CONFLICT";
+          if (source == protocol::TELEMETRY_USB_IN_CONTROL)
+            words[n++] = "USB IN CONTROL";
+          if (sim)
+            words[n++] = "SIM";
+          if (!someLayoutFits(words, n))
+            continue;
+          allWhole++;
+          for (int i = 0; i < n; i++)
+            TEST_ASSERT_TRUE_MESSAGE(stripHasWord(words[i]), words[i]);
+        }
+  TEST_ASSERT_TRUE(allWhole > 2000); // most combinations fit whole
+}
+
+// The finding's case: the e-stop, the battery and four supply faults, all
+// whole, which the greedy layout alone would cut (BROWN-OUT).
+void test_battery_beside_four_faults_keeps_every_word_whole()
+{
+  Inputs in = healthy();
+  in.emergencyStop = true;
+  in.telemetry.faults = protection::EMERGENCY_STOP | protection::LOW_BATTERY | protection::OVERCURRENT |
+                        protection::SUSTAINED_CURRENT | protection::UNDERVOLTAGE | protection::BROWNOUT;
+  composePage(in, Page::Drive, view);
+  assertStripFits();
+  for (const char *wd : {"E-STOP", BATTERY_FLAT, "OVERCURRENT", "OVERLOAD", "LOW V", "BROWN-OUT"})
+    TEST_ASSERT_TRUE_MESSAGE(stripHasWord(wd), wd);
+  TEST_ASSERT_EQUAL_STRING("E-STOP  BATTERY FLAT - UNPLUG  LOW V", view.strip.lines[0]);
+  TEST_ASSERT_EQUAL_STRING("OVERCURRENT  OVERLOAD  BROWN-OUT", view.strip.lines[1]);
+}
+
+// The bridge redraws a region only when its text or tone changes: the same
+// battery telemetry composes the same strip and sensor line.
+void test_same_battery_telemetry_composes_the_same_view()
+{
+  const uint8_t flags[] = {protocol::TELEMETRY_BATTERY_LOW, protocol::TELEMETRY_BATTERY_LOW, 0};
+  const uint16_t faults[] = {0, protection::LOW_BATTERY, 0};
+  for (int i = 0; i < 3; i++)
+  {
+    Inputs in = healthy();
+    in.telemetry.flags = flags[i];
+    in.telemetry.faults = faults[i];
+    composePage(in, Page::Drive, view);
+    Strip strip = view.strip;
+    SensorLine sensors = view.drive.sensors;
+    composePage(in, Page::Drive, view);
+    for (int l = 0; l < STRIP_LINES; l++)
+      TEST_ASSERT_EQUAL_STRING(strip.lines[l], view.strip.lines[l]);
+    TEST_ASSERT_TRUE(strip.tone == view.strip.tone);
+    TEST_ASSERT_EQUAL_STRING(sensors.text, view.drive.sensors.text);
+    TEST_ASSERT_TRUE(sensors.tone == view.drive.sensors.tone);
+  }
+}
+
 int main()
 {
   UNITY_BEGIN();
@@ -1226,5 +1408,11 @@ int main()
   RUN_TEST(test_window_peak_shows_as_max_and_in_the_trace);
   RUN_TEST(test_three_frames_between_updates_count_in_one_sample);
   RUN_TEST(test_drive_bar_mark_takes_an_extreme_between_updates);
+  RUN_TEST(test_battery_flat_and_low_are_named_on_every_page_in_their_tones);
+  RUN_TEST(test_no_battery_measurement_shows_batt_off_and_no_strip_word);
+  RUN_TEST(test_battery_names_fit_beside_the_e_stop);
+  RUN_TEST(test_battery_word_is_never_cut);
+  RUN_TEST(test_battery_beside_four_faults_keeps_every_word_whole);
+  RUN_TEST(test_same_battery_telemetry_composes_the_same_view);
   return UNITY_END();
 }

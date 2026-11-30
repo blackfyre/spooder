@@ -128,7 +128,7 @@ textarea:focus-visible{outline:2px solid var(--acc);outline-offset:3px}
 <script>
 var MODES=['Initialise','Stand','Walk','Sleep','Calibrate'];
 var JOINTS=['coxa','femur','tibia'];
-var FAULTS=['overcurrent','overload','low V','brown-out','high V','e-stop'];
+var FAULTS=['overcurrent','overload','low V','brown-out','high V','e-stop','sim supply','low battery'];
 var RESULTS=['accepted','clamped','rejected','none yet'];
 var leg=0,joint=0,state=null,polling=true,timer=null;
 function $(id){return document.getElementById(id)}

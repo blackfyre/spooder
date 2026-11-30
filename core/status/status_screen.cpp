@@ -28,6 +28,8 @@ const char *faultName(uint16_t bit)
     return "e-stop";
   case protection::SIMULATION_SUPPLY:
     return "sim supply";
+  case protection::LOW_BATTERY:
+    return "flat batt";
   default:
     return nullptr;
   }
@@ -57,6 +59,11 @@ static const char *const GAIT_LABELS[] = {"TRI", "WAVE", "RIPPLE", "BI", "QUAD",
 // The middle dot, in UTF-8: the screen's fonts carry it.
 #define DOT "\xc2\xb7"
 
+// The battery's words on the status strip: the low-battery fault, and the
+// warning while the fault is not latched.
+static const char BATTERY_FLAT[] = "BATTERY FLAT - UNPLUG";
+static const char BATTERY_LOW[] = "LOW BATT - CHARGE";
+
 // A fault's name on the status strip.
 static const char *stripName(uint16_t bit)
 {
@@ -76,6 +83,8 @@ static const char *stripName(uint16_t bit)
     return "E-STOP";
   case protection::SIMULATION_SUPPLY:
     return "SIM SUPPLY";
+  case protection::LOW_BATTERY:
+    return BATTERY_FLAT;
   default:
     return nullptr;
   }
@@ -128,74 +137,176 @@ static Tone bandTone(supply_band::Band band, Tone otherwise)
   }
 }
 
-// Appends @p word to the strip, on the first line while it fits, then on the
-// second; a word that fits neither is cut on the last line. Words are two
-// spaces apart: every fault, the e-stop and the source state fit two lines.
-static void stripAdd(Strip &s, int &line, const char *word)
+// The strip's words, in priority order, before they are laid out.
+struct StripWords
 {
-  for (; line < STRIP_LINES; line++)
+  static constexpr int MAX = 24; // the e-stop, the battery, 16 fault bits, source, SIM, NO FAULTS, spare
+  const char *word[MAX];
+  char unknown[16][8]; // "0x0100": fault bits without a name
+  int count;
+};
+
+static void wordAdd(StripWords &w, const char *word)
+{
+  if (w.count < StripWords::MAX)
+    w.word[w.count++] = word;
+}
+
+// The characters a line of @p word[0..n) takes where @p onFirst picks the
+// words on the first line (bit i for word i), or the second's with @p first
+// false; words are two spaces apart.
+static int lineLength(const StripWords &w, uint32_t onFirst, bool first)
+{
+  int used = 0;
+  for (int i = 0; i < w.count; i++)
+    if (((onFirst >> i) & 1u) == (first ? 1u : 0u))
+      used += (used ? 2 : 0) + (int)strlen(w.word[i]);
+  return used;
+}
+
+// The greedy layout: each word on the current line while it fits, then on
+// the next, never back. The bits of the words on the first line, or -1 if a
+// word fits neither line whole.
+static int64_t greedyLayout(const StripWords &w)
+{
+  uint32_t onFirst = 0;
+  int line = 0, used = 0;
+  for (int i = 0; i < w.count; i++)
   {
-    char *l = s.lines[line];
-    int used = (int)strlen(l);
-    int need = used ? used + 2 + (int)strlen(word) : (int)strlen(word);
-    if (need <= STRIP_LINE_CHARS || line == STRIP_LINES - 1)
+    int len = (int)strlen(w.word[i]);
+    if (used && used + 2 + len > STRIP_LINE_CHARS && line == 0)
     {
-      snprintf(l + used, STRIP_LINE_CHARS + 1 - used, "%s%s", used ? "  " : "", word);
-      return;
+      line = 1;
+      used = 0;
     }
+    int need = used ? used + 2 + len : len;
+    if (need > STRIP_LINE_CHARS)
+      return -1;
+    used = need;
+    if (line == 0)
+      onFirst |= 1u << i;
   }
+  return onFirst;
+}
+
+// The largest word count searched for a layout: 2^11 first-line choices.
+constexpr int STRIP_SEARCH_WORDS = 12;
+
+// A layout with every word whole: the greedy one if it fits, otherwise the
+// first split of the words between the two lines, each keeping their order
+// and the first word on the first line, that fits. -1 if none does.
+static int64_t wholeLayout(const StripWords &w)
+{
+  int64_t greedy = greedyLayout(w);
+  if (greedy >= 0 || w.count > STRIP_SEARCH_WORDS)
+    return greedy;
+  for (uint32_t onFirst = 1; onFirst < (1u << w.count); onFirst += 2)
+    if (lineLength(w, onFirst, true) <= STRIP_LINE_CHARS && lineLength(w, onFirst, false) <= STRIP_LINE_CHARS)
+      return onFirst;
+  return -1;
+}
+
+// Writes the words to the strip's two lines, the first line's words given by
+// @p onFirst.
+static void writeLayout(const StripWords &w, uint32_t onFirst, Strip &s)
+{
+  for (int i = 0; i < w.count; i++)
+  {
+    char *l = s.lines[((onFirst >> i) & 1u) ? 0 : 1];
+    int used = (int)strlen(l);
+    snprintf(l + used, STRIP_LINE_CHARS + 1 - used, "%s%s", used ? "  " : "", w.word[i]);
+  }
+}
+
+// Writes the words greedily, a word that fits neither line cut on the last:
+// for when no layout keeps every word whole. The first words (the e-stop and
+// the battery) are never the ones cut.
+static void writeGreedy(const StripWords &w, Strip &s)
+{
+  int line = 0;
+  for (int i = 0; i < w.count; i++)
+    for (; line < STRIP_LINES; line++)
+    {
+      char *l = s.lines[line];
+      int used = (int)strlen(l);
+      int need = used ? used + 2 + (int)strlen(w.word[i]) : (int)strlen(w.word[i]);
+      if (need <= STRIP_LINE_CHARS || line == STRIP_LINES - 1)
+      {
+        snprintf(l + used, STRIP_LINE_CHARS + 1 - used, "%s%s", used ? "  " : "", w.word[i]);
+        break;
+      }
+    }
 }
 
 static void composeStrip(const Inputs &in, Strip &s)
 {
-  int line = 0;
+  StripWords w;
+  w.count = 0;
+  int unknowns = 0;
   bool bad = false, warn = false;
   const protocol::Telemetry &t = in.telemetry;
   if (in.emergencyStop || (in.telemetryFresh && (t.faults & protection::EMERGENCY_STOP)))
   {
-    stripAdd(s, line, "E-STOP");
+    wordAdd(w, "E-STOP");
     bad = true;
   }
   if (in.telemetryFresh)
   {
+    // The battery next, so its instruction is never the word cut: unplug a
+    // flat pack, or charge a low one (the warning, only without the fault).
+    if (t.faults & protection::LOW_BATTERY)
+    {
+      wordAdd(w, BATTERY_FLAT);
+      bad = true;
+    }
+    else if (t.flags & protocol::TELEMETRY_BATTERY_LOW)
+    {
+      wordAdd(w, BATTERY_LOW);
+      warn = true;
+    }
     for (uint16_t bit = 1; bit != 0; bit <<= 1)
     {
-      if (!(t.faults & bit) || bit == protection::EMERGENCY_STOP)
+      if (!(t.faults & bit) || bit == protection::EMERGENCY_STOP || bit == protection::LOW_BATTERY)
         continue;
-      char unknown[8];
       const char *n = stripName(bit);
       if (!n)
       {
-        snprintf(unknown, sizeof(unknown), "0x%04X", bit);
-        n = unknown;
+        char *u = w.unknown[unknowns++];
+        snprintf(u, sizeof(w.unknown[0]), "0x%04X", bit);
+        n = u;
       }
-      stripAdd(s, line, n);
+      wordAdd(w, n);
       bad = true;
     }
     if (t.flags & protocol::TELEMETRY_SOURCE_CONFLICT)
     {
-      stripAdd(s, line, "SOURCE CONFLICT");
+      wordAdd(w, "SOURCE CONFLICT");
       bad = true;
     }
     else if (t.flags & protocol::TELEMETRY_USB_IN_CONTROL)
     {
-      stripAdd(s, line, "USB IN CONTROL");
+      wordAdd(w, "USB IN CONTROL");
       warn = true;
     }
     // Bench simulation: no servo moves, whatever the output reports.
     if (t.flags & protocol::TELEMETRY_SIMULATED)
     {
-      stripAdd(s, line, "SIM");
+      wordAdd(w, "SIM");
       warn = true;
     }
   }
   else
   {
-    stripAdd(s, line, "LINK LOST");
+    wordAdd(w, "LINK LOST");
     bad = true;
   }
   if (!bad && !warn)
-    stripAdd(s, line, "NO FAULTS");
+    wordAdd(w, "NO FAULTS");
+  int64_t layout = wholeLayout(w);
+  if (layout >= 0)
+    writeLayout(w, (uint32_t)layout, s);
+  else
+    writeGreedy(w, s);
   s.tone = bad ? Tone::Bad : (warn ? Tone::Warn : Tone::Good);
 }
 
@@ -273,13 +384,16 @@ static void composeDrive(const Inputs &in, DriveBody &d)
   d.currentBar = {true, fraction(t.currentMa, 0, BAR_MAX_MA), in.currentPeak.present,
                   fraction(in.currentPeak.value, 0, BAR_MAX_MA)};
 
-  // The battery first, then ToF and attitude. Compact, so the widest values
-  // still fit: "BAT 65.53V TOF 65535MM P-327.6 R-327.6" (SENSOR_LINE_CHARS).
+  // The battery first (or BATT OFF), then ToF and attitude. Compact, so the
+  // widest values still fit: "BAT 65.53V TOF 65535MM P-327.6 R-327.6"
+  // (SENSOR_LINE_CHARS).
   char *buf = d.sensors.text;
   constexpr int SIZE = (int)sizeof(d.sensors.text);
   int used = 0; // at most 38 of the 39 bytes, so SIZE - used stays positive
   if (t.sensorsAvailable & protocol::SENSOR_BATTERY)
     used += snprintf(buf + used, SIZE - used, "BAT %u.%02uV ", t.batteryMv / 1000, (t.batteryMv % 1000) / 10);
+  else
+    used += snprintf(buf + used, SIZE - used, "BATT OFF "); // no measurement: battery protection off
   if (t.sensorsAvailable & protocol::SENSOR_TOF)
     used += snprintf(buf + used, SIZE - used, "TOF %uMM ", t.tofMm);
   if (t.sensorsAvailable & protocol::SENSOR_ATTITUDE)
