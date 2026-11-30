@@ -262,6 +262,11 @@ static bool same(const status_screen::Text &a, const status_screen::Text &b)
   return a.tone == b.tone && strcmp(a.text, b.text) == 0;
 }
 
+static bool same(const status_screen::SensorLine &a, const status_screen::SensorLine &b)
+{
+  return a.tone == b.tone && strcmp(a.text, b.text) == 0;
+}
+
 static bool same(const status_screen::Bar &a, const status_screen::Bar &b)
 {
   return a.present == b.present && (!a.present || (int)(a.fraction * 1000) == (int)(b.fraction * 1000)) &&
@@ -302,17 +307,16 @@ static uint32_t historyMarkShown; // count + next: changes with every sample
 void update(uint32_t nowMs, bool gamepadConnected, uint8_t gamepadBattery, page_button::Page page,
             const gamepad_mapping::Desired &desired, const robot_link::Status &linkStatus, const Drive &drive)
 {
-  // The history and rates run whatever is shown.
-  power_history::record(history, nowMs, linkStatus.telemetryFresh, linkStatus.telemetry.voltageMv,
-                        linkStatus.telemetry.currentMa);
-  status_screen::updateRates(rates, nowMs, linkStatus.telemetryFresh, linkStatus.telemetry, linkStatus.validFrames,
+  // The history and rates run whatever is shown. The history and the held
+  // extremes take every frame's window extremes since the previous pass
+  // (linkStatus' takes), with the newest frame's for an empty take.
+  const protocol::Telemetry &t = linkStatus.telemetry;
+  power_history::record(history, nowMs, linkStatus.telemetryFresh, linkStatus.historyTake, t.windowMinVoltageMv,
+                        t.windowMaxCurrentMa);
+  status_screen::updateRates(rates, nowMs, linkStatus.telemetryFresh, t, linkStatus.validFrames,
                              linkStatus.discardedFrames);
-  peak_hold::update(currentPeak, peak_hold::Extreme::Max, peak_hold::CURRENT_FALL_MA_PER_S,
-                    peak_hold::CURRENT_WARN_MARGIN_MA, nowMs, linkStatus.telemetryFresh,
-                    linkStatus.telemetry.currentMa);
-  peak_hold::update(voltageLow, peak_hold::Extreme::Min, peak_hold::VOLTAGE_RISE_MV_PER_S,
-                    peak_hold::VOLTAGE_WARN_MARGIN_MV, nowMs, linkStatus.telemetryFresh,
-                    linkStatus.telemetry.voltageMv);
+  peak_hold::updateCurrent(currentPeak, nowMs, linkStatus.telemetryFresh, linkStatus.peakTake, t.windowMaxCurrentMa);
+  peak_hold::updateVoltage(voltageLow, nowMs, linkStatus.telemetryFresh, linkStatus.peakTake, t.windowMinVoltageMv);
 
   if (!startupDone(nowMs, linkStatus.emergencyStop))
     return;

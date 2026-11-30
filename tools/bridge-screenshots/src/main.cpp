@@ -10,6 +10,7 @@
 
 #include "protection/protection.h"
 #include "screen_draw.h"
+#include "status/window_extremes.h"
 
 using namespace screen_draw;
 using page_button::Page;
@@ -37,7 +38,10 @@ static status_screen::Inputs healthy()
   in.telemetry.outputsOn = true;
   in.telemetry.voltageMv = 6080;
   in.telemetry.currentMa = 1840;
-  in.rates = {true, 50, 0, true, 10, 0};
+  in.telemetry.sensorsAvailable = protocol::SENSOR_BATTERY;
+  in.telemetry.batteryMv = 7400;
+  // 50 command frames a second; telemetry, pose and diagnostics at 25 Hz.
+  in.rates = {true, 50, 0, true, 75, 0};
   // A stand a moment ago: the surge and the sag still held.
   in.currentPeak = {true, 4300, 0, 0};
   in.voltageLow = {true, 5540, 0, 0};
@@ -47,17 +51,38 @@ static status_screen::Inputs healthy()
 }
 
 // A minute on the bench: idle, a stand from Sleep (the surge and its sag),
-// standing, then walking; the supply sags 0.125 Ω with the current.
+// standing, then walking; the supply sags 0.125 Ω with the current. The
+// robot's 20 ms ticks go out as telemetry at 25 Hz, each frame with its
+// two-tick window's extremes, folded into an accumulator that the screen
+// loop takes and records on every 20 ms pass, as the bridge does.
 static void benchMinute(power_history::History &h)
 {
   uint32_t t = 0;
+  window_extremes::Accumulator received;
+  protocol::Telemetry newest = {};
+  bool haveFrame = false; // fresh from the first frame, as on the bridge
+  uint16_t windowMinMv = UINT16_MAX, windowMaxMa = 0;
   auto at = [&](uint32_t untilMs, auto currentMa)
   {
     for (; t < untilMs; t += 20)
     {
       uint16_t ma = (uint16_t)currentMa(t);
       uint16_t mv = (uint16_t)(6080 - ma / 8); // 0.125 Ω
-      power_history::record(h, t, true, mv, ma);
+      windowMinMv = mv < windowMinMv ? mv : windowMinMv;
+      windowMaxMa = ma > windowMaxMa ? ma : windowMaxMa;
+      if (t / 20 % 2 == 1) // a telemetry tick: the frame, and a new window
+      {
+        newest.voltageMv = mv;
+        newest.currentMa = ma;
+        newest.windowMinVoltageMv = windowMinMv;
+        newest.windowMaxCurrentMa = windowMaxMa;
+        window_extremes::fold(received, newest);
+        haveFrame = true;
+        windowMinMv = UINT16_MAX;
+        windowMaxMa = 0;
+      }
+      power_history::record(h, t, haveFrame, window_extremes::take(received), newest.windowMinVoltageMv,
+                            newest.windowMaxCurrentMa);
     }
   };
   at(10000, [](uint32_t) { return 60; });
@@ -136,6 +161,29 @@ int main(int argc, char **argv)
   }
 
   static status_screen::View view;
+  // The widest sensor line and the power page's note must fit their rows,
+  // which they have to themselves: fail the render otherwise.
+  {
+    status_screen::Inputs widest = healthy();
+    widest.telemetry.sensorsAvailable = protocol::SENSOR_BATTERY | protocol::SENSOR_TOF | protocol::SENSOR_ATTITUDE;
+    widest.telemetry.batteryMv = 65535;
+    widest.telemetry.tofMm = 65535;
+    widest.telemetry.pitchCentideg = -32768;
+    widest.telemetry.rollCentideg = -32768;
+    status_screen::composePage(widest, Page::Drive, view);
+    useFont(screen, mono10);
+    std::string sensors = view.drive.sensors.text;
+    int sensorsW = screen.textWidth(sensors.c_str());
+    status_screen::composePage(widest, Page::Power, view);
+    int noteW = screen.textWidth(view.power.note.text);
+    printf("widest sensor line \"%s\": %d px; power note \"%s\": %d px; room: %d px\n", sensors.c_str(), sensorsW,
+           view.power.note.text, noteW, WIDTH - 2 * PAD);
+    if (sensorsW > WIDTH - 2 * PAD || noteW > WIDTH - 2 * PAD)
+    {
+      fprintf(stderr, "a line does not fit the screen's width\n");
+      return 1;
+    }
+  }
   for (const Shot &shot : shots)
   {
     status_screen::composePage(shot.in, shot.page, view);

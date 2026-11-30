@@ -28,6 +28,7 @@
 #include "protocol/protocol.h"
 #include "setup/calibration_sync.h"
 #include "status/supply_band.h"
+#include "status/window_extremes.h"
 #include "wifi_drive/handheld_controller.h"
 
 namespace robot_link
@@ -55,6 +56,11 @@ struct Status
   // kept while diagnostics stop (they change only with a robot build); all
   // zero, so not valid, until the first.
   supply_band::Limits supplyLimits;
+  // The telemetry window extremes received since the previous take, taken
+  // only by status(true) (empty otherwise): one for the power history and one
+  // for the drive bars' held extremes.
+  window_extremes::Take historyTake;
+  window_extremes::Take peakTake;
 };
 
 /**
@@ -148,8 +154,11 @@ void handheldView(HandheldView &out);
  * stop with it is the one the next command frame carries. Freshness is judged inside the lock, against a
  * time taken there, so a telemetry frame stamped by the link task between
  * the caller's clock read and this call cannot look stale.
+ * @param takeExtremes also take (and reset) the two window-extremes
+ * accumulators every telemetry frame is folded into, in the same snapshot;
+ * only the status screen's loop does, once per pass
  */
-Status status();
+Status status(bool takeExtremes = false);
 
 } // namespace robot_link
 

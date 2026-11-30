@@ -34,6 +34,10 @@ static bool haveReport;
 static uint32_t reportAtMs;
 static protocol::CalibrationReport report;
 static supply_band::Limits supplyLimits;
+// Every telemetry frame's window extremes, until status(true) takes them: for
+// the power history and for the drive bars' held extremes.
+static window_extremes::Accumulator historyExtremes;
+static window_extremes::Accumulator peakExtremes;
 // The boot mode: set by start() before the task starts and never changed
 // afterwards, so it needs no lock.
 static drive_mode::Mode mode;
@@ -168,6 +172,8 @@ static void takeFrames(uint32_t now)
       telemetry = f.telemetry;
       haveTelemetry = true;
       telemetryAtMs = now;
+      window_extremes::fold(historyExtremes, f.telemetry);
+      window_extremes::fold(peakExtremes, f.telemetry);
       portEXIT_CRITICAL(&lock);
     }
     else if (f.type == protocol::FrameType::CalibrationReport)
@@ -267,9 +273,9 @@ void setDesired(const gamepad_mapping::Desired &d)
   portEXIT_CRITICAL(&lock);
 }
 
-Status status()
+Status status(bool takeExtremes)
 {
-  Status s;
+  Status s = {};
   portENTER_CRITICAL(&lock);
   uint32_t nowMs = millis();
   s.telemetryFresh = haveTelemetry && nowMs - telemetryAtMs <= TELEMETRY_TIMEOUT_MS;
@@ -282,6 +288,11 @@ Status status()
   s.reportAtMs = reportAtMs;
   s.report = report;
   s.supplyLimits = supplyLimits;
+  if (takeExtremes)
+  {
+    s.historyTake = window_extremes::take(historyExtremes);
+    s.peakTake = window_extremes::take(peakExtremes);
+  }
   portEXIT_CRITICAL(&lock);
   return s;
 }

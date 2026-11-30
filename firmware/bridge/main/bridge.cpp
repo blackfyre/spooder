@@ -123,7 +123,7 @@ void loop()
   gamepad_mapping::PadState pad = readPad();
   gamepad_mapping::Desired desired = gamepad_mapping::update(mapper, pad, now);
   robot_link::setDesired(desired);
-  robot_link::Status link = robot_link::status();
+  robot_link::Status link = robot_link::status(true); // with the takes for the screen
 
   // Rumble on faults, the e-stop, link loss and refused gestures.
   rumble::Inputs feel = {now,

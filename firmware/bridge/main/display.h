@@ -49,8 +49,10 @@ struct Drive
 
 /**
  * @brief Records the power history and link rates, and redraws @p page when
- * due. Call on every pass of the drive mode's screen loop. @p gamepadBattery
- * is Bluepad32's level (0 = not reported).
+ * due. Call on every pass of the drive mode's screen loop, with
+ * @p linkStatus from robot_link::status(true), whose window-extremes takes
+ * feed the history and the held extremes. @p gamepadBattery is Bluepad32's
+ * level (0 = not reported).
  */
 void update(uint32_t nowMs, bool gamepadConnected, uint8_t gamepadBattery, page_button::Page page,
             const gamepad_mapping::Desired &desired, const robot_link::Status &linkStatus, const Drive &drive);

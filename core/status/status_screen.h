@@ -36,7 +36,10 @@ struct Line
   Tone tone;
 };
 
-constexpr int TEXT_CHARS = 28;       // one field of a page
+constexpr int TEXT_CHARS = 28; // one field of a page
+// The drive page's sensor line: 228 px at its 6 px font, the widest line
+// "BAT 65.53V TOF 65535MM P-327.6 R-327.6".
+constexpr int SENSOR_LINE_CHARS = 38;
 constexpr int STRIP_LINE_CHARS = 37; // the status strip: 222 px at its 6 px font
 constexpr int STRIP_LINES = 2;
 // The header's controller field: as wide as its widest Bluetooth drive text,
@@ -48,6 +51,12 @@ constexpr char SWITCH_NOTICE[] = "SWITCH MOVED: RESTART";
 struct Text
 {
   char text[TEXT_CHARS + 1];
+  Tone tone;
+};
+
+struct SensorLine
+{
+  char text[SENSOR_LINE_CHARS + 1];
   Tone tone;
 };
 
@@ -144,9 +153,9 @@ struct DriveBody
   Bar voltageBar, currentBar;
   Text height, speed;
   Bar heightBar, speedBar;
-  Text modes;   // stride and stick mode (stride alone in WiFi drive)
-  Text output;  // servo output on or off
-  Text sensors; // empty until telemetry reports sensors
+  Text modes;         // stride and stick mode (stride alone in WiFi drive)
+  Text output;        // servo output on or off
+  SensorLine sensors; // empty until telemetry reports sensors (the battery first)
 };
 
 struct PowerBody

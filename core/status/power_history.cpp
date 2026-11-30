@@ -11,13 +11,22 @@ static void push(History &h, const Sample &s)
     h.count++;
 }
 
-void record(History &h, uint32_t nowMs, bool fresh, uint16_t voltageMv, uint16_t currentMa)
+void record(History &h, uint32_t nowMs, bool fresh, const window_extremes::Take &take, uint16_t newestMinVoltageMv,
+            uint16_t newestMaxCurrentMa)
 {
+  window_extremes::fold(h.pending, take);
   if (!h.started)
   {
     h.started = true;
     h.dueMs = nowMs;
   }
+  if ((int32_t)(nowMs - h.dueMs) < 0)
+    return; // no sample due: the take waits in pending
+  // With nothing pending (no frame since the previous sample), the newest
+  // frame's extremes again.
+  const window_extremes::Take extremes = window_extremes::take(h.pending);
+  uint16_t voltageMv = extremes.any ? extremes.minVoltageMv : newestMinVoltageMv;
+  uint16_t currentMa = extremes.any ? extremes.maxCurrentMa : newestMaxCurrentMa;
   Sample s = {fresh, fresh ? voltageMv : (uint16_t)0, fresh ? currentMa : (uint16_t)0};
   const Sample gap = {false, 0, 0};
   int pushed = 0;

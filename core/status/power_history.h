@@ -3,9 +3,12 @@
 
 // The robot's supply voltage and current over the last minute, as the bridge
 // saw them in telemetry: one sample every SAMPLE_MS while the link is up, a
-// gap while it is lost. The bridge's power page draws it.
+// gap while it is lost. Each sample holds the lowest voltage and the highest
+// current of the telemetry frames' window extremes since the previous sample
+// (window_extremes takes). The bridge's power page draws it.
 // Hardware-free: the bridge feeds it from loop(); host tests drive it.
 #include <stdint.h>
+#include "status/window_extremes.h"
 
 namespace power_history
 {
@@ -13,15 +16,15 @@ namespace power_history
 constexpr uint32_t SAMPLE_MS = 100;
 constexpr int SAMPLE_COUNT = 600; // 60 s
 constexpr uint32_t WINDOW_MS = SAMPLE_MS * SAMPLE_COUNT;
-// A late call fills up to this many missed samples with its reading (a
+// A late call fills up to this many missed samples with its extremes (a
 // redraw can delay loop() that long); longer delays are gaps.
 constexpr int BACKFILL_SAMPLES = 5;
 
 struct Sample
 {
-  bool present; // false: a gap (the link was lost)
-  uint16_t voltageMv;
-  uint16_t currentMa;
+  bool present;       // false: a gap (the link was lost)
+  uint16_t voltageMv; // the lowest voltage over the sample
+  uint16_t currentMa; // the highest current over the sample
 };
 
 struct History
@@ -31,6 +34,8 @@ struct History
   int count = 0; // samples recorded, at most SAMPLE_COUNT
   bool started = false;
   uint32_t dueMs = 0; // when the next sample is due
+  // The takes given since the last sample written, for the next one due.
+  window_extremes::Accumulator pending;
 };
 
 // One column of a trace: the range of the samples it covers.
@@ -42,12 +47,18 @@ struct Column
 };
 
 /**
- * @brief Records the samples due by @p nowMs: the given reading while
- * @p fresh, a gap otherwise. A late call gives the reading to the newest
- * BACKFILL_SAMPLES due, and gaps to any older ones; a pause longer than the
- * window fills it once.
+ * @brief Folds @p take (the window extremes of the frames received since the
+ * previous call; empty when none) into the pending extremes, then records the
+ * samples due by @p nowMs. While @p fresh a sample holds the pending
+ * extremes, or, with nothing pending, the newest frame's window extremes
+ * (@p newestMinVoltageMv, @p newestMaxCurrentMa) again; otherwise it is a
+ * gap. Writing samples clears the pending extremes, so a take given when no
+ * sample is due counts in the next one. A late call gives its sample to the
+ * newest BACKFILL_SAMPLES due, and gaps to any older ones; a pause longer
+ * than the window fills it once.
  */
-void record(History &h, uint32_t nowMs, bool fresh, uint16_t voltageMv, uint16_t currentMa);
+void record(History &h, uint32_t nowMs, bool fresh, const window_extremes::Take &take, uint16_t newestMinVoltageMv,
+            uint16_t newestMaxCurrentMa);
 
 /**
  * @brief The newest sample; false when there is none or it is a gap.
@@ -55,8 +66,8 @@ void record(History &h, uint32_t nowMs, bool fresh, uint16_t voltageMv, uint16_t
 bool newest(const History &h, Sample &out);
 
 /**
- * @brief The window's lowest and highest voltage and highest current; false
- * when it holds no sample.
+ * @brief The window's lowest and highest sample voltage (each sample's lowest)
+ * and highest current; false when it holds no sample.
  */
 bool extremes(const History &h, uint16_t &minVoltageMv, uint16_t &maxVoltageMv, uint16_t &maxCurrentMa);
 

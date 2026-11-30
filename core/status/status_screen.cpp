@@ -314,27 +314,30 @@ static void composeDrive(const Inputs &in, DriveBody &d)
   d.currentBar = {true, fraction(t.currentMa, 0, BAR_MAX_MA), in.currentPeak.present,
                   fraction(in.currentPeak.value, 0, BAR_MAX_MA)};
 
-  if (t.sensorsAvailable & (protocol::SENSOR_TOF | protocol::SENSOR_ATTITUDE))
+  // The battery first, then ToF and attitude. Compact, so the widest values
+  // still fit: "BAT 65.53V TOF 65535MM P-327.6 R-327.6" (SENSOR_LINE_CHARS).
+  char *buf = d.sensors.text;
+  constexpr int SIZE = (int)sizeof(d.sensors.text);
+  int used = 0; // at most 38 of the 39 bytes, so SIZE - used stays positive
+  if (t.sensorsAvailable & protocol::SENSOR_BATTERY)
+    used += snprintf(buf + used, SIZE - used, "BAT %u.%02uV ", t.batteryMv / 1000, (t.batteryMv % 1000) / 10);
+  if (t.sensorsAvailable & protocol::SENSOR_TOF)
+    used += snprintf(buf + used, SIZE - used, "TOF %uMM ", t.tofMm);
+  if (t.sensorsAvailable & protocol::SENSOR_ATTITUDE)
   {
-    // Compact, so the widest values still fit: "TOF 65535MM P-327.6 R-327.6".
-    char buf[40];
-    int used = 0; // at most 27 of the 40 bytes, so sizeof(buf) - used stays positive
-    if (t.sensorsAvailable & protocol::SENSOR_TOF)
-      used += snprintf(buf + used, sizeof(buf) - used, "TOF %uMM ", t.tofMm);
-    if (t.sensorsAvailable & protocol::SENSOR_ATTITUDE)
-    {
-      used += snprintf(buf + used, sizeof(buf) - used, "P");
-      used += formatTenths(buf + used, (int)sizeof(buf) - used, t.pitchCentideg);
-      used += snprintf(buf + used, sizeof(buf) - used, " R");
-      formatTenths(buf + used, (int)sizeof(buf) - used, t.rollCentideg);
-    }
-    text(d.sensors, Tone::Normal, "%s", buf);
+    used += snprintf(buf + used, SIZE - used, "P");
+    used += formatTenths(buf + used, SIZE - used, t.pitchCentideg);
+    used += snprintf(buf + used, SIZE - used, " R");
+    used += formatTenths(buf + used, SIZE - used, t.rollCentideg);
   }
+  if (used > 0 && buf[used - 1] == ' ')
+    buf[used - 1] = '\0'; // no trailing space after the last reading
+  d.sensors.tone = Tone::Normal;
 }
 
 static void composePower(const Inputs &in, PowerBody &p)
 {
-  text(p.note, Tone::Muted, "10 HZ SAMPLES " DOT " 60 S");
+  text(p.note, Tone::Muted, "100 MS EXTREMES " DOT " 60 S");
   none(p.voltage, "");
   none(p.current, "");
   none(p.minVoltage, "MIN");
@@ -344,15 +347,13 @@ static void composePower(const Inputs &in, PowerBody &p)
   p.traceHighMa = TRACE_MIN_MA;
   if (!in.history)
     return;
-  // The newest values only while the link is up: the history records the
-  // loss at its next sample.
-  power_history::Sample newest;
-  if (in.telemetryFresh && power_history::newest(*in.history, newest))
+  // The newest telemetry's point values, only while the link is up (the
+  // history records the loss at its next sample); the samples are extremes.
+  if (in.telemetryFresh)
   {
-    milli(p.voltage, bandTone(supply_band::voltage(in.supplyLimits, newest.voltageMv), Tone::Normal), "",
-          newest.voltageMv, "V");
-    milli(p.current, bandTone(supply_band::current(in.supplyLimits, newest.currentMa), Tone::Normal), "",
-          newest.currentMa, "A");
+    const protocol::Telemetry &t = in.telemetry;
+    milli(p.voltage, bandTone(supply_band::voltage(in.supplyLimits, t.voltageMv), Tone::Normal), "", t.voltageMv, "V");
+    milli(p.current, bandTone(supply_band::current(in.supplyLimits, t.currentMa), Tone::Normal), "", t.currentMa, "A");
   }
   uint16_t minMv, maxMv, maxMa;
   if (!power_history::extremes(*in.history, minMv, maxMv, maxMa))

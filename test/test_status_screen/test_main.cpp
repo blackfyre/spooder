@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "status/status_screen.h"
+#include "status/window_extremes.h"
 #include "protection/protection.h"
 
 using namespace status_screen;
@@ -26,6 +27,13 @@ static Inputs healthy()
   in.telemetry.voltageMv = 6020;
   in.telemetry.currentMa = 1234;
   return in;
+}
+
+// One history call with one frame's window extremes taken, that frame being
+// the newest.
+static void recordFrame(power_history::History &h, uint32_t nowMs, uint16_t mv, uint16_t ma)
+{
+  power_history::record(h, nowMs, true, {true, mv, ma, mv, ma, mv, ma}, mv, ma);
 }
 
 static bool stripHas(const char *word)
@@ -291,6 +299,30 @@ void test_sensors_shown_only_when_available()
   TEST_ASSERT_EQUAL_STRING("TOF 65535MM P-327.6 R-327.6", view.drive.sensors.text);
 }
 
+// The battery, first on the sensor line, only with SENSOR_BATTERY (design D5).
+void test_battery_shown_first_on_the_sensor_line()
+{
+  Inputs in = healthy();
+  in.telemetry.batteryMv = 7400;
+  composePage(in, Page::Drive, view);
+  TEST_ASSERT_EQUAL_STRING("", view.drive.sensors.text); // the bit clear
+  in.telemetry.sensorsAvailable = protocol::SENSOR_BATTERY;
+  composePage(in, Page::Drive, view);
+  TEST_ASSERT_EQUAL_STRING("BAT 7.40V", view.drive.sensors.text);
+  in.telemetry.batteryMv = 0; // measured, and zero
+  composePage(in, Page::Drive, view);
+  TEST_ASSERT_EQUAL_STRING("BAT 0.00V", view.drive.sensors.text);
+  // The widest line, whole: the bridge-screenshots render checks its width.
+  in.telemetry.sensorsAvailable = protocol::SENSOR_BATTERY | protocol::SENSOR_TOF | protocol::SENSOR_ATTITUDE;
+  in.telemetry.batteryMv = 65535;
+  in.telemetry.tofMm = 65535;
+  in.telemetry.pitchCentideg = -32768;
+  in.telemetry.rollCentideg = -32768;
+  composePage(in, Page::Drive, view);
+  TEST_ASSERT_EQUAL_STRING("BAT 65.53V TOF 65535MM P-327.6 R-327.6", view.drive.sensors.text);
+  TEST_ASSERT_EQUAL_INT(SENSOR_LINE_CHARS, (int)strlen(view.drive.sensors.text));
+}
+
 // --- power page -----------------------------------------------------------------
 
 // The spec's supply-sag scenario, through the page.
@@ -299,13 +331,15 @@ void test_power_page_shows_the_windows_extremes()
   power_history::History h;
   uint32_t t = 0;
   for (; t < 10000; t += 20)
-    power_history::record(h, t, true, 6050, 400);
+    recordFrame(h, t, 6050, 400);
   for (uint32_t end = t + 200; t < end; t += 20)
-    power_history::record(h, t, true, 5650, 4300);
+    recordFrame(h, t, 5650, 4300);
   for (uint32_t end = t + 20000; t < end; t += 20)
-    power_history::record(h, t, true, 6050, 400);
+    recordFrame(h, t, 6050, 400);
   Inputs in = healthy();
   in.history = &h;
+  in.telemetry.voltageMv = 6050; // the newest point values
+  in.telemetry.currentMa = 400;
   composePage(in, Page::Power, view);
   TEST_ASSERT_EQUAL_STRING("6.05 V", view.power.voltage.text);
   TEST_ASSERT_EQUAL_STRING("0.40 A", view.power.current.text);
@@ -315,14 +349,14 @@ void test_power_page_shows_the_windows_extremes()
   TEST_ASSERT_EQUAL_UINT16(5600, view.power.traceLowMv);
   TEST_ASSERT_EQUAL_UINT16(6100, view.power.traceHighMv);
   TEST_ASSERT_EQUAL_UINT16(4300, view.power.traceHighMa);
-  TEST_ASSERT_TRUE(strstr(view.power.note.text, "10 HZ") != nullptr);
+  TEST_ASSERT_EQUAL_STRING("100 MS EXTREMES \xc2\xb7 60 S", view.power.note.text);
 }
 
 void test_power_trace_scales_have_a_minimum()
 {
   power_history::History h;
   for (uint32_t t = 0; t < 2000; t += 20)
-    power_history::record(h, t, true, 6000, 300);
+    recordFrame(h, t, 6000, 300);
   Inputs in = healthy();
   in.history = &h;
   composePage(in, Page::Power, view);
@@ -336,7 +370,7 @@ void test_power_trace_span_stays_within_range()
   for (uint16_t mv : {(uint16_t)0, (uint16_t)100, (uint16_t)65535, (uint16_t)65400})
   {
     power_history::History h;
-    power_history::record(h, 0, true, mv, 0);
+    recordFrame(h, 0, mv, 0);
     Inputs in = healthy();
     in.history = &h;
     composePage(in, Page::Power, view);
@@ -352,7 +386,7 @@ void test_power_page_hides_newest_values_once_the_link_is_lost()
 {
   power_history::History h;
   for (uint32_t t = 0; t < 1000; t += 20)
-    power_history::record(h, t, true, 6000, 500);
+    recordFrame(h, t, 6000, 500);
   Inputs in = healthy();
   in.history = &h;
   in.telemetryFresh = false;
@@ -384,17 +418,17 @@ void test_healthy_link_rates()
   for (uint32_t now = 0; now <= 3000; now += 20)
   {
     t.validFrames++; // 50 command frames per second
-    // Telemetry, pose and diagnostics at 10 Hz each, on ticks 0, 2 and 4 of
-    // every five: 30 frames per second.
-    if (now % 100 == 0 || now % 100 == 40 || now % 100 == 80)
-      bridgeOk++;
+    // Telemetry, pose and diagnostics at 25 Hz each: telemetry and then
+    // diagnostics on tick 0 of every two, the pose on tick 1: 75 frames per
+    // second.
+    bridgeOk += now % 40 == 0 ? 2 : 1;
     updateRates(m, now, true, t, bridgeOk, 0);
   }
   TEST_ASSERT_TRUE(m.rates.robotValid);
   TEST_ASSERT_UINT16_WITHIN(1, 50, m.rates.robotAccepted);
   TEST_ASSERT_EQUAL_UINT16(0, m.rates.robotRejected);
   TEST_ASSERT_TRUE(m.rates.bridgeValid);
-  TEST_ASSERT_UINT16_WITHIN(1, 30, m.rates.bridgeAccepted);
+  TEST_ASSERT_UINT16_WITHIN(2, 75, m.rates.bridgeAccepted);
   TEST_ASSERT_EQUAL_UINT16(0, m.rates.bridgeRejected);
 
   Inputs in = healthy();
@@ -920,12 +954,14 @@ void test_pages_without_the_simulation_flag_are_unchanged()
     TEST_ASSERT_EQUAL_MEMORY(&plain.power, &view.power, sizeof(PowerBody));
     TEST_ASSERT_EQUAL_MEMORY(&plain.link, &view.link, sizeof(LinkBody));
     // Field by field: Bar has padding.
-    for (const Text DriveBody::*t : {&DriveBody::voltage, &DriveBody::current, &DriveBody::height, &DriveBody::speed,
-                                     &DriveBody::modes, &DriveBody::sensors})
+    for (const Text DriveBody::*t :
+         {&DriveBody::voltage, &DriveBody::current, &DriveBody::height, &DriveBody::speed, &DriveBody::modes})
     {
       TEST_ASSERT_EQUAL_STRING((plain.drive.*t).text, (view.drive.*t).text);
       TEST_ASSERT_TRUE((plain.drive.*t).tone == (view.drive.*t).tone);
     }
+    TEST_ASSERT_EQUAL_STRING(plain.drive.sensors.text, view.drive.sensors.text);
+    TEST_ASSERT_TRUE(plain.drive.sensors.tone == view.drive.sensors.tone);
     for (const Bar DriveBody::*b :
          {&DriveBody::voltageBar, &DriveBody::currentBar, &DriveBody::heightBar, &DriveBody::speedBar})
     {
@@ -1086,12 +1122,14 @@ void test_power_values_by_band()
   power_history::History h;
   uint32_t t = 0;
   for (; t < 1000; t += 100)
-    power_history::record(h, t, true, 6050, 400);
+    recordFrame(h, t, 6050, 400);
   for (; t < 1300; t += 100)
-    power_history::record(h, t, true, 5100, 9500);
+    recordFrame(h, t, 5100, 9500);
   for (; t < 2000; t += 100)
-    power_history::record(h, t, true, 5500, 6500);
+    recordFrame(h, t, 5500, 6500);
   in.history = &h;
+  in.telemetry.voltageMv = 5500; // the newest point values
+  in.telemetry.currentMa = 6500;
   composePage(in, Page::Power, view);
   TEST_ASSERT_TRUE(view.power.voltage.tone == Tone::Normal);
   TEST_ASSERT_TRUE(view.power.minVoltage.tone == Tone::Normal);
@@ -1103,6 +1141,115 @@ void test_power_values_by_band()
   TEST_ASSERT_TRUE(view.power.minVoltage.tone == Tone::Bad);
   TEST_ASSERT_TRUE(view.power.maxCurrent.tone == Tone::Bad);
   TEST_ASSERT_EQUAL_STRING("MIN 5.10 V", view.power.minVoltage.text);
+}
+
+// --- window extremes, through the bridge's path (design D7) ---------------------
+
+// The bridge's path for the window extremes, as display.cpp runs it: the link
+// folds each telemetry frame into two accumulators, and each screen pass takes
+// them into the history and the held extremes, with the newest frame's.
+struct BridgeScreen
+{
+  window_extremes::Accumulator historyExtremes, peakExtremes;
+  power_history::History history;
+  Inputs in = healthy();
+
+  void frame(uint16_t mv, uint16_t ma, uint16_t windowMinMv, uint16_t windowMaxMa)
+  {
+    in.telemetry.voltageMv = mv;
+    in.telemetry.currentMa = ma;
+    in.telemetry.windowMinVoltageMv = windowMinMv;
+    in.telemetry.windowMaxCurrentMa = windowMaxMa;
+    window_extremes::fold(historyExtremes, in.telemetry);
+    window_extremes::fold(peakExtremes, in.telemetry);
+  }
+
+  void pass(uint32_t nowMs)
+  {
+    const protocol::Telemetry &t = in.telemetry;
+    power_history::record(history, nowMs, true, window_extremes::take(historyExtremes), t.windowMinVoltageMv,
+                          t.windowMaxCurrentMa);
+    window_extremes::Take peaks = window_extremes::take(peakExtremes);
+    peak_hold::updateCurrent(in.currentPeak, nowMs, true, peaks, t.windowMaxCurrentMa);
+    peak_hold::updateVoltage(in.voltageLow, nowMs, true, peaks, t.windowMinVoltageMv);
+    in.history = &history;
+  }
+};
+
+// The spec's peak-between-frames scenario: a 2.10 A frame whose window
+// reached 9.89 A, between two samples, is the power page's MAX and reaches
+// the trace; the newest values stay the point values.
+void test_window_peak_shows_as_max_and_in_the_trace()
+{
+  static BridgeScreen b;
+  b = BridgeScreen();
+  uint32_t t = 0;
+  for (; t < 2000; t += 40)
+  {
+    b.frame(6050, 400, 6040, 420);
+    b.pass(t);
+  }
+  b.frame(6050, 2100, 5570, 9890);
+  b.pass(t - 10); // 1990 ms, after the 1960 ms pass: no sample due
+  for (; t < 4000; t += 40)
+  {
+    b.frame(6050, 400, 6040, 420);
+    b.pass(t);
+  }
+  composePage(b.in, Page::Power, view);
+  TEST_ASSERT_EQUAL_STRING("MAX 9.89 A", view.power.maxCurrent.text);
+  TEST_ASSERT_EQUAL_STRING("MIN 5.57 V", view.power.minVoltage.text);
+  TEST_ASSERT_EQUAL_STRING("0.40 A", view.power.current.text); // the newest point value
+  TEST_ASSERT_EQUAL_UINT16(9890, view.power.traceHighMa);
+  static power_history::Column cols[power_history::SAMPLE_COUNT];
+  power_history::columns(b.history, power_history::SAMPLE_COUNT, cols);
+  uint16_t highest = 0;
+  for (const power_history::Column &c : cols)
+    if (c.present && c.maxCurrentMa > highest)
+      highest = c.maxCurrentMa;
+  TEST_ASSERT_EQUAL_UINT16(9890, highest);
+}
+
+// Three frames between two screen updates count in one sample.
+void test_three_frames_between_updates_count_in_one_sample()
+{
+  static BridgeScreen b;
+  b = BridgeScreen();
+  b.frame(6000, 500, 6000, 500);
+  b.pass(0);
+  b.frame(6000, 500, 5600, 600); // only this one holds the lowest voltage
+  b.frame(6000, 500, 6000, 4000);
+  b.frame(6000, 500, 6000, 700);
+  b.pass(100);
+  power_history::Sample s;
+  TEST_ASSERT_TRUE(power_history::newest(b.history, s));
+  TEST_ASSERT_EQUAL_UINT16(5600, s.voltageMv);
+  TEST_ASSERT_EQUAL_UINT16(4000, s.currentMa);
+  composePage(b.in, Page::Power, view);
+  TEST_ASSERT_EQUAL_STRING("MIN 5.60 V", view.power.minVoltage.text);
+  TEST_ASSERT_EQUAL_STRING("MAX 4.00 A", view.power.maxCurrent.text);
+}
+
+// The spec's peak-between-screen-updates scenario: a 6.0 A window extreme
+// that arrived with a later 1.0 A frame marks the current bar; the bar's
+// value is the newest point value.
+void test_drive_bar_mark_takes_an_extreme_between_updates()
+{
+  static BridgeScreen b;
+  b = BridgeScreen();
+  b.frame(6000, 400, 6000, 400);
+  b.pass(0);
+  b.frame(6000, 900, 5800, 6000);
+  b.frame(6000, 1000, 5950, 1000);
+  b.pass(250);
+  composePage(b.in, Page::Drive, view);
+  TEST_ASSERT_TRUE(view.drive.currentBar.held);
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 6000.0f / BAR_MAX_MA, view.drive.currentBar.heldFraction);
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 1000.0f / BAR_MAX_MA, view.drive.currentBar.fraction);
+  TEST_ASSERT_EQUAL_STRING("1.00 A", view.drive.current.text);
+  TEST_ASSERT_TRUE(view.drive.current.tone == Tone::Warn); // a new high beyond the held 0.4 A
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, (5800.0f - BAR_MIN_MV) / (BAR_MAX_MV - BAR_MIN_MV),
+                           view.drive.voltageBar.heldFraction);
 }
 
 int main()
@@ -1155,5 +1302,9 @@ int main()
   RUN_TEST(test_setup_screen_shows_a_stopped_body);
   RUN_TEST(test_supply_values_by_band);
   RUN_TEST(test_power_values_by_band);
+  RUN_TEST(test_battery_shown_first_on_the_sensor_line);
+  RUN_TEST(test_window_peak_shows_as_max_and_in_the_trace);
+  RUN_TEST(test_three_frames_between_updates_count_in_one_sample);
+  RUN_TEST(test_drive_bar_mark_takes_an_extreme_between_updates);
   return UNITY_END();
 }

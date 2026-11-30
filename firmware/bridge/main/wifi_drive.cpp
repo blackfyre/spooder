@@ -222,7 +222,7 @@ static void driveTask(void *)
     static robot_link::HandheldView view;
     robot_link::handheldView(view);
     // Its emergency stop is the one the command frames carry.
-    robot_link::Status link = robot_link::status();
+    robot_link::Status link = robot_link::status(true); // with the takes for the screen
 
     display::Drive drive = {};
     drive.mode = drive_mode::Mode::Wifi;

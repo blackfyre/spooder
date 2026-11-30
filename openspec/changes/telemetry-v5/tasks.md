@@ -57,13 +57,13 @@
 
 ## 4. Bridge
 
-- [ ] 4.1 Add the window-extremes accumulator to `core/status` (design D7): fold a frame's window lowest voltage and highest current, and take-and-reset, which returns the extremes folded since the previous take and whether any frame was folded. Add it to the host tests' source list and, if it has a `.cpp`, to `firmware/bridge/main/CMakeLists.txt` and `tools/bridge-screenshots/CMakeLists.txt`. In `firmware/bridge/main/link.*`, hold two of them under the `Status` lock and fold every received telemetry frame into both: one for the power history and one for the held extremes. Verify with `test/test_power_history` that:
+- [x] 4.1 Add the window-extremes accumulator to `core/status` (design D7): fold a frame's window lowest voltage and highest current, and take-and-reset, which returns the extremes folded since the previous take and whether any frame was folded. Add it to the host tests' source list and, if it has a `.cpp`, to `firmware/bridge/main/CMakeLists.txt` and `tools/bridge-screenshots/CMakeLists.txt`. In `firmware/bridge/main/link.*`, hold two of them under the `Status` lock and fold every received telemetry frame into both: one for the power history and one for the held extremes. Verify with `test/test_power_history` that:
   - three frames folded between two takes, only the first holding the lowest voltage and only the second the highest current, give both extremes in the next take (status-display, scenario Frames while the screen is busy);
   - a take resets the accumulator, so the next take holds only later frames;
   - a take with no frame folded reports itself empty, with no extremes.
 
   Verify the bridge with `mise run build-bridge`, and on the board in task 9.2.
-- [ ] 4.2 In `core/status/power_history`, make each sample the lowest voltage and the highest current that it is given, and have `display.cpp` feed it, and both `peak_hold`s, from the accumulators. Keep the drive page's values and bars at the newest point values. Verify with `test/test_power_history` and `test/test_status_screen` that:
+- [x] 4.2 In `core/status/power_history`, make each sample the lowest voltage and the highest current that it is given, and have `display.cpp` feed it, and both `peak_hold`s, from the accumulators. Keep the drive page's values and bars at the newest point values. Verify with `test/test_power_history` and `test/test_status_screen` that:
   - a 9.89 A window extreme between two samples shows as the power page's MAX and in the trace;
   - three frames between two updates count in one sample;
   - the drive-bar mark takes a 6.0 A extreme that arrived with a later 1.0 A frame;
@@ -74,7 +74,7 @@
   - a 4.3 A mark followed by a 0.9 s pause of empty takes, then frames at 0.4 A, starts to fall back 3 s after the 4.3 A frame (status-display, scenario No frame between screen updates);
   - a mark already falling at 2 A per second keeps falling through empty takes at that rate;
   - a warning set before a pause of empty takes ends 1 s after it was set.
-- [ ] 4.3 In `core/status/status_screen`:
+- [x] 4.3 In `core/status/status_screen`:
   - change the power page note to `100 MS EXTREMES · 60 S`;
   - show the battery as `BAT <V>V`, first on the drive page's sensor line, when `SENSOR_BATTERY` is set (design D5);
   - update the test that checks for `10 HZ`, and the comment that names telemetry, pose and diagnostics at 10 Hz.
