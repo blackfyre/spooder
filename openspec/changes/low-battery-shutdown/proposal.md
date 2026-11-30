@@ -37,7 +37,7 @@ None.
 ## Impact
 
 - **Depends on `telemetry-v5`**: the battery voltage measurement, its divider configuration, its absent reporting and protocol version 5 with `test/golden/protocol_v5.txt`. This change does not redefine any of them.
-- `core/protection` (a battery guard beside `protection`, the new fault bit, the start gate in `supervisor`), `core/robot/robot_tick` (wiring, the fault's log line, the start-up and status lines, the flag), `core/protocol/protocol.h` (the flag), `core/status/led_pattern` and `core/status/status_screen`; `firmware/servo2040/src/config.h`, `power_limits.h` and `power_limits.example.h`; `firmware/bridge/main/portal_page.h` (the fault's name).
+- `core/protection` (a battery guard beside `protection`, the new fault bit, the start gate in `supervisor`), `core/robot/robot_tick` (wiring, the fault's log line, the start-up and status lines, the flag), `core/protocol/protocol.h` (the flag), `core/status/led_pattern` and `core/status/status_screen`; `firmware/servo2040/src/config.h`, `power_limits.h` and `power_limits.example.h`; `firmware/bridge/main/portal_page.h` (the fault's name, and the warning and the flat battery in its hint).
 - `tools/virtual-robot` (the battery command).
 - `desktop/internal/protocol`, `desktop/internal/session` (fault and flag names), `desktop/internal/ui` (banners and the battery state), `desktop/handheld/internal/app` and `desktop/handheld/cmd/spooder-handheld` (the battery state on the screen).
 - Host tests (`test_protection`, a new `test_battery_guard`, `test_robot_tick`, `test_led_pattern`, `test_status_screen`, `test_protocol_golden`), Go tests and the end-to-end tests.
