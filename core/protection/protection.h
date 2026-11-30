@@ -49,6 +49,14 @@ struct Reading
   float voltageV;
 };
 
+// The battery (pack) voltage, measured beside the supply but not part of it:
+// protection does not use it. Absent when the build measures no battery.
+struct BatteryReading
+{
+  bool present;
+  float voltageV; // meaningful only while present
+};
+
 struct Result
 {
   bool allowOutput;      // servo output may be on

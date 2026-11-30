@@ -17,3 +17,14 @@
 #define SPOODER_UNDERVOLT_DEBOUNCE_MS 200u
 #define SPOODER_BROWNOUT_V 4.8f // instant: output off
 #define SPOODER_MAX_V 6.8f      // instant: output off; keep within the servos' rating
+
+// Battery (pack) voltage, optional: define both or neither. Without them the
+// battery is not measured and telemetry reports it unavailable.
+//
+// The divider: 107 kOhm (top, 0.1 %) from the pack to J6 pin 8 (A2, GPIO28),
+// 33.2 kOhm (bottom, 0.1 %) and 100 nF from pin 8 to J6 pin 16 (GND). Ratio
+// 33.2 / (107 + 33.2) = 0.2368, full scale about 13.9 V at 3.3 V. The pin must
+// be 28 (GPIO26/27 are I2C1, GPIO29 is the mux output); if a multimeter at the
+// pack disagrees by more than 2 %, set the measured ratio here.
+// #define SPOODER_BATTERY_ADC_PIN 28
+// #define SPOODER_BATTERY_DIVIDER_RATIO 0.2368f

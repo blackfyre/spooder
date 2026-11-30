@@ -179,9 +179,9 @@ dir = "firmware/bridge/scripts"
 run = "python -m unittest -v test_image_size"
 
 [tasks.test-robot-build]
-description = "Test the robot build's image-budget check (host Python, no toolchain)"
+description = "Test the robot build's image-budget check and config.h's battery divider checks (host Python and C++ compiler, no Arm toolchain)"
 dir = "firmware/servo2040/scripts"
-run = "python -m unittest -v test_image_budget"
+run = "python -m unittest -v test_image_budget test_battery_config"
 
 # The virtual robot (tools/virtual-robot): the robot's control tick on the
 # host, speaking the link protocol over pseudo-terminals.

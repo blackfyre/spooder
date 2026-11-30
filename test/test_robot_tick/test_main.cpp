@@ -129,6 +129,7 @@ static uint32_t tickUs;                              // the previous tick's work
 static bool usbHost;                                 // a host has the USB console open
 static robot_tick::BenchInputs bench;                // this tick's bench simulation input (event: once)
 static std::vector<protection::Reading> powerByTick; // the reading each tick was given, by tick number
+static protection::BatteryReading battery;           // the battery reading each tick is given
 
 static bool bodyRunning()
 {
@@ -147,6 +148,7 @@ void setUp()
   usbHost = false;
   bench = {};
   powerByTick.assign(1, protection::Reading{});
+  battery = {};
   init(state, InputMode::Links, LIMITS, now);
 }
 void tearDown() {}
@@ -203,6 +205,7 @@ static void tick()
   }
   // In simulation the firmware feeds the model's reading.
   in.power = bench.simulated ? bench_model::Supply().read(board.model()) : supply;
+  in.battery = battery;
   in.previousTickUs = tickUs;
   in.usbConnected = usbHost;
   in.bench = bench;
@@ -1285,6 +1288,72 @@ void test_supply_window_clamps_to_16_bits()
   TEST_ASSERT_EQUAL_UINT16(65535, t->telemetry.windowMaxCurrentMa);
 }
 
+// --- battery voltage ---------------------------------------------------------------
+
+// Design D5, and controller-link "Battery voltage sensing", scenario "No
+// divider configured": without a divider the bit and the field stay zero.
+void test_absent_battery_leaves_the_bit_clear_and_the_field_zero()
+{
+  ticks(3);
+  untilTelemetryTick();
+  for (int l = 0; l < LINK_COUNT; l++)
+  {
+    const protocol::Frame *t = lastOf((Link)l, protocol::FrameType::Telemetry);
+    TEST_ASSERT_NOT_NULL(t);
+    TEST_ASSERT_EQUAL_UINT8(0, t->telemetry.sensorsAvailable & protocol::SENSOR_BATTERY);
+    TEST_ASSERT_EQUAL_UINT16(0, t->telemetry.batteryMv);
+  }
+  // A voltage beside an absent reading is still not sent.
+  battery = {false, 7.4f};
+  ticks(2);
+  const protocol::Frame *t = lastOf(Link::Usb, protocol::FrameType::Telemetry);
+  TEST_ASSERT_EQUAL(board.tickNo, board.frames[(int)Link::Usb][board.frames[(int)Link::Usb].size() - 2].tick);
+  TEST_ASSERT_EQUAL_UINT8(0, t->telemetry.sensorsAvailable);
+  TEST_ASSERT_EQUAL_UINT16(0, t->telemetry.batteryMv);
+}
+
+// A present 7.40 V battery sets the bit and gives 7400 mV, on both links.
+void test_present_battery_sets_the_bit_and_the_voltage()
+{
+  battery = {true, 7.40f};
+  ticks(3);
+  untilTelemetryTick();
+  for (int l = 0; l < LINK_COUNT; l++)
+  {
+    const protocol::Frame *t = lastOf((Link)l, protocol::FrameType::Telemetry);
+    TEST_ASSERT_NOT_NULL(t);
+    TEST_ASSERT_EQUAL_UINT8(protocol::SENSOR_BATTERY, t->telemetry.sensorsAvailable);
+    TEST_ASSERT_EQUAL_UINT16(7400, t->telemetry.batteryMv);
+  }
+}
+
+// A present battery reading 0 V (on USB power, no pack) is still a reading:
+// the bit is set and the field is 0 mV.
+void test_present_battery_at_zero_volts_sets_the_bit()
+{
+  battery = {true, 0.0f};
+  ticks(3);
+  untilTelemetryTick();
+  const protocol::Frame *t = lastOf(Link::Usb, protocol::FrameType::Telemetry);
+  TEST_ASSERT_NOT_NULL(t);
+  TEST_ASSERT_EQUAL_UINT8(protocol::SENSOR_BATTERY, t->telemetry.sensorsAvailable);
+  TEST_ASSERT_EQUAL_UINT16(0, t->telemetry.batteryMv);
+}
+
+// The reported value is the telemetry tick's own reading.
+void test_battery_is_the_telemetry_ticks_reading()
+{
+  ticks(3);
+  untilTelemetryTick();
+  battery = {true, 6.0f};
+  tick();
+  battery = {true, 7.25f};
+  tick();
+  const protocol::Frame *t = lastOf(Link::Bridge, protocol::FrameType::Telemetry);
+  TEST_ASSERT_EQUAL(board.tickNo, board.frames[(int)Link::Bridge][board.frames[(int)Link::Bridge].size() - 2].tick);
+  TEST_ASSERT_EQUAL_UINT16(7250, t->telemetry.batteryMv);
+}
+
 // --- mismatched versions -----------------------------------------------------------
 
 // The bridge, with a gamepad, takes control; Stand, then Walk.
@@ -1638,6 +1707,21 @@ void test_simulation_telemetry_reports_the_modelled_reading_and_output_on()
   TEST_ASSERT_FALSE(board.on);
 }
 
+// Spec controller-link "Battery voltage sensing", scenario "Bench simulation":
+// the supply is modelled, but the battery reported is the measured one the
+// tick is given.
+void test_simulation_reports_the_measured_battery()
+{
+  battery = {true, 7.62f};
+  standInSimulation();
+  ticks(2);
+  const protocol::Frame *t = lastOf(Link::Usb, protocol::FrameType::Telemetry);
+  TEST_ASSERT_NOT_NULL(t);
+  TEST_ASSERT_TRUE(t->telemetry.flags & protocol::TELEMETRY_SIMULATED);
+  TEST_ASSERT_EQUAL_UINT8(protocol::SENSOR_BATTERY, t->telemetry.sensorsAvailable);
+  TEST_ASSERT_EQUAL_UINT16(7620, t->telemetry.batteryMv);
+}
+
 // Design D4: in simulation the window takes the modelled readings, and its
 // extremes bracket the point values as in live mode.
 void test_simulation_supply_window_brackets_the_modelled_readings()
@@ -1803,6 +1887,10 @@ int main()
   RUN_TEST(test_supply_window_includes_the_telemetry_tick);
   RUN_TEST(test_supply_window_refused_on_both_links_is_not_carried_on);
   RUN_TEST(test_supply_window_clamps_to_16_bits);
+  RUN_TEST(test_absent_battery_leaves_the_bit_clear_and_the_field_zero);
+  RUN_TEST(test_present_battery_sets_the_bit_and_the_voltage);
+  RUN_TEST(test_present_battery_at_zero_volts_sets_the_bit);
+  RUN_TEST(test_battery_is_the_telemetry_ticks_reading);
   RUN_TEST(test_version_4_commands_go_stale_and_the_body_sleeps);
   RUN_TEST(test_version_4_calibrator_on_usb_cannot_take_control);
   RUN_TEST(test_reports_in_calibrate_at_one_hertz_and_none_otherwise);
@@ -1821,6 +1909,7 @@ int main()
   RUN_TEST(test_simulation_flag_clear_with_bench_zero_and_set_in_simulation);
   RUN_TEST(test_simulation_accepts_the_modelled_supply_after_500_ms_and_waits_for_a_request);
   RUN_TEST(test_simulation_telemetry_reports_the_modelled_reading_and_output_on);
+  RUN_TEST(test_simulation_reports_the_measured_battery);
   RUN_TEST(test_simulation_supply_window_brackets_the_modelled_readings);
   RUN_TEST(test_simulation_entry_restarts_the_supply_window);
   RUN_TEST(test_simulation_supply_fault_latches_stops_the_body_and_survives_a_clear);

@@ -191,6 +191,8 @@ static void tickOnce()
     in.byteCount[(int)Link::Bridge] = (int)simulated.size();
   }
   in.power = supply.read(board.servos);
+  // A build without a battery divider: telemetry reports it unavailable.
+  in.battery = protection::BatteryReading{false, 0.0f};
   // The working time of the previous tick, as the board measures it.
   static uint32_t previousTickUs = 0;
   in.previousTickUs = previousTickUs;

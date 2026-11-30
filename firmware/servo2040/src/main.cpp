@@ -136,7 +136,8 @@ int main()
     in.byteCount[(int)robot_tick::Link::Usb] = usb_link::read(usbBytes, usb_link::MAX_BYTES_PER_POLL);
     in.bytes[(int)robot_tick::Link::Usb] = usbBytes;
 #endif
-    protection::Reading measured = power_monitor::read();
+    power_monitor::Readings readings = power_monitor::read();
+    const protection::Reading &measured = readings.supply;
     in.previousTickUs = previousTickUs;
 
     // The working time covers the bench simulation step and the model's
@@ -158,6 +159,9 @@ int main()
     // In simulation the tick sees the modelled supply; the measured one only
     // feeds bench_sim (the supply fault).
     in.power = board.simulated() ? benchSupply.read(board.model()) : measured;
+    // The battery is measured in simulation too: the model stands for the
+    // servo rail only.
+    in.battery = readings.battery;
 
     robot_tick::tick(robot, in, now, board);
     previousTickUs = time_us_32() - tickStart;

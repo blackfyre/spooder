@@ -146,7 +146,7 @@ flowchart LR
   - a ratio greater than 0 and less than 1.
 
   Naming the pin, rather than only a "fitted" switch, keeps the configuration readable against the wiring and makes a wrong pin a build error. Without the macros the battery is not measured, GPIO28 is left as it is, and telemetry reports the battery unavailable. `power_limits.example.h` documents the 107 kΩ / 33.2 kΩ / 100 nF divider on A2: ratio 0.2368, full scale about 13.9 V at 3.3 V.
-- **Initialisation.** When configured, `power_monitor::setup` constructs an `Analog` on GPIO28 whose gain is the ratio. Its constructor runs `adc_gpio_init(28)`: digital input disabled, no pulls. A pull would sit in parallel with the 33.2 kΩ bottom resistor; the RP2040's 50–80 kΩ pull-down would lower the ratio by a quarter to a third.
+- **Initialisation.** When configured, `power_monitor.cpp` constructs an `Analog` on GPIO28 whose gain is the ratio, as a file-scope static beside the current and voltage `Analog`s, so during static initialisation, before `power_monitor::setup` and the first tick. Its constructor runs `adc_gpio_init(28)`: digital input disabled, no pulls. A pull would sit in parallel with the 33.2 kΩ bottom resistor; the RP2040's 50–80 kΩ pull-down would lower the ratio by a quarter to a third.
 - **Switching inside the tick.** `power_monitor::read` keeps its order and adds the battery last:
   1. the current (mux address 7, ADC channel 3), 8 samples;
   2. the voltage (mux address 6, ADC channel 3), 8 samples;
@@ -163,6 +163,12 @@ flowchart LR
 - **Virtual robot.** It passes the battery as absent: it is a build without a divider, until `low-battery-shutdown` makes the battery settable.
 - **Spooder's own `power_limits.h`.** It stays unconfigured until the divider is wired to A2 (by the operator or `electronics-mount-v2`).
 - **Accuracy.** The ADC's LSB is 3.4 mV at the input scale. The error is dominated by the 3.3 V reference and the ADC's nonlinearity, not by the 0.1 % resistors. The 2 % figure in the spec is a judgement: 0.15 V at 7.4 V, or 0.074 V per cell, small against the 0.1 V-per-cell gap between `low-battery-shutdown`'s warning and shutdown levels. The on-board task measures the error against a multimeter at one voltage. If it is larger, the configured ratio can absorb a measured correction. `low-battery-shutdown`, which acts on the reading, deliberately tightens this to 0.05 V per cell at several voltages (its task 7.1 and Risks); this change only reports the reading.
+
+- **Implementation assumptions (task group 3).**
+  - The type is `protection::BatteryReading {present, voltageV}`. `power_monitor::read` returns `power_monitor::Readings {supply, battery}`, and `main.cpp` passes `supply` on as today and `battery` as `Inputs::battery`.
+  - The discarded conversion is `read_raw()`, which selects channel 2 and converts once.
+  - `config.h`'s checks (both or neither, pin 28, ratio between 0 and 1) are tested by `firmware/servo2040/scripts/test_battery_config.py` in `mise run test-robot-build` (so in `mise run test`), which compiles `config.h` with the host compiler against each configuration. The pin is checked on the macro itself, so a non-integer pin such as 28.7 fails.
+  - The tick time in diagnostics (`previousTickUs`) is measured from after `power_monitor::read` in `main.cpp`, as before this change, so it does not include the supply or the battery read. Task 9.3's loop-time comparison therefore bounds the rest of the tick, not the battery read itself; the read's cost rests on the Budget estimate above. Moving the measurement would change the baseline that task 9.1 compares with v1.0.0, so it is left for a later change.
 
 ### D7. The bridge sees every frame
 

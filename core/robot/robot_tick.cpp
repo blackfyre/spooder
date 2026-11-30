@@ -224,8 +224,8 @@ static void sendDiagnostics(RobotState &s, const protocol::Diagnostics &d, Hardw
 }
 
 // @p gesture is the gesture being played, 0 when none or the body is stopped.
-static void sendTelemetry(RobotState &s, const protection::Reading &r, const protection::Result &p, bool outputsOn,
-                          uint8_t flags, uint8_t gesture, Hardware &hw)
+static void sendTelemetry(RobotState &s, const protection::Reading &r, const protection::BatteryReading &battery,
+                          const protection::Result &p, bool outputsOn, uint8_t flags, uint8_t gesture, Hardware &hw)
 {
   protocol::Telemetry t = {};
   t.bodyMode = (uint8_t)s.body.mode;
@@ -241,7 +241,10 @@ static void sendTelemetry(RobotState &s, const protection::Reading &r, const pro
   t.windowMaxCurrentMa = clampU16(s.windowMaxCurrentA * 1000.0f);
   s.windowMinVoltageV = FLT_MAX;
   s.windowMaxCurrentA = -FLT_MAX;
-  t.sensorsAvailable = 0; // filled by add-body-sensing
+  // The body sensors' bits are filled by add-body-sensing. An absent battery
+  // leaves its bit and its field zero, so the encoding stays canonical.
+  t.sensorsAvailable = battery.present ? protocol::SENSOR_BATTERY : 0;
+  t.batteryMv = battery.present ? clampU16(battery.voltageV * 1000.0f) : 0;
   t.flags = flags | s.bridgeFlags;
   t.gesture = gesture;
   const protocol::Decoder &bridge = s.links[(int)Link::Bridge].decoder;
@@ -606,7 +609,7 @@ void tick(RobotState &s, const Inputs &in, uint32_t now, Hardware &hw)
       s.telemetryTick = 0;
       uint8_t flags = input.telemetryFlags | (in.bench.simulated ? protocol::TELEMETRY_SIMULATED : 0) |
                       (running ? 0 : protocol::TELEMETRY_BODY_STOPPED);
-      sendTelemetry(s, reading, prot, hw.servosOn(), flags, running ? body::playingGesture(s.body) : 0, hw);
+      sendTelemetry(s, reading, in.battery, prot, hw.servosOn(), flags, running ? body::playingGesture(s.body) : 0, hw);
       sendDiagnostics(s, windowDiagnostics(s, prot), hw); // the window restarts once
     }
     else

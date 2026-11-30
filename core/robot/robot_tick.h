@@ -109,6 +109,9 @@ struct Inputs
   // InputMode::Serial.
   SerialInput serial;
   protection::Reading power;
+  // The battery (pack) voltage, the measured one in bench simulation too;
+  // absent when the build measures no battery.
+  protection::BatteryReading battery;
   // The working time of the previous tick() call, in microseconds, as the
   // caller measured it (0 when not measured).
   uint32_t previousTickUs;
