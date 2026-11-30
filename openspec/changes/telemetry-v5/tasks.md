@@ -56,7 +56,7 @@
 
 ## 4. Bridge
 
-- [ ] 4.1 Add the window-extremes accumulator to `core/status` (design D7): fold a frame's window lowest voltage and highest current, and take-and-reset, which returns the extremes folded since the previous take and whether any frame was folded. Add it to the host tests' source list and, if it has a `.cpp`, to `firmware/bridge/main/CMakeLists.txt`. In `firmware/bridge/main/link.*`, hold two of them under the `Status` lock and fold every received telemetry frame into both: one for the power history and one for the held extremes. Verify with `test/test_power_history` that:
+- [ ] 4.1 Add the window-extremes accumulator to `core/status` (design D7): fold a frame's window lowest voltage and highest current, and take-and-reset, which returns the extremes folded since the previous take and whether any frame was folded. Add it to the host tests' source list and, if it has a `.cpp`, to `firmware/bridge/main/CMakeLists.txt` and `tools/bridge-screenshots/CMakeLists.txt`. In `firmware/bridge/main/link.*`, hold two of them under the `Status` lock and fold every received telemetry frame into both: one for the power history and one for the held extremes. Verify with `test/test_power_history` that:
   - three frames folded between two takes, only the first holding the lowest voltage and only the second the highest current, give both extremes in the next take (status-display, scenario Frames while the screen is busy);
   - a take resets the accumulator, so the next take holds only later frames;
   - a take with no frame folded reports itself empty, with no extremes.
@@ -66,9 +66,10 @@
   - a 9.89 A window extreme between two samples shows as the power page's MAX and in the trace;
   - three frames between two updates count in one sample;
   - the drive-bar mark takes a 6.0 A extreme that arrived with a later 1.0 A frame;
-  - a sample due with an empty take holds the newest frame's extremes again (status-display, scenario No frame since the previous sample).
+  - a sample due with nothing pending holds the newest frame's extremes again (status-display, scenario No frame since the previous sample);
+  - a 9.89 A take given on a call when no sample is due, then a 1.0 A take on another such call, gives the next sample 9.89 A (design D7, Where the choice is made).
 
-  In `core/status/peak_hold`, add the update for an empty take (design D7): it falls back towards the newest frame's extreme and ends an expired warning, but neither re-arms the hold nor starts or keeps a warning. Have `display.cpp` pass each take through to `power_history` and `peak_hold` without choosing itself. Verify with `test/test_peak_hold` that:
+  In `core/status/peak_hold`, add the update for an empty take (design D7): it falls back towards the newest frame's extreme and ends an expired warning, but neither re-arms the hold nor starts or keeps a warning. Have `display.cpp` pass each take through to `power_history` and `peak_hold` without choosing itself, and feed `tools/bridge-screenshots`' `benchMinute` through the same accumulator and calls. Verify with `test/test_peak_hold` that:
   - a 4.3 A mark followed by a 0.9 s pause of empty takes, then frames at 0.4 A, starts to fall back 3 s after the 4.3 A frame (status-display, scenario No frame between screen updates);
   - a mark already falling at 2 A per second keeps falling through empty takes at that rate;
   - a warning set before a pause of empty takes ends 1 s after it was set.
@@ -139,7 +140,7 @@
 - [ ] 9.2 On the bench supply, walk HOP. Verify that the bridge's power page MAX and the calibrator's current chart show the peaks above the point values (the 9.89 A class seen before). Verify that MIN shows the walking sag, and that the drive bar's mark holds the peak.
 - [ ] 9.3 Wire the divider (107 kΩ / 33.2 kΩ, both 0.1 %, 100 nF across the bottom) to J6 pin 8 (A2) and pin 16 (GND), and configure it in `power_limits.h`. Then verify:
   - with the divider configured, the diagnostics' mean and longest tick times, measured as in task 9.1 for 60 s standing and 60 s walking, stay within 50 µs of task 9.1's (which ran without it), and the longest stays well under the 20 ms period;
-  - with a 2S pack at rest, the reported battery voltage is within 2 % of a multimeter reading at the pack. Record the error; if it is larger, record the corrected ratio (design D6);
+  - with a 2S pack at rest, the reported battery voltage is within 2 % of a multimeter reading at the pack. Record the error; if it is larger, set the corrected ratio in `power_limits.h`, record it (design D6), and repeat the measurement until it is within 2 %;
   - on USB power with no pack, the voltage reads close to 0 V with the bit set;
   - in bench simulation, the reading is the measured one;
   - the supply voltage and current read the same with and without the divider configured, on the same supply;
