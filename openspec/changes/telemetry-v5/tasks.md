@@ -128,7 +128,7 @@
 
 ## 8. Review
 
-- [ ] 8.1 Run the high-risk review per `REVIEW.md`: protocol, `robot_tick`, `power_monitor`, `config.h`, `link.cpp` and bridge `link.*`. Answer every finding. Verify that the review record lists each finding as fixed or closed.
+- [x] 8.1 Run the high-risk review per `REVIEW.md`: protocol, `robot_tick`, `power_monitor`, `config.h`, `link.cpp` and bridge `link.*`. Answer every finding. Verify that the review record lists each finding as fixed or closed.
 
 ## 9. On-board checks
 
@@ -142,9 +142,9 @@
 - [ ] 9.3 Wire the divider (107 kΩ / 33.2 kΩ, both 0.1 %, 100 nF across the bottom) to J6 pin 8 (A2) and pin 16 (GND), and configure it in `power_limits.h`. Then verify:
   - with the divider configured, the diagnostics' mean and longest tick times, measured as in task 9.1 for 60 s standing and 60 s walking, stay within 50 µs of task 9.1's (which ran without it), and the longest stays well under the 20 ms period;
   - with a 2S pack at rest, the reported battery voltage is within 2 % of a multimeter reading at the pack. Record the error; if it is larger, set the corrected ratio in `power_limits.h`, record it (design D6), and repeat the measurement until it is within 2 %;
-  - on USB power with no pack, the voltage reads close to 0 V with the bit set;
+  - on USB power with no pack, the voltage reads at most 0.10 V with the bit set;
   - in bench simulation, the reading is the measured one;
-  - the supply voltage and current read the same with and without the divider configured, on the same supply;
+  - with the robot standing still (output on: below about 0.1 A the board's current reading clamps to 0 A), the mean supply voltage and current over 10 s differ by at most 10 mV and 50 mA between the builds with and without the divider configured, on the same supply;
   - with the pack plugged in and the Servo 2040's logic unpowered, the board does not come up partly powered from the divider (design, Risks);
   - with the divider unwired but configured, record what the floating A2 reads (Open Questions).
 - [ ] 9.4 Connect a version 4 bridge, or a version 4 calibrator, to the version 5 robot. Verify that the link shows as lost, the robot sleeps after 1 s, and the calibrator shows no live telemetry.

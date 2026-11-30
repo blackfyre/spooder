@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/blackfyre/spooder/desktop/internal/protocol"
 )
@@ -63,7 +64,7 @@ func (h History) WriteCSV(w io.Writer) error {
 		}
 		rates := [6]float64{math.NaN(), math.NaN(), math.NaN(), math.NaN(), math.NaN(), math.NaN()}
 		if i > 0 {
-			prev := h.Telemetry[i-1]
+			prev := h.Telemetry[RateBase(func(k int) time.Time { return h.Telemetry[k].At }, i)]
 			dt := t.At.Sub(prev.At)
 			rates = [6]float64{
 				CountRate(prev.T.ValidFrames, t.T.ValidFrames, dt), CountRate(prev.T.DiscardedFrames, t.T.DiscardedFrames, dt),

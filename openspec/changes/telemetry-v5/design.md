@@ -150,11 +150,12 @@ flowchart LR
 - **Switching inside the tick.** `power_monitor::read` keeps its order and adds the battery last:
   1. the current (mux address 7, ADC channel 3), 8 samples;
   2. the voltage (mux address 6, ADC channel 3), 8 samples;
-  3. the battery: the ADC selector moves to channel 2, one conversion is discarded, then 8 samples are averaged.
+  3. the battery: the ADC selector moves to channel 2, one conversion is discarded, then 8 samples are averaged;
+  4. back to channel 3: one conversion of the voltage (mux address 6) is discarded, so the ADC ends the read where a build without the divider leaves it, and the next tick's first current sample never follows a channel change (review finding, task 8.1).
 
-  The mux selection is left at the voltage address, untouched by the battery read. Every `Analog` read selects its own channel, so the next tick's current and voltage reads are back on channel 3 whatever ran before. Nothing else uses the ADC (the sensor inputs are not read yet), and `power_monitor::read` runs on core 0 only, from `main.cpp` before `robot_tick::tick`, so no other code can switch the ADC in between. A future reader of the sensor inputs (the end stops) must use the same rule: select the channel on every read, from the same core.
+  The mux selection is left at the voltage address, untouched by the battery read. Every `Analog` read selects its own channel, so the next tick's current and voltage reads are on channel 3 whatever ran before. Nothing else uses the ADC (the sensor inputs are not read yet), and `power_monitor::read` runs on core 0 only, from `main.cpp` before `robot_tick::tick`, so no other code can switch the ADC in between. A future reader of the sensor inputs (the end stops) must use the same rule: select the channel on every read, from the same core.
 - **Settling.** The divider's source impedance is 25.3 kΩ. The RP2040 samples for 96 ADC clocks (2 µs), and its few-pF sample capacitor is charged from the 100 nF capacitor, so the node droops by about 0.005 % per conversion: no visible error. The discarded first conversion after the switch absorbs the ADC's own settling after a channel change (its input selector and the previous channel's residual charge). The RC filter of the divider (τ ≈ 2.5 ms, about 63 Hz) is fast enough for walking sag at 25 Hz.
-- **Budget.** The battery adds one channel switch, 9 conversions at 2 µs each and the averaging: about 20–25 µs per tick, against today's power reading of two mux settles (10 µs each) and 16 conversions. The whole power reading stays well under 100 µs of the 20 ms period. The on-board loop-time check runs with the divider configured and wired: task 9.3 repeats task 9.1's tick-time measurement after wiring it, and compares it with task 9.1's.
+- **Budget.** The battery adds two channel switches (to channel 2 and back to 3) and 10 conversions at 2 µs each, about 20 µs, plus the soft-float scaling and averaging of its 8 samples on the M0+, estimated (not measured) at 1–2 µs a sample: about 30–40 µs per tick, against today's power reading of two mux settles (10 µs each) and 16 converted and scaled samples. The whole power reading, on the same estimate, is of the order of 100–150 µs, under 1 % of the 20 ms period. The on-board loop-time check runs with the divider configured and wired: task 9.3 repeats task 9.1's tick-time measurement after wiring it, and compares it with task 9.1's.
 - **Standing drain.** The divider takes about 53 µA from a plugged-in pack, which is negligible against the electronics' few hundred mA.
 - **Headroom.** A full 2S pack (8.4 V) puts 1.99 V on A2. A 3S pack (12.6 V) would still be within range.
 - **Delivery to the tick.** The reading travels as `Inputs::battery` = `{present, voltageV}`, a type next to `protection::Reading` in `core/protection`. It is not a field of `protection::Reading`, so protection, its tests and `bench_model` stay unchanged. `low-battery-shutdown` decides how protection consumes it.
@@ -304,3 +305,39 @@ Rollback: flash both boards and install the pak from the v1.0.0 tag. A mismatche
 - **What does an open A2 read?** A configured but unwired A2 floats with the pull off. Its reading is unknown until measured on the board (on-board task 9.3).
 - **Does the joint-speed chart need smoothing at 40 ms?** To be judged from use.
 - **Interpretation of the brief.** "Not fitted → reported as absent, not 0 V" is implemented as "not configured in the build → unavailable". A configured divider with no pack connected reports the measured voltage, close to 0 V, as `low-battery-shutdown` expects for its idle rule ("fitted but no pack").
+
+## Review record (task 8.1)
+
+The high-risk review covered the implementation diff `df760be..8ad35f8` (protocol, `robot_tick`, `power_monitor`, `config.h`, the robot's `link.cpp` and the bridge's `link.*`, with the desktop, handheld, virtual robot, bridge screen and docs). Codex had reached its usage limit, so round 1 ran with the `code-review` skill at high effort, given the same instructions and `REVIEW.md`. Every finding:
+
+| # | Severity | Finding | Outcome |
+|---|---|---|---|
+| 1 | Important | `power_monitor::read` left the ADC on channel 2 after the battery, so the next tick's first current sample followed a channel change without the discard D6 gives the battery: the supply current could differ from a build without the divider. | Fixed: the read ends with one discarded conversion back on channel 3 (the voltage, mux unchanged), as a build without the divider leaves the ADC (D6, step 4). |
+| 2 | Important | "Supply readings unaffected" ("match") and "No pack on USB power" ("close to 0 V") had no limit that a measurement could fail. | Fixed: the 10 s means differ by at most 10 mV and 50 mA (standing still, after round 3); no pack reads at most 0.10 V (controller-link delta, task 9.3, the `spooder-hardware-check` step). |
+| 3 | Nit | The calibrator's frame rates (charts and CSV) came from consecutive telemetry samples, so at 40 ms a steady 50 per second swung with the whole-frame steps and the host's arrival jitter; the backstop rate, from consecutive diagnostics, had the same class. | Fixed: every count rate is taken over about the last second (`session.RateBase`, `RateWindow`), with `TestRateBase` and `TestRatesOverASecond`. |
+| 4 | Nit | The changelog entries landed in the Documentation commit, not with each code commit. | Intentional: task 7.2 placed them in the documentation group, and the branch merges as one change. |
+| 5 | Nit | `robot_link::status(true)` is a getter that also takes the window-extremes accumulators. | Intentional: the take must be in the same locked snapshot as the newest telemetry, so the history's and the held extremes' fallback for an empty take is the frame the take ended at; exactly one caller per boot mode (the screen loop) passes `true`, as `link.h` documents. |
+| 6 | Nit | The handheld end-to-end `Missing()` summed sequence steps minus one, so a repeated frame (step 0) could cancel a drop. | Fixed: a step of 0 or of 128 or more counts as one anomaly. |
+| 7 | Nit | On a late `power_history::record` call the pending take fills every backfilled sample. | Intentional: D7 decides it ("all the backfilled ones, on a late call"). The take carries no per-frame times, so no sample could be chosen truthfully, and no peak is lost; the plateau is bounded by the 500 ms backfill. |
+
+Round 2 (the `code-review` skill again, Codex still at its usage limit) reviewed only the fixes:
+
+| # | Severity | Finding | Outcome |
+|---|---|---|---|
+| 8 | Important | D6's Budget still said "one channel switch"; the read now switches twice. | Fixed: two channel switches (to channel 2 and back to 3). |
+| 9 | Nit | The charts got a history cut at the window's left edge, so the rates in its first second were not over a second. | Fixed: `chartsModelFor` fetches `RateWindow` more, and `buildCharts` uses it only as the rates' base. |
+| 10 | Nit | `TestRatesOverASecond` passed on NaN rates and never required the rejected frame to show. | Fixed: it fails on NaN, needs the rejected rate to reach about 1 per second, and covers the window's left edge. |
+| 11 | Nit | No test covered the CSV's rates over a second. | Fixed: `TestCSVRatesOverASecond`. |
+| 12 | Nit | The requirement body still said the battery read "SHALL NOT change" the supply readings, without the scenario's limit. | Fixed: the requirement states the scenario's limit and condition. |
+
+Round 3 (the `code-review` skill, the last round) reviewed the round 2 fixes; it gave no severities, so they are assigned here:
+
+| # | Severity | Finding | Outcome |
+|---|---|---|---|
+| 13 | Important | With the servo output off the 20 mA current limit could never fail: below about 97 mA pimoroni's current reading clamps to 0 A (`CURRENT_OFFSET` −0.02 V, gain 69, 0.003 Ω). | Fixed: the robot stands still (output on) and the limit is 50 mA (requirement, scenario, task 9.3). |
+| 14 | Important | `CountRate` read a restarted counter (a rebooted bridge) as about 25,000–65,000 per second, and with the rate base a second back that now lasted a whole second. | Fixed: a rate above `MaxCountRate` (10,000 per second, far beyond what the links carry) is a restart and gives no rate; tested. |
+| 15 | Nit | D6's Budget left out the soft-float scaling of each sample. | Fixed: stated as an estimate with it (about 30–40 µs for the battery, of the order of 100–150 µs for the whole power reading). |
+| 16 | Nit | The requirement body named single readings where the scenario names 10 s means. | Fixed: the body names the 10 s means. |
+| 17 | Nit | In the 10 min window the history holds no second before the left edge. | Fixed in the comment: the exception is stated; the history keeps ten minutes as the spec says. |
+| 18 | Nit | No test covers `chartsModelFor` fetching `RateWindow` more. | Didn't matter: a one-line fetch whose effect is the left edge's first second; `buildCharts`' use of it is tested. |
+| 19 | Nit | `fromIndex` duplicates the unexported `session.firstAt`. | Didn't matter: four lines on `sort.Search`; exporting the session helper would be a refactor the change does not need. |

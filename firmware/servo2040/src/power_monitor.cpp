@@ -25,8 +25,9 @@ static Analog voltageAdc(servo2040::SHARED_ADC, servo2040::VOLTAGE_GAIN);
 // The battery divider on A2, read directly (not through the mux), with the
 // divider ratio as the gain so a read gives the pack voltage. The constructor
 // runs adc_gpio_init: digital input off and no pulls, which would load the
-// divider. Every Analog read selects its own channel, so this one never
-// disturbs the next tick's reads on channel 3.
+// divider. Every Analog read selects its own channel; read() moves the ADC
+// back to channel 3 after the battery, so the next tick's current read starts
+// as in a build without the divider.
 static Analog batteryAdc(config::BATTERY_ADC_PIN, config::BATTERY_DIVIDER_RATIO);
 #endif
 
@@ -58,6 +59,10 @@ Readings read()
     r.battery.voltageV += batteryAdc.read_voltage();
   r.battery.voltageV /= SAMPLES;
   r.battery.present = true;
+  // Back to channel 3 with one discarded conversion (the mux still at the
+  // voltage address), as a build without the divider leaves the ADC: the
+  // next tick's first current sample then never follows a channel change.
+  (void)voltageAdc.read_raw();
 #endif
 
   return r;

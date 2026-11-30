@@ -597,3 +597,54 @@ func TestSampleGapAt25Hz(t *testing.T) {
 		t.Fatalf("200 ms apart: %d gaps", n)
 	}
 }
+
+// Frame and backstop rates are taken over about a second: with telemetry
+// arriving 30 and 50 ms apart in turn and the robot counting 2 frames per
+// 40 ms, the accepted rate stays at 50 per second instead of swinging
+// between about 40 and 67, and one rejected frame shows as about 1 per
+// second, not 25. The history reaches a second before the 2 s window, as
+// chartsModelFor fetches it, so the window's left edge is steady too.
+func TestRatesOverASecond(t *testing.T) {
+	start := time.Unix(1000, 0)
+	h := session.History{Start: start}
+	at := start
+	for i := 0; i < 100; i++ {
+		if i%2 == 0 {
+			at = at.Add(30 * time.Millisecond)
+		} else {
+			at = at.Add(50 * time.Millisecond)
+		}
+		tel := protocol.Telemetry{ValidFrames: uint16(2 * i)}
+		if i >= 60 {
+			tel.DiscardedFrames = 1
+		}
+		h.Telemetry = append(h.Telemetry, session.TelemetrySample{At: at, T: tel})
+		h.Diagnostics = append(h.Diagnostics, session.DiagnosticsSample{At: at, D: protocol.Diagnostics{BackstopTicks: uint16(i / 2)}})
+	}
+	m := buildCharts(h, at, 2*time.Second, 0)
+	byTitle := map[string]chartSpec{}
+	for _, c := range m.charts {
+		byTitle[c.title] = c
+	}
+	check := func(title string, ok func(v float64) bool) []point {
+		pts := byTitle[title].series[0].pts
+		if len(pts) < 40 {
+			t.Fatalf("%s: %d points in the 2 s window", title, len(pts))
+		}
+		for _, p := range pts {
+			if math.IsNaN(p.v) || !ok(p.v) || p.t < -2 {
+				t.Fatalf("%s: %v at %v", title, p.v, p.t)
+			}
+		}
+		return pts
+	}
+	check("Frames accepted", func(v float64) bool { return math.Abs(v-50) <= 2.6 })
+	check("Backstop hits", func(v float64) bool { return math.Abs(v-12.5) <= 1.4 })
+	shown := false
+	for _, p := range check("Frames rejected", func(v float64) bool { return v <= 1.1 }) {
+		shown = shown || p.v >= 0.9
+	}
+	if !shown {
+		t.Fatal("the rejected frame never shows as about 1 per second")
+	}
+}

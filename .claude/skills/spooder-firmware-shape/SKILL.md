@@ -70,7 +70,7 @@ reports due (after a set, 1 Hz in Calibrate, ≤ 5 Hz): calibration report on ea
 | PIO 1 SM 0 + DMA + a repeating timer | WS2812 LEDs (`status_leds`, 10 fps) |
 | GPIO23 (`USER_SW`, the BOOT/USER switch, active low, internal pull-up) | bench simulation's entry button, read each tick in `main.cpp`; held through reset it is BOOTSEL |
 | ADC channel 3 via the 74LV4051 mux (GPIO22/24/25 address, GPIO29 `SHARED_ADC`) | `power_monitor` (current at address 7, voltage at 6); sensor headers at 0–5 |
-| ADC channel 2 (GPIO28, A2 on J6, read directly) | `power_monitor`'s battery read, only when the divider is configured (`SPOODER_BATTERY_ADC_PIN`, `SPOODER_BATTERY_DIVIDER_RATIO` in `power_limits.h`): after the current and voltage, one discarded conversion, then 8 samples |
+| ADC channel 2 (GPIO28, A2 on J6, read directly) | `power_monitor`'s battery read, only when the divider is configured (`SPOODER_BATTERY_ADC_PIN`, `SPOODER_BATTERY_DIVIDER_RATIO` in `power_limits.h`): after the current and voltage, one discarded conversion, then 8 samples, then one discarded conversion back on channel 3 |
 | USB | stdio console, plus link frames (`usb_link`) in default builds; `CFG_TUD_CDC_TX_BUFSIZE=256` so a whole report fits |
 | UART1 on GPIO20/21 + `UART1_IRQ` | the bridge link (`link`): RX ring and a 256-byte whole-frame TX queue under the interrupt |
 | UART0 / stdio UART | **none**: GPIO0/1 are servos; never enable stdio UART |
@@ -87,7 +87,7 @@ J6 header (unpopulated; solder a header) allocation:
 
 The board has no pull-ups on GPIO19–21 or 26–28. Check for clashes before claiming any pin or PIO resource.
 
-**Every ADC read selects its own channel, from core 0.** The battery (channel 2) and the mux (channel 3) share the one ADC. Each `Analog` read selects its channel, so the next tick's current and voltage reads are on channel 3 whatever ran before; `power_monitor::read` runs on core 0 only, from `main.cpp` before the tick. A future reader of the sensor inputs (the end stops) follows the same rule. No pull on GPIO28: a pull-down would sit in parallel with the divider's bottom resistor.
+**Every ADC read selects its own channel, from core 0.** The battery (channel 2) and the mux (channel 3) share the one ADC. Each `Analog` read selects its channel, so the next tick's current and voltage reads are on channel 3 whatever ran before, and the battery read ends with one discarded conversion back on channel 3, so the next current read never follows a channel change; `power_monitor::read` runs on core 0 only, from `main.cpp` before the tick. A future reader of the sensor inputs (the end stops) follows the same rule. No pull on GPIO28: a pull-down would sit in parallel with the divider's bottom resistor.
 
 ## The links
 

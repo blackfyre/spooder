@@ -250,7 +250,9 @@ func (h *Handheld) Count(ft protocol.FrameType, from, to time.Time) int {
 // received in [from, to), the frame received just before from and the one
 // just after to included, so that a frame lost at either edge counts:
 // every frame the robot sends on the bridge link is relayed, so a gap is a
-// relay drop (or a datagram lost on loopback).
+// relay drop (or a datagram lost on loopback). A repeated or reordered
+// frame (a step of 0, or of half the 8-bit range or more) counts as one,
+// since the relay never sends one, so it cannot offset a drop.
 func (h *Handheld) Missing(from, to time.Time) int {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -270,7 +272,12 @@ func (h *Handheld) Missing(from, to time.Time) int {
 	last = min(last+1, len(h.numbered)-1)
 	missing := 0
 	for i := first + 1; i <= last; i++ {
-		missing += int(h.numbered[i].seq-h.numbered[i-1].seq) - 1
+		step := h.numbered[i].seq - h.numbered[i-1].seq // wraps
+		if step == 0 || step >= 128 {
+			missing++
+			continue
+		}
+		missing += int(step) - 1
 	}
 	return missing
 }
@@ -351,7 +358,7 @@ func TestDriveThenQuiet(t *testing.T) {
 		t.Error("no frame received after the driving second")
 	}
 	if n := h.Missing(from, to); n != 0 {
-		t.Errorf("%d frames missing from the robot's numbering in 1 s: relay drops", n)
+		t.Errorf("%d frames missing, repeated or reordered in the robot's numbering in 1 s: relay drops", n)
 	}
 
 	// Quiet: the session ends, the robot sleeps, nothing more is sent.

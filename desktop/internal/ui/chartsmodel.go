@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"math"
+	"sort"
 	"time"
 
 	"github.com/blackfyre/spooder/desktop/internal/protocol"
@@ -160,11 +161,26 @@ type chartsModel struct {
 // rel is t relative to now, in seconds.
 func rel(t, now time.Time) float64 { return t.Sub(now).Seconds() }
 
+// fromIndex is the index of the first of n time-ordered samples at or after t.
+func fromIndex(n int, at func(int) time.Time, t time.Time) int {
+	return sort.Search(n, func(i int) bool { return !at(i).Before(t) })
+}
+
 // buildCharts derives the charts from the history (oldest first) for the
-// window ending at now, for the selected leg.
+// window ending at now, for the selected leg. The history may reach further
+// back than the window (chartsModelFor fetches session.RateWindow more), so
+// that the rates at the window's left edge cover a whole second too, except
+// at the history's own oldest end (the 10 min window); only the rates look
+// before the window.
 func buildCharts(h session.History, now time.Time, window time.Duration, leg int) chartsModel {
 	m := chartsModel{window: window.Seconds(), leg: leg}
-	tel, diag, poses := h.Telemetry, h.Diagnostics, h.Poses
+	from := now.Add(-window)
+	allTel, allDiag := h.Telemetry, h.Diagnostics
+	telAt := func(k int) time.Time { return allTel[k].At }
+	diagAt := func(k int) time.Time { return allDiag[k].At }
+	tel0, diag0 := fromIndex(len(allTel), telAt, from), fromIndex(len(allDiag), diagAt, from)
+	tel, diag := allTel[tel0:], allDiag[diag0:]
+	poses := h.Poses[fromIndex(len(h.Poses), func(k int) time.Time { return h.Poses[k].At }, from):]
 	noTelemetry := "no telemetry yet"
 	noDiagnostics := "no diagnostics from this robot"
 	noPoses := "no pose frames from this robot"
@@ -235,12 +251,12 @@ func buildCharts(h session.History, now time.Time, window time.Duration, leg int
 		battery.missing = noBattery
 	}
 
-	// Frame rates on the three links.
+	// Frame rates on the three links, each over about the last second.
 	accepted := chartSpec{title: "Frames accepted", unit: "/s", decimals: 0, minRange: 10, floorZero: true}
 	rejected := chartSpec{title: "Frames rejected", unit: "/s", decimals: 1, minRange: 1, floorZero: true}
 	var okR, okB, okH, badR, badB, badH []point
-	for i := 1; i < len(tel); i++ {
-		p, s := tel[i-1], tel[i]
+	for i := max(tel0, 1); i < len(allTel); i++ {
+		p, s := allTel[session.RateBase(telAt, i)], allTel[i]
 		dt := s.At.Sub(p.At)
 		t := rel(s.At, now)
 		okR = append(okR, point{t, session.CountRate(p.T.ValidFrames, s.T.ValidFrames, dt)})
@@ -252,7 +268,7 @@ func buildCharts(h session.History, now time.Time, window time.Duration, leg int
 	}
 	accepted.series = []series{{"robot link", 0, okR}, {"bridge link", 1, okB}, {"host link", 2, okH}}
 	rejected.series = []series{{"robot link", 0, badR}, {"bridge link", 1, badB}, {"host link", 2, badH}}
-	if len(tel) < 2 {
+	if len(okR) == 0 {
 		accepted.missing, rejected.missing = noTelemetry, noTelemetry
 	}
 
@@ -288,8 +304,9 @@ func buildCharts(h session.History, now time.Time, window time.Duration, leg int
 		sh = append(sh, point{t, float64(s.D.MotionSharePermille) / 10})
 		tmax = append(tmax, point{t, float64(s.D.TickMaxUs) / 1000})
 		tmean = append(tmean, point{t, float64(s.D.TickMeanUs) / 1000})
-		if i > 0 {
-			bh = append(bh, point{t, session.CountRate(diag[i-1].D.BackstopTicks, s.D.BackstopTicks, s.At.Sub(diag[i-1].At))})
+		if j := diag0 + i; j > 0 {
+			p := allDiag[session.RateBase(diagAt, j)]
+			bh = append(bh, point{t, session.CountRate(p.D.BackstopTicks, s.D.BackstopTicks, s.At.Sub(p.At))})
 		}
 	}
 	share.series = []series{{"share", 0, sh}}

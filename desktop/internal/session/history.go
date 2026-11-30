@@ -146,13 +146,41 @@ func firstAt(n int, at func(int) time.Time, t time.Time) int {
 	return lo
 }
 
+// RateWindow is how far back a rate of counts reaches (frames accepted and
+// rejected, backstop hits): the counts' change over about a second, so that
+// neither the whole-count steps of a 40 ms frame interval nor the host's
+// arrival jitter show in the rate.
+const RateWindow = time.Second
+
+// RateBase is the index of the sample that the rate at time-ordered sample i
+// (i >= 1) is taken against: the oldest sample at most RateWindow before it,
+// or the one just before it when none is that recent.
+func RateBase(at func(int) time.Time, i int) int {
+	j := firstAt(i, at, at(i).Add(-RateWindow))
+	if j >= i {
+		j = i - 1
+	}
+	return j
+}
+
+// MaxCountRate is the highest per-second rate a robot count can have: far
+// above what the 115200-baud UART link can carry (about 1,600 of the
+// smallest frames a second) or a front-end sends, so a higher one is a
+// counter that restarted (a rebooted bridge), not counting.
+const MaxCountRate = 10000
+
 // CountRate is the per-second rate of a wrapping 16-bit counter between two
-// samples dt apart (NaN for no interval).
+// samples dt apart (NaN for no interval, or for a counter that restarted in
+// between, which reads as a step beyond MaxCountRate).
 func CountRate(before, after uint16, dt time.Duration) float64 {
 	if dt <= 0 {
 		return math.NaN()
 	}
-	return float64(after-before) / dt.Seconds()
+	r := float64(after-before) / dt.Seconds()
+	if r > MaxCountRate {
+		return math.NaN()
+	}
+	return r
 }
 
 // HostRate is the per-second rate of a host link count between two samples.

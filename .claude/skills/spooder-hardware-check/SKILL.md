@@ -226,7 +226,7 @@ Telemetry carries the pack voltage as a sensor reading: `SENSOR_BATTERY` set and
 3. Run `mise run upload`.
 4. Read the voltage in one of three places: the calibrator's telemetry view (**Battery**, `not measured` without the divider) and its battery chart, `mise run monitor --frames` (`battery <V> V` on the telemetry line), or the bridge's drive page (`BAT <V>V` on the sensor line).
 5. With a 2S pack at rest, compare it with a multimeter at the pack: within 2 %. If not, set the measured ratio in `power_limits.h` and repeat.
-6. On USB power with no pack, expect close to 0 V with the reading still shown (the bit set).
+6. On USB power with no pack, expect at most 0.10 V with the reading still shown (the bit set).
 
 In bench simulation the battery stays the measured reading; only the servo supply is modelled. The reading is reported only: nothing acts on it yet.
 

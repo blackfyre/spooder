@@ -5,6 +5,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -65,6 +66,30 @@ func TestCountRateAcrossAWrap(t *testing.T) {
 	}
 	if !math.IsNaN(CountRate(1, 2, 0)) {
 		t.Fatal("rate with no interval")
+	}
+	// A restarted counter (a rebooted bridge) is no rate, not about 65,000
+	// per second, over the whole second its samples take as their base.
+	if r := CountRate(40075, 150, time.Second); !math.IsNaN(r) {
+		t.Fatalf("rate across a restart %v", r)
+	}
+	if r := CountRate(40000, 0, 40*time.Millisecond); !math.IsNaN(r) {
+		t.Fatalf("rate across a restart %v", r)
+	}
+}
+
+// A rate is taken against the oldest sample at most a second back, or the
+// previous one when that is older.
+func TestRateBase(t *testing.T) {
+	start := time.Unix(0, 0)
+	ms := []int{0, 40, 80, 500, 1000, 1040, 3000}
+	at := func(i int) time.Time { return start.Add(time.Duration(ms[i]) * time.Millisecond) }
+	for i, want := range []int{-1, 0, 0, 0, 0, 1, 5} {
+		if i == 0 {
+			continue
+		}
+		if got := RateBase(at, i); got != want {
+			t.Errorf("sample %d (%d ms): base %d, want %d", i, ms[i], got, want)
+		}
 	}
 }
 
@@ -207,6 +232,36 @@ func TestDownloadsDirFromUserDirs(t *testing.T) {
 	}
 	if d, _ := DownloadsDir(); d != filepath.Join(home, "Letöltések") {
 		t.Fatalf("from user-dirs.dirs: %s", d)
+	}
+}
+
+// The CSV's frame rates are taken over about a second, as the charts' are:
+// telemetry 30 and 50 ms apart in turn, 2 robot frames per 40 ms, gives 50
+// per second on every row from a second in.
+func TestCSVRatesOverASecond(t *testing.T) {
+	start := time.Unix(1000, 0)
+	h := History{Start: start}
+	at := start
+	for i := 0; i < 60; i++ {
+		at = at.Add(time.Duration(30+20*(i%2)) * time.Millisecond)
+		h.Telemetry = append(h.Telemetry, TelemetrySample{At: at, T: protocol.Telemetry{ValidFrames: uint16(2 * i)}})
+	}
+	var b bytes.Buffer
+	if err := h.WriteCSV(&b); err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(b.String()), "\n")
+	col := -1
+	for i, name := range strings.Split(lines[0], ",") {
+		if name == "robot_link_ok_per_s" {
+			col = i
+		}
+	}
+	for _, line := range lines[1+30:] {
+		v, err := strconv.ParseFloat(strings.Split(line, ",")[col], 64)
+		if err != nil || math.Abs(v-50) > 2.6 {
+			t.Fatalf("robot link rate %q (%v), want 50 within one frame", strings.Split(line, ",")[col], err)
+		}
 	}
 }
 

@@ -70,7 +70,8 @@ func (w *window) chartsModelFor() chartsModel {
 	if v := w.env.Session.HistoryVersion(); !cs.built || v != cs.version || cs.builtW != cs.window || cs.builtL != leg ||
 		w.snap.Now.Sub(cs.builtAt) >= chartsRefresh {
 		d := chartWindows[cs.window].d
-		h, v := w.env.Session.HistorySince(w.snap.Now.Add(-d))
+		// A rate's second before the window's left edge too (buildCharts).
+		h, v := w.env.Session.HistorySince(w.snap.Now.Add(-d - session.RateWindow))
 		cs.model = buildCharts(h, w.snap.Now, d, leg)
 		cs.version, cs.built, cs.builtW, cs.builtL, cs.builtAt = v, true, cs.window, leg, w.snap.Now
 	}
