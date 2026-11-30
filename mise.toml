@@ -178,9 +178,9 @@ dir = "test"
 run = "python -m unittest -v test_sanitizers"
 
 [tasks.test-bridge-build]
-description = "Test the bridge build's image-size check and port choice (host Python, no ESP-IDF)"
+description = "Test the bridge build's configuration check, image-size check and port choice (host Python, no ESP-IDF)"
 dir = "firmware/bridge/scripts"
-run = "python -m unittest -v test_image_size test_bridge_port"
+run = "python -m unittest -v test_build_config test_image_size test_bridge_port"
 
 [tasks.test-robot-build]
 description = "Test the robot build's image-budget check and config.h's battery divider checks (host Python and C++ compiler, no Arm toolchain)"
