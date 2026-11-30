@@ -1,0 +1,138 @@
+[
+ {
+  "comment": "Good: the inlet's mating face at y 40.5 and the mated plug with its bend to the wire's outer side (20 + 13.5 + 4.5) ending at y 78.5, inside the front tab; a held box inside the cover's planned inside."
+ },
+ {
+  "cmd": "add_parameter",
+  "name": "FRAME_FLOOR_Z",
+  "value": "20.0 mm",
+  "group": "measurements"
+ },
+ {
+  "cmd": "add_parameter",
+  "name": "KEEP_CLEAR_R",
+  "value": "78.8 mm",
+  "group": "measurements"
+ },
+ {
+  "cmd": "add_parameter",
+  "name": "KEEP_CLEAR_TAB_X",
+  "value": "24.0 mm",
+  "group": "measurements"
+ },
+ {
+  "cmd": "add_parameter",
+  "name": "KEEP_CLEAR_TAB_Y",
+  "value": "79.0 mm",
+  "group": "measurements"
+ },
+ {
+  "cmd": "add_parameter",
+  "name": "XT60_PLUG_LENGTH",
+  "value": "20.0 mm",
+  "group": "measurements"
+ },
+ {
+  "cmd": "add_parameter",
+  "name": "WIRE_12AWG_BEND_R",
+  "value": "13.5 mm",
+  "group": "measurements"
+ },
+ {
+  "cmd": "add_parameter",
+  "name": "WIRE_12AWG_OD",
+  "value": "4.5 mm",
+  "group": "measurements"
+ },
+ {
+  "cmd": "add_parameter",
+  "name": "INNER_X",
+  "value": "63.3 mm",
+  "group": "layout"
+ },
+ {
+  "cmd": "add_parameter",
+  "name": "INNER_DIAG",
+  "value": "101 mm",
+  "group": "layout"
+ },
+ {
+  "cmd": "create_component",
+  "name": "reference"
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "construction_plane",
+   "definition": {
+    "type": "offset",
+    "plane": "xy",
+    "distance": 31
+   }
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": "F1",
+   "corner": [
+    9,
+    18.5
+   ],
+   "length": 12,
+   "width": 22,
+   "height": 27,
+   "operation": "new_body"
+  }
+ },
+ {
+  "cmd": "rename_body",
+  "uid": "F2.b0",
+  "name": "held/xt60e-inlet"
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": "F1",
+   "corner": [
+    9.0,
+    40.5
+   ],
+   "length": 12,
+   "width": 38.0,
+   "height": 27,
+   "operation": "new_body"
+  }
+ },
+ {
+  "cmd": "rename_body",
+  "uid": "F3.b0",
+  "name": "zone/xt60-plug"
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": "F1",
+   "corner": [
+    -50,
+    0
+   ],
+   "length": 10,
+   "width": 10,
+   "height": 10,
+   "operation": "new_body"
+  }
+ },
+ {
+  "cmd": "rename_body",
+  "uid": "F4.b0",
+  "name": "held/box"
+ },
+ {
+  "cmd": "activate_component",
+  "component": "C0"
+ }
+]

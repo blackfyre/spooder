@@ -1,0 +1,98 @@
+[
+ {
+  "comment": "Bad: the inlet is held, but no zone reserves its mated plug."
+ },
+ {
+  "cmd": "add_parameter",
+  "name": "FRAME_FLOOR_Z",
+  "value": "20.0 mm",
+  "group": "measurements"
+ },
+ {
+  "cmd": "add_parameter",
+  "name": "KEEP_CLEAR_R",
+  "value": "78.8 mm",
+  "group": "measurements"
+ },
+ {
+  "cmd": "add_parameter",
+  "name": "KEEP_CLEAR_TAB_X",
+  "value": "24.0 mm",
+  "group": "measurements"
+ },
+ {
+  "cmd": "add_parameter",
+  "name": "KEEP_CLEAR_TAB_Y",
+  "value": "79.0 mm",
+  "group": "measurements"
+ },
+ {
+  "cmd": "add_parameter",
+  "name": "XT60_PLUG_LENGTH",
+  "value": "20.0 mm",
+  "group": "measurements"
+ },
+ {
+  "cmd": "add_parameter",
+  "name": "WIRE_12AWG_BEND_R",
+  "value": "13.5 mm",
+  "group": "measurements"
+ },
+ {
+  "cmd": "add_parameter",
+  "name": "WIRE_12AWG_OD",
+  "value": "4.5 mm",
+  "group": "measurements"
+ },
+ {
+  "cmd": "add_parameter",
+  "name": "INNER_X",
+  "value": "63.3 mm",
+  "group": "layout"
+ },
+ {
+  "cmd": "add_parameter",
+  "name": "INNER_DIAG",
+  "value": "101 mm",
+  "group": "layout"
+ },
+ {
+  "cmd": "create_component",
+  "name": "reference"
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "construction_plane",
+   "definition": {
+    "type": "offset",
+    "plane": "xy",
+    "distance": 31
+   }
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": "F1",
+   "corner": [
+    9,
+    18.5
+   ],
+   "length": 12,
+   "width": 22,
+   "height": 27,
+   "operation": "new_body"
+  }
+ },
+ {
+  "cmd": "rename_body",
+  "uid": "F2.b0",
+  "name": "held/xt60e-inlet"
+ },
+ {
+  "cmd": "activate_component",
+  "component": "C0"
+ }
+]

@@ -159,6 +159,18 @@ UNNAMED_STEP_SOLIDS = ("SOLID", "COMPOUND")
 PRINT_VOLUME_TOL = 0.01
 INLAY_RE = re.compile(r"^(?P<part>.+)-inlays(?:-.+)?$")
 REFERENCE_COMPONENT = "reference"
+# The inlet and the reserved space of the battery's mated plug with its
+# lead's first bend (design.md, "Power panel": recessed by XT60_PLUG_LENGTH
+# plus WIRE_12AWG_BEND_R; spec: "Keep-clear" of the power panel).
+INLET = "held/xt60e-inlet"
+PLUG_ZONE = "zone/xt60-plug"
+# The mated plug is in line with the inlet's housing: the plug zone's centre
+# may lie this far off the inlet's centre across the plug's axis (chosen).
+PLUG_COAXIAL_TOL = 0.5
+# Slack when a check mesh's vertices meet a limit from the design's
+# parameters: STL vertices are float32, about 4e-6 off near 60 mm (chosen
+# well above that, well below any fit).
+MESH_TOL = 1e-4
 
 
 class CheckError(Exception):
@@ -363,6 +375,8 @@ class Design:
     terminals: list[str]
     pairs: list[dict]
     problems: list[str]
+    # A check mesh of each zone/ body (its first placement).
+    zone_meshes: dict[str, trimesh.Trimesh] = field(default_factory=dict)
 
 
 def load_stl(path: Path) -> trimesh.Trimesh:
@@ -400,6 +414,7 @@ def read_design(mitcad: Mitcad, path: Path, work: Path) -> Design:
         inlays: list[tuple[str, Inlay]] = []
         held: dict[str, trimesh.Trimesh] = {}
         zones, terminals = [], []
+        zone_meshes: dict[str, trimesh.Trimesh] = {}
         printed_names: list[str] = []
         part_components: dict[str, str | None] = {}
         inlay_components: dict[str, str | None] = {}
@@ -418,6 +433,10 @@ def read_design(mitcad: Mitcad, path: Path, work: Path) -> Design:
                     held[name] = load_stl(out)
                 elif name.startswith("zone/"):
                     zones.append(name)
+                    c = copies[uid][0]
+                    out = work / f"zone-{uid}.stl"
+                    mitcad.export(path, out, [uid], occurrence=c.occurrence or None, fine=True)
+                    zone_meshes[name] = load_stl(out)
                 else:
                     terminals.append(name)
                 continue
@@ -468,7 +487,7 @@ def read_design(mitcad: Mitcad, path: Path, work: Path) -> Design:
                 if plane:
                     part.down = np.array(plane["normal"], dtype=float)
     return Design(path, info["timeline"]["features"], params, list(parts.values()), held, zones, terminals,
-                  pairs, problems)
+                  pairs, problems, zone_meshes)
 
 
 # --------------------------------------------------------------------------- geometry
@@ -803,6 +822,78 @@ def check_fit(design: Design) -> list[str]:
     return failures
 
 
+def check_cover_budget(design: Design) -> list[str]:
+    """Every held part lies inside the cover's planned inside: |x| and |y| at
+    most INNER_X, |x| + |y| at most INNER_DIAG (the octagon inside the
+    cover's walls; design.md, "Feasibility first: a footprint budget"), and,
+    when the design names it, its top at most LID_UNDER_Z - FIT (the lid's
+    underside, with the same clearance as INNER_X and INNER_DIAG). Run when the design names the plan (the footprint study and
+    later)."""
+    p = {k: v["value"] for k, v in design.parameters.items()}
+    if "INNER_X" not in p or "INNER_DIAG" not in p:
+        return []
+    failures = []
+    for name, mesh in sorted(design.held.items()):
+        v = np.asarray(mesh.vertices)
+        xy = np.abs(v[:, :2])
+        side = float(xy.max())
+        diag = float(xy.sum(axis=1).max())
+        if side > p["INNER_X"] + MESH_TOL or diag > p["INNER_DIAG"] + MESH_TOL:
+            failures.append(f"{name}: reaches |x| or |y| {side:.2f} and |x| + |y| {diag:.2f}, outside the cover's "
+                            f"inside (INNER_X {p['INNER_X']:.2f}, INNER_DIAG {p['INNER_DIAG']:.2f})")
+        top = float(v[:, 2].max())
+        if "LID_UNDER_Z" in p and top > p["LID_UNDER_Z"] - p.get("FIT", 0.0) + MESH_TOL:
+            failures.append(f"{name}: its top at z {top:.2f} is above the lid's underside less FIT "
+                            f"({p['LID_UNDER_Z'] - p.get('FIT', 0.0):.2f})")
+    return failures
+
+
+def check_plug(design: Design) -> list[str]:
+    """The battery's mated plug and its lead's first bend inside the legs'
+    keep-clear region: with the inlet held, its plug zone must exist, lie in
+    line with the inlet (its centre within PLUG_COAXIAL_TOL of the inlet's
+    across the plug's axis), start at the inlet's mating face, reach at least
+    XT60_PLUG_LENGTH + WIRE_12AWG_BEND_R + WIRE_12AWG_OD beyond it (the bend's
+    outer side, the lead turning up or down), and lie in the region (every
+    edge tested, as for the parts). The plug's axis is the horizontal axis,
+    x or y, along which the zone's centre lies farthest from the inlet's: the
+    panel stands on a wall square to x or y."""
+    if INLET not in design.held:
+        return []
+    zone = design.zone_meshes.get(PLUG_ZONE)
+    if zone is None:
+        return [f"{INLET}: no {PLUG_ZONE} body reserves the mated plug and its bend"]
+    p = {k: v["value"] for k, v in design.parameters.items()}
+    for k in ("XT60_PLUG_LENGTH", "WIRE_12AWG_BEND_R", "WIRE_12AWG_OD"):
+        if k not in p:
+            return [f"{PLUG_ZONE}: the design has no parameter {k}"]
+    need = p["XT60_PLUG_LENGTH"] + p["WIRE_12AWG_BEND_R"] + p["WIRE_12AWG_OD"]
+    inlet = np.asarray(design.held[INLET].vertices)
+    zv = np.asarray(zone.vertices)
+    c_inlet = (inlet.min(axis=0) + inlet.max(axis=0)) / 2
+    c_zone = (zv.min(axis=0) + zv.max(axis=0)) / 2
+    off = c_zone - c_inlet
+    k = int(np.argmax(np.abs(off[:2])))
+    if abs(off[k]) < 1e-9:
+        return [f"{PLUG_ZONE}: centred on the inlet; it must lie outside its mating face"]
+    axis = np.zeros(3)
+    axis[k] = np.sign(off[k])
+    failures = []
+    for j in (1 - k, 2):
+        if abs(off[j]) > PLUG_COAXIAL_TOL:
+            failures.append(f"{PLUG_ZONE}: its centre lies {abs(off[j]):.2f} mm off the inlet's in {'xyz'[j]}; the "
+                            f"mated plug is in line with the inlet (within {PLUG_COAXIAL_TOL})")
+    face = float((inlet @ axis).max())
+    start, end = float((zv @ axis).min()), float((zv @ axis).max())
+    if start > face + MESH_TOL:
+        failures.append(f"{PLUG_ZONE}: starts {start - face:.2f} mm beyond the inlet's mating face; it must start there")
+    if end - face < need - MESH_TOL:
+        failures.append(f"{PLUG_ZONE}: reaches {end - face:.2f} mm beyond the inlet's mating face, less than "
+                        f"XT60_PLUG_LENGTH + WIRE_12AWG_BEND_R + WIRE_12AWG_OD ({need:.2f})")
+    failures += keep_clear_failures(PLUG_ZONE, *points_and_edges([zone]), p)
+    return failures
+
+
 def role(name: str, design: Design) -> str:
     if name.startswith("zone/"):
         return "zone"
@@ -1060,6 +1151,8 @@ def run_checks(design: Design, measurements: dict, readme: str) -> list[str]:
         return failures
     failures += measurement_failures(design.parameters, measurements, readme)
     failures += check_fit(design)
+    failures += check_cover_budget(design)
+    failures += check_plug(design)
     failures += check_overlaps(design)
     failures += check_overhangs(design)
     failures += check_deck_inserts(design)
@@ -1445,9 +1538,11 @@ MOUNT_MEASUREMENTS = json.loads((HERE / "measurements.json").read_text())
 
 def failures_of(name: str) -> list[str]:
     # A test design carries only the measurements its checks read (the
-    # frame's), so it is checked against those entries alone.
+    # frame's, the plug's), so it is checked against those entries alone,
+    # and against the README's table, which lists the nominal ones.
     design = Built.get(name)
-    return run_checks(design, {k: v for k, v in MOUNT_MEASUREMENTS.items() if k in design.parameters}, "")
+    return run_checks(design, {k: v for k, v in MOUNT_MEASUREMENTS.items() if k in design.parameters},
+                      (HERE / "README.md").read_text())
 
 
 class TestBadDesigns(unittest.TestCase):
@@ -1515,6 +1610,23 @@ class TestBadDesigns(unittest.TestCase):
         self.assertPasses("bumpers")
         bumper = next(p for p in Built.get("bumpers").parts if p.name == "bumper")
         self.assertEqual(len(bumper.copies), 4)
+
+    def test_mated_plug_inside_keep_clear(self):
+        self.assertPasses("plug-in")
+        self.assertFails("plug-out", "zone/xt60-plug: reaches r", "outside the legs' keep-clear region")
+        self.assertFails("plug-short", "zone/xt60-plug: reaches 25.00 mm beyond the inlet's mating face, less than "
+                                       "XT60_PLUG_LENGTH + WIRE_12AWG_BEND_R + WIRE_12AWG_OD (38.00)")
+        self.assertFails("plug-missing", "held/xt60e-inlet: no zone/xt60-plug body")
+        self.assertFails("plug-gap", "zone/xt60-plug: starts 0.20 mm beyond the inlet's mating face")
+        self.assertFails("plug-offset", "zone/xt60-plug: its centre lies 5.00 mm off the inlet's in x")
+
+    def test_held_part_outside_the_cover_fails(self):
+        self.assertFails("cover-budget-out", "held/box: reaches |x| or |y| 60.00 and |x| + |y| 110.00, outside "
+                                             "the cover's inside")
+        self.assertFails("cover-budget-side", "held/box: reaches |x| or |y| 64.00 and |x| + |y| 74.00, outside "
+                                              "the cover's inside")
+        self.assertFails("cover-budget-tall", "held/box: its top at z 59.80 is above the lid's underside less "
+                                              "FIT (59.70)")
 
     def test_measurement_changed_fails_naming_both_values(self):
         self.assertFails("measurement-changed", "FRAME_FLOOR_Z: the design's parameter is 21 mm, "

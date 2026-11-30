@@ -67,14 +67,14 @@
     "unit": "mm",
     "status": "nominal",
     "source": "the XT60E1-M datasheet, as the brief gives it",
-    "read_by": "planned: task 6.1, the power panel's flange seat"
+    "read_by": "mount.json: held/xt60e-inlet (the flange's outline); planned: task 6.1, the power panel's flange seat"
   },
   "XT60E_FLANGE_WIDTH": {
     "value": 12.1,
     "unit": "mm",
     "status": "nominal",
     "source": "the XT60E1-M datasheet, as the brief gives it",
-    "read_by": "planned: task 6.1, the power panel's flange seat"
+    "read_by": "mount.json: held/xt60e-inlet (the flange's outline); planned: task 6.1, the power panel's flange seat"
   },
   "XT60E_FLANGE_THICKNESS": {
     "value": 2.0,
@@ -109,77 +109,84 @@
     "unit": "mm",
     "status": "nominal",
     "source": "the XT60E1-M datasheet, as the brief gives it (overall)",
-    "read_by": "planned: task 3.1, the inlet's held box"
+    "read_by": "mount.json: held/xt60e-inlet, the inlet's depth behind its mating face"
   },
   "XT60E_TAIL_LENGTH": {
     "value": 5.0,
     "unit": "mm",
     "status": "nominal",
     "source": "the XT60E1-M datasheet, as the brief gives it (solder tails)",
-    "read_by": "planned: task 4.1, the clamp within 15 mm of the tails"
+    "read_by": "mount.json: held/xt60e-inlet (to the tails' ends); planned: task 4.1, the clamp within 15 mm of the tails"
+  },
+  "XT60E_HOUSING_PROUD": {
+    "value": 2.4,
+    "unit": "mm",
+    "status": "nominal",
+    "source": "assumed: the panel's full wall (`WALL`), so that with the inlet fitted from behind, its flange on the panel's inner face, the mating face is flush with the panel's outer face (design.md, \"The footprint study\"); measured in task 2.2",
+    "read_by": "planned: task 6.1, the panel's thickness at the inlet (its mating face flush with the panel's outer face)"
   },
   "XT60E_HOUSING_WIDTH": {
     "value": 15.5,
     "unit": "mm",
     "status": "nominal",
     "source": "assumed: v1's Amass XT60 outline (v1 `XT60_SIZE`); the cut-out is this plus `FIT`, measured in task 2.2",
-    "read_by": "planned: task 6.1, the inlet's cut-out"
+    "read_by": "mount.json: zone/xt60-plug (the plug's section); planned: task 6.1, the inlet's cut-out"
   },
   "XT60E_HOUSING_HEIGHT": {
     "value": 8.2,
     "unit": "mm",
     "status": "nominal",
     "source": "assumed: v1's Amass XT60 outline (v1 `XT60_SIZE`); the cut-out is this plus `FIT`, measured in task 2.2",
-    "read_by": "planned: task 6.1, the inlet's cut-out"
+    "read_by": "mount.json: zone/xt60-plug (the plug's section); planned: task 6.1, the inlet's cut-out"
   },
   "XT60_PLUG_LENGTH": {
     "value": 20.0,
     "unit": "mm",
     "status": "nominal",
     "source": "carried from v1 (`add-electronics-mount` task 1.1, never measured; v1's `XT60_PLUG_LENGTH`): the battery's plug beyond the socket's face when mated, with its solder joints",
-    "read_by": "planned: task 3.1, the mated plug inside the keep-clear region"
+    "read_by": "mount.json: zone/xt60-plug; check.py: the mated plug inside the keep-clear region (check_plug)"
   },
   "KCD4_CUTOUT_LENGTH": {
     "value": 30.2,
     "unit": "mm",
     "status": "nominal",
     "source": "the brief: a 30 × 22 snap-in body; the cut-out 0.2 over it (design.md, `KCD4_CUTOUT`), confirmed by the panel coupon (task 11.2)",
-    "read_by": "planned: task 6.1, the switch's cut-out"
+    "read_by": "mount.json: held/kcd4-switch (rocker upright); planned: task 6.1, the switch's cut-out"
   },
   "KCD4_CUTOUT_WIDTH": {
     "value": 22.2,
     "unit": "mm",
     "status": "nominal",
     "source": "as `KCD4_CUTOUT_LENGTH`",
-    "read_by": "planned: task 6.1, the switch's cut-out"
+    "read_by": "mount.json: held/kcd4-switch; planned: task 6.1, the switch's cut-out"
   },
   "KCD4_CLIP_GRIP": {
     "value": 1.0,
     "unit": "mm",
     "status": "nominal",
     "source": "the brief: the clips grip about 1 mm of panel",
-    "read_by": "planned: task 4.1, the 1.0 mm wall at the clip edges"
+    "read_by": "mount.json: held/kcd4-switch (the panel's inner face at the cut-out, where its clear space starts); planned: task 4.1, the 1.0 mm wall at the clip edges"
   },
   "KCD4_CLEAR_DEPTH": {
     "value": 47.0,
     "unit": "mm",
     "status": "nominal",
     "source": "the brief: 47 mm behind the panel",
-    "read_by": "planned: task 4.1, the switch's clear space"
+    "read_by": "mount.json: held/kcd4-switch (its clear space behind the panel); planned: task 4.1, the switch's clear-space check"
   },
   "WS35_GLASS_LENGTH": {
     "value": 92.44,
     "unit": "mm",
     "status": "nominal",
     "source": "Waveshare's dimension drawing ESP32-S3-Touch-LCD-3.5.pdf in Waveshare's 2D/3D zip ESP32-S3-Touch-LCD-3.5-2Dand3D.zip (files.waveshare.com/wiki/ESP32-S3-Touch-LCD-3.5/, SHA-256 c5eeccf8ced97b3ea6cd2e1123cb89a7ab1fdd1a17001cb4c7f4e79f2c53e691, fetched 2026-11-30) (LENS O.D); to confirm on the board (task 2.3)",
-    "read_by": "planned: task 3.1, the board's held box"
+    "read_by": "mount.json: held/ws35-board"
   },
   "WS35_GLASS_WIDTH": {
     "value": 61.0,
     "unit": "mm",
     "status": "nominal",
     "source": "Waveshare's dimension drawing ESP32-S3-Touch-LCD-3.5.pdf in Waveshare's 2D/3D zip ESP32-S3-Touch-LCD-3.5-2Dand3D.zip (files.waveshare.com/wiki/ESP32-S3-Touch-LCD-3.5/, SHA-256 c5eeccf8ced97b3ea6cd2e1123cb89a7ab1fdd1a17001cb4c7f4e79f2c53e691, fetched 2026-11-30) (LENS O.D); to confirm on the board (task 2.3)",
-    "read_by": "planned: task 3.1, the board's held box"
+    "read_by": "mount.json: held/ws35-board"
   },
   "WS35_GLASS_CORNER_R": {
     "value": 6.0,
@@ -200,7 +207,7 @@
     "unit": "mm",
     "status": "nominal",
     "source": "Waveshare's dimension drawing ESP32-S3-Touch-LCD-3.5.pdf in Waveshare's 2D/3D zip ESP32-S3-Touch-LCD-3.5-2Dand3D.zip (files.waveshare.com/wiki/ESP32-S3-Touch-LCD-3.5/, SHA-256 c5eeccf8ced97b3ea6cd2e1123cb89a7ab1fdd1a17001cb4c7f4e79f2c53e691, fetched 2026-11-30): glass top to the back standoffs' ends (the STEP model's M2 standoffs end there); to confirm on the board (task 2.3)",
-    "read_by": "planned: task 3.1, the board's held box"
+    "read_by": "mount.json: held/ws35-board and zone/ws35-jumpers"
   },
   "WS35_GLASS_TO_PCB_BACK": {
     "value": 7.5,
@@ -333,84 +340,84 @@
     "unit": "mm",
     "status": "nominal",
     "source": "Waveshare's STEP model ESP32-S3-Touch-LCD-3_5.stp in Waveshare's 2D/3D zip ESP32-S3-Touch-LCD-3.5-2Dand3D.zip (files.waveshare.com/wiki/ESP32-S3-Touch-LCD-3.5/, SHA-256 c5eeccf8ced97b3ea6cd2e1123cb89a7ab1fdd1a17001cb4c7f4e79f2c53e691, fetched 2026-11-30): component bounding boxes (build123d 0.13.0), glass top at z 1.10, the board's long axis y: the 2 × 16 header (HEADER-SMD-F-2_54-2X16PIN) centred along the long edge opposite the buttons (y -20.61 to 20.59); to confirm on the board (task 2.3)",
-    "read_by": "planned: task 5.2, the space behind J8"
+    "read_by": "mount.json: zone/ws35-jumpers; planned: task 5.2, the space behind J8"
   },
   "WS35_J8_LENGTH": {
     "value": 41.2,
     "unit": "mm",
     "status": "nominal",
     "source": "Waveshare's STEP model ESP32-S3-Touch-LCD-3_5.stp in Waveshare's 2D/3D zip ESP32-S3-Touch-LCD-3.5-2Dand3D.zip (files.waveshare.com/wiki/ESP32-S3-Touch-LCD-3.5/, SHA-256 c5eeccf8ced97b3ea6cd2e1123cb89a7ab1fdd1a17001cb4c7f4e79f2c53e691, fetched 2026-11-30): component bounding boxes (build123d 0.13.0), glass top at z 1.10, the board's long axis y: the header 41.20 long; to confirm on the board (task 2.3)",
-    "read_by": "planned: task 5.2, the space behind J8"
+    "read_by": "mount.json: zone/ws35-jumpers; planned: task 5.2, the space behind J8"
   },
   "WS35_J8_WIDTH": {
     "value": 6.6,
     "unit": "mm",
     "status": "nominal",
     "source": "Waveshare's STEP model ESP32-S3-Touch-LCD-3_5.stp in Waveshare's 2D/3D zip ESP32-S3-Touch-LCD-3.5-2Dand3D.zip (files.waveshare.com/wiki/ESP32-S3-Touch-LCD-3.5/, SHA-256 c5eeccf8ced97b3ea6cd2e1123cb89a7ab1fdd1a17001cb4c7f4e79f2c53e691, fetched 2026-11-30): component bounding boxes (build123d 0.13.0), glass top at z 1.10, the board's long axis y: the header 6.60 across its two rows; to confirm on the board (task 2.3)",
-    "read_by": "planned: task 5.2, the space behind J8"
+    "read_by": "mount.json: zone/ws35-jumpers; planned: task 5.2, the space behind J8"
   },
   "WS35_J8_EDGE_INSET": {
     "value": 4.21,
     "unit": "mm",
     "status": "nominal",
     "source": "Waveshare's STEP model ESP32-S3-Touch-LCD-3_5.stp in Waveshare's 2D/3D zip ESP32-S3-Touch-LCD-3.5-2Dand3D.zip (files.waveshare.com/wiki/ESP32-S3-Touch-LCD-3.5/, SHA-256 c5eeccf8ced97b3ea6cd2e1123cb89a7ab1fdd1a17001cb4c7f4e79f2c53e691, fetched 2026-11-30): component bounding boxes (build123d 0.13.0), glass top at z 1.10, the board's long axis y: the header's outer face 4.21 in from the glass's long edge; to confirm on the board (task 2.3)",
-    "read_by": "planned: task 5.2, the space behind J8"
+    "read_by": "mount.json: zone/ws35-jumpers; planned: task 5.2, the space behind J8"
   },
   "WS35_J8_DEPTH": {
     "value": 12.6,
     "unit": "mm",
     "status": "nominal",
     "source": "Waveshare's STEP model ESP32-S3-Touch-LCD-3_5.stp in Waveshare's 2D/3D zip ESP32-S3-Touch-LCD-3.5-2Dand3D.zip (files.waveshare.com/wiki/ESP32-S3-Touch-LCD-3.5/, SHA-256 c5eeccf8ced97b3ea6cd2e1123cb89a7ab1fdd1a17001cb4c7f4e79f2c53e691, fetched 2026-11-30): component bounding boxes (build123d 0.13.0), glass top at z 1.10, the board's long axis y: the header's face 12.60 below the glass top (z -11.50), 1.10 beyond the standoffs; to confirm on the board (task 2.3)",
-    "read_by": "planned: task 5.2, the holder's standoffs and the space behind J8"
+    "read_by": "mount.json: zone/ws35-jumpers; planned: task 5.2, the holder's standoffs and the space behind J8"
   },
   "DUPONT_JUMPER_DEPTH": {
     "value": 20.0,
     "unit": "mm",
     "status": "nominal",
     "source": "assumed: a straight Dupont male jumper's 14 mm housing beyond J8's face, plus its wire bent over within 6 mm; measured with the stack in task 2.6",
-    "read_by": "planned: task 5.2, the holder's standoffs and the space behind J8"
+    "read_by": "mount.json: zone/ws35-jumpers; planned: task 5.2, the holder's standoffs and the space behind J8"
   },
   "WAGO_221_420_LENGTH": {
     "value": 29.8,
     "unit": "mm",
     "status": "reference",
     "source": "WAGO's STEP model `hardware/wago-221-420/221-420_HI.stp` (its bounding box, build123d 0.13.0); levers closed or open to confirm in task 2.4a: along the wire entry axis",
-    "read_by": "planned: task 3.1 and task 4.3a, the splitter pockets"
+    "read_by": "mount.json: held/wago-221-420-plus and -minus; planned: task 4.3a, the splitter pockets"
   },
   "WAGO_221_420_WIDTH": {
     "value": 18.3,
     "unit": "mm",
     "status": "reference",
     "source": "WAGO's STEP model `hardware/wago-221-420/221-420_HI.stp` (its bounding box, build123d 0.13.0); levers closed or open to confirm in task 2.4a",
-    "read_by": "planned: task 3.1 and task 4.3a, the splitter pockets"
+    "read_by": "mount.json: held/wago-221-420-plus and -minus; planned: task 4.3a, the splitter pockets"
   },
   "WAGO_221_420_HEIGHT": {
     "value": 15.75,
     "unit": "mm",
     "status": "reference",
     "source": "WAGO's STEP model `hardware/wago-221-420/221-420_HI.stp` (its bounding box, build123d 0.13.0); levers closed or open to confirm in task 2.4a",
-    "read_by": "planned: task 4.3a, the pockets and the wall between them at least this high"
+    "read_by": "mount.json: held/wago-221-420-plus and -minus; planned: task 4.3a, the pockets and the wall between them at least this high"
   },
   "XL4005_LENGTH": {
     "value": 54.0,
     "unit": "mm",
     "status": "nominal",
     "source": "assumed: the common 5 A XL4005/XL4015 module of reseller listings; measured in task 2.4",
-    "read_by": "planned: task 3.1, the buck's held box"
+    "read_by": "mount.json: held/buck"
   },
   "XL4005_WIDTH": {
     "value": 23.0,
     "unit": "mm",
     "status": "nominal",
     "source": "assumed: the common 5 A XL4005/XL4015 module of reseller listings; measured in task 2.4",
-    "read_by": "planned: task 3.1, the buck's held box"
+    "read_by": "mount.json: held/buck"
   },
   "XL4005_HEIGHT": {
     "value": 18.0,
     "unit": "mm",
     "status": "nominal",
     "source": "assumed: the common 5 A XL4005/XL4015 module of reseller listings; measured in task 2.4 (the inductor and capacitors above the board)",
-    "read_by": "planned: task 3.1, the buck's held box"
+    "read_by": "mount.json: held/buck"
   },
   "XL4005_HOLE_D": {
     "value": 3.0,
@@ -473,35 +480,42 @@
     "unit": "mm",
     "status": "nominal",
     "source": "a rule of thumb: 3 × the outer diameter of silicone 12 AWG (about 4.5); confirmed when the switch's pigtail is measured (design.md, \"Power panel\")",
-    "read_by": "planned: task 3.1 and task 4.2, the mated plug's bend and the bend-radius check"
+    "read_by": "mount.json: zone/xt60-plug; check.py: check_plug; planned: task 4.2, the bend-radius check"
+  },
+  "WIRE_12AWG_OD": {
+    "value": 4.5,
+    "unit": "mm",
+    "status": "nominal",
+    "source": "silicone 12 AWG's outer diameter, about 4.5 (design.md, \"Power panel\"); confirmed when the switch's pigtail is measured",
+    "read_by": "mount.json: zone/xt60-plug (the bend's outer side); check.py: check_plug"
   },
   "BEZEL_DEPTH": {
     "value": 4.0,
     "unit": "mm",
     "status": "nominal",
     "source": "design.md, \"The bridge board, its screen and its buttons\": the screen's depth below the lid's top starts at 4; set with the clearance in task 2.6",
-    "read_by": "planned: task 4.3, the bezel check"
+    "read_by": "mount.json: LID_UNDER_Z, the lid's underside over the converter; planned: task 4.3, the bezel check"
   },
   "SZBK07_LENGTH": {
     "value": 60.0,
     "unit": "mm",
     "status": "nominal",
     "source": "reseller listings (about 60 × 53–54 × 27–28 by batch), the larger figures (v1 `SZBK07_SIZE`); measured in task 2.5",
-    "read_by": "planned: task 3.1, the servo converter's held box"
+    "read_by": "mount.json: held/servo-converter"
   },
   "SZBK07_WIDTH": {
     "value": 54.0,
     "unit": "mm",
     "status": "nominal",
     "source": "as `SZBK07_LENGTH`",
-    "read_by": "planned: task 3.1, the servo converter's held box"
+    "read_by": "mount.json: held/servo-converter"
   },
   "SZBK07_HEIGHT": {
     "value": 28.0,
     "unit": "mm",
     "status": "nominal",
     "source": "as `SZBK07_LENGTH`",
-    "read_by": "planned: task 3.1, the servo converter's held box"
+    "read_by": "mount.json: held/servo-converter"
   },
   "SZBK07_HEATSINK_TOP": {
     "value": 28.0,
@@ -515,7 +529,7 @@
     "unit": "mm",
     "status": "nominal",
     "source": "assumed from reseller photos: a 4-way block about 25 long in the middle of each short end (v1 `SZBK07_TERMINAL_SPAN`)",
-    "read_by": "planned: task 5.3, the routes' ends at its terminals"
+    "read_by": "mount.json: zone/servo-converter-in-wires and -out-wires; planned: task 5.3, the routes' ends at its terminals"
   },
   "SZBK07_TERMINALS_ON_SHORT_ENDS": {
     "value": 1,
@@ -564,7 +578,7 @@
     "unit": "mm",
     "status": "nominal",
     "source": "carried from v1 (`add-electronics-mount` task 1.1, never measured; v1's `SERVO_PLUG_HEIGHT`): assumed, a 2.54 mm servo plug about 14 tall on a header pin, plus its lead bent back",
-    "read_by": "planned: task 7.1, the cover's clearance over the servo headers"
+    "read_by": "mount.json: zone/servo-plugs; planned: task 7.1, the cover's clearance over the servo headers"
   },
   "SERVO_PLUG_WIDTH": {
     "value": 8.0,
@@ -648,21 +662,21 @@
     "unit": "mm",
     "status": "nominal",
     "source": "carried from v1 (`add-electronics-mount` task 1.1, never measured; v1's `FUSE_HOLDER_SIZE`): assumed, an inline ATO blade-fuse holder between its lead exits",
-    "read_by": "planned: task 3.1 and task 5.1, the fuse's held box and tie point"
+    "read_by": "mount.json: held/fuse; planned: task 5.1, the fuse's tie point"
   },
   "FUSE_HOLDER_WIDTH": {
     "value": 14.0,
     "unit": "mm",
     "status": "nominal",
     "source": "carried from v1 (`add-electronics-mount` task 1.1, never measured; v1's `FUSE_HOLDER_SIZE`): as `FUSE_HOLDER_LENGTH`",
-    "read_by": "planned: task 3.1 and task 5.1, the fuse's held box and tie point"
+    "read_by": "mount.json: held/fuse; planned: task 5.1, the fuse's tie point"
   },
   "FUSE_HOLDER_HEIGHT": {
     "value": 10.0,
     "unit": "mm",
     "status": "nominal",
     "source": "carried from v1 (`add-electronics-mount` task 1.1, never measured; v1's `FUSE_HOLDER_SIZE`): as `FUSE_HOLDER_LENGTH`",
-    "read_by": "planned: task 3.1 and task 5.1, the fuse's held box and tie point"
+    "read_by": "mount.json: held/fuse; planned: task 5.1, the fuse's tie point"
   },
   "USB_C_PLUG_WIDTH": {
     "value": 12.5,
@@ -684,5 +698,33 @@
     "status": "nominal",
     "source": "as `USB_C_PLUG_WIDTH`",
     "read_by": "planned: task 4.3, the USB-C ports' access envelopes"
+  },
+  "S2040_LENGTH": {
+    "value": 62.0,
+    "unit": "mm",
+    "status": "reference",
+    "source": "`hardware/pimoroni-servo2040/README.md`: the board 62.00 × 42.00 mm (Pimoroni's drawing)",
+    "read_by": "mount.json: held/servo-2040 and zone/servo-plugs"
+  },
+  "S2040_WIDTH": {
+    "value": 42.0,
+    "unit": "mm",
+    "status": "reference",
+    "source": "`hardware/pimoroni-servo2040/README.md`: the board 62.00 × 42.00 mm (Pimoroni's drawing)",
+    "read_by": "mount.json: held/servo-2040 and zone/servo-plugs"
+  },
+  "S2040_HEIGHT": {
+    "value": 12.0,
+    "unit": "mm",
+    "status": "reference",
+    "source": "`hardware/pimoroni-servo2040/README.md`: 62 × 42 × 12 mm with connectors (product page), from the PCB's underside (v1 `S2040_HEIGHT`)",
+    "read_by": "mount.json: held/servo-2040 and zone/servo-plugs"
+  },
+  "S2040_PCB_THICKNESS": {
+    "value": 1.6,
+    "unit": "mm",
+    "status": "nominal",
+    "source": "carried from v1 (`S2040_PCB_THICKNESS`, a standard 1.6 mm board; never measured): the servo plugs stand on the header from the PCB's top",
+    "read_by": "mount.json: zone/servo-plugs"
   }
 }
