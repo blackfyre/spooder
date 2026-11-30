@@ -88,6 +88,8 @@ func formatTelemetry(seq uint8, t protocol.Telemetry) string {
 	parts = append(parts,
 		fmt.Sprintf("%.2f V", float64(t.VoltageMv)/1000),
 		fmt.Sprintf("%.2f A", float64(t.CurrentMa)/1000),
+		fmt.Sprintf("low %.2f V", float64(t.WindowMinVoltageMv)/1000), // the window's lowest and highest
+		fmt.Sprintf("high %.2f A", float64(t.WindowMaxCurrentMa)/1000),
 		"faults "+faults,
 		fmt.Sprintf("link %d ok %d bad", t.ValidFrames, t.DiscardedFrames),
 		"source "+source,
@@ -99,6 +101,9 @@ func formatTelemetry(seq uint8, t protocol.Telemetry) string {
 			gesture = "gesture " + gesture
 		}
 		parts = append(parts, gesture)
+	}
+	if t.SensorsAvailable&protocol.SensorBattery != 0 {
+		parts = append(parts, fmt.Sprintf("battery %.2f V", float64(t.BatteryMv)/1000))
 	}
 	if t.SensorsAvailable&protocol.SensorToF != 0 {
 		parts = append(parts, fmt.Sprintf("tof %d mm (status %d)", t.ToFMm, t.ToFStatus))

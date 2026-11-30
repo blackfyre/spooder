@@ -33,7 +33,7 @@ func TestHistoryKeepsTenMinutesPerConnection(t *testing.T) {
 	for i := 0; i < HistorySamples+100; i++ {
 		s.Frame(telemetryFrame(protocol.Telemetry{VoltageMv: uint16(6000 + i%10)}), link.Stats{Valid: uint32(i)})
 		s.Frame(diagnosticsFrame(protocol.Diagnostics{MotionSharePermille: 1000}), link.Stats{})
-		c.advance(100 * time.Millisecond)
+		c.advance(40 * time.Millisecond) // 25 Hz
 	}
 	h, version := s.HistorySince(time.Time{})
 	if len(h.Telemetry) != HistorySamples || len(h.Diagnostics) != HistorySamples {
@@ -44,7 +44,7 @@ func TestHistoryKeepsTenMinutesPerConnection(t *testing.T) {
 	}
 	// A window query returns only its samples.
 	recent, _ := s.HistorySince(c.now().Add(-30 * time.Second))
-	if n := len(recent.Telemetry); n < 299 || n > 301 {
+	if n := len(recent.Telemetry); n < 749 || n > 751 {
 		t.Fatalf("30 s window: %d samples", n)
 	}
 	s.Frame(telemetryFrame(protocol.Telemetry{}), link.Stats{})
@@ -90,16 +90,23 @@ func TestJointSpeedFromConsecutivePoses(t *testing.T) {
 	}
 }
 
-// Spec "Save": a header and one row per telemetry sample, written whole.
+// Spec "Save": a header and one row per telemetry sample, written whole: a
+// minute at 25 Hz is about 1500 rows, with the window extremes and the
+// battery voltage, whose cell is empty while no battery is measured.
 func TestSaveCSV(t *testing.T) {
 	s, c := connected(t)
 	start := c.now()
-	for i := 0; i < 600; i++ {
-		s.Frame(telemetryFrame(protocol.Telemetry{VoltageMv: 6000, CurrentMa: 1500, ValidFrames: uint16(5 * i)}), link.Stats{Valid: uint32(10 * i)})
+	for i := 0; i < 1500; i++ {
+		tel := protocol.Telemetry{VoltageMv: 6000, CurrentMa: 1500, ValidFrames: uint16(2 * i),
+			WindowMinVoltageMv: 5570, WindowMaxCurrentMa: 9890}
+		if i >= 100 {
+			tel.SensorsAvailable, tel.BatteryMv = protocol.SensorBattery, 7400
+		}
+		s.Frame(telemetryFrame(tel), link.Stats{Valid: uint32(4 * i)})
 		if i == 10 {
 			s.Frame(diagnosticsFrame(protocol.Diagnostics{MotionSharePermille: 412, TickMaxUs: 6480, TripCurrentMa: 9000}), link.Stats{})
 		}
-		c.advance(100 * time.Millisecond)
+		c.advance(40 * time.Millisecond)
 	}
 	h, _ := s.HistorySince(time.Time{})
 	dir := t.TempDir()
@@ -115,17 +122,27 @@ func TestSaveCSV(t *testing.T) {
 		t.Fatal(err)
 	}
 	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
-	if len(lines) != 601 || !strings.HasPrefix(lines[0], "time_s,body_mode,gait,gesture,source,bridge_link_up,bridge_gamepad,outputs_on,faults,voltage_v,current_a,") {
+	if len(lines) != 1501 || !strings.HasPrefix(lines[0], "time_s,body_mode,gait,gesture,source,bridge_link_up,bridge_gamepad,outputs_on,faults,"+
+		"voltage_v,current_a,window_min_voltage_v,window_max_current_a,battery_v,") {
 		t.Fatalf("%d lines, header %q", len(lines), lines[0])
 	}
-	// Row 2 (the second sample): 50 robot link frames/s, 100 host frames/s,
-	// and no diagnostics yet; row 12 has them.
+	// Row 2 (the second sample): the window extremes, no battery yet, 50
+	// robot link frames/s, 100 host frames/s, and no diagnostics yet; row
+	// 12 has them.
 	cells := strings.Split(lines[2], ",")
-	if cells[0] != "0.100" || cells[9] != "6.000" || cells[10] != "1.500" || cells[11] != "50.0" || cells[15] != "100.0" || cells[18] != "" {
+	if cells[0] != "0.040" || cells[9] != "6.000" || cells[10] != "1.500" || cells[11] != "5.570" || cells[12] != "9.890" ||
+		cells[13] != "" || cells[14] != "50.0" || cells[18] != "100.0" || cells[21] != "" {
 		t.Fatalf("row 2: %v", cells)
 	}
-	if cells = strings.Split(lines[12], ","); cells[18] != "41.2" || cells[20] != "6.480" || cells[22] != "9.000" {
+	if cells = strings.Split(lines[12], ","); cells[21] != "41.2" || cells[23] != "6.480" || cells[25] != "9.000" {
 		t.Fatalf("row 12: %v", cells)
+	}
+	// From the 101st sample the battery is measured: 7400 mV.
+	if cells = strings.Split(lines[101], ","); cells[13] != "7.400" {
+		t.Fatalf("row 101: battery %q", cells[13])
+	}
+	if cells = strings.Split(lines[100], ","); cells[13] != "" {
+		t.Fatalf("row 100: battery %q", cells[13])
 	}
 	if entries, _ := os.ReadDir(dir); len(entries) != 1 {
 		t.Fatalf("left %d files", len(entries))

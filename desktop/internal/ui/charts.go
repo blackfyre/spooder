@@ -25,7 +25,7 @@ const (
 	chartPlotHeight unit.Dp = 78
 	chartAxisWidth  unit.Dp = 44
 	timelineRow     unit.Dp = 16
-	chartCount              = 9 // as buildCharts returns them
+	chartCount              = 10 // as buildCharts returns them
 )
 
 // chartsState is the charts tab's own state in the window.

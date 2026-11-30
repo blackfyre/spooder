@@ -99,6 +99,13 @@ func TestFormatting(t *testing.T) {
 	if voltsText(5480) != "5.48 V" || ampsText(65535) != "65.53 A" || ampsText(120) != "0.12 A" {
 		t.Fatal("units")
 	}
+	// Spec "Battery reported" and "No battery divider".
+	if got := batteryText(protocol.Telemetry{SensorsAvailable: protocol.SensorBattery, BatteryMv: 7400}); got != "7.40 V" {
+		t.Errorf("battery %q", got)
+	}
+	if got := batteryText(protocol.Telemetry{BatteryMv: 7400}); got != "not measured" {
+		t.Errorf("no battery %q", got)
+	}
 	if ageText(1500*time.Millisecond) != "1.5 s" {
 		t.Fatal(ageText(1500 * time.Millisecond))
 	}

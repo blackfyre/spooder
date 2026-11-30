@@ -15,17 +15,17 @@ import (
 	"github.com/blackfyre/spooder/desktop/internal/session"
 )
 
-// feedHistory sends seconds of robot frames at 10 Hz, advancing the test
+// feedHistory sends seconds of robot frames at 25 Hz, advancing the test
 // clock: standing, then walking with a supply dip under load, the budget
 // slowing the motion, and a short e-stop fault.
 func feedHistory(s *session.Session, seconds int) {
 	var robotOK, bridgeOK, backstop uint16
 	var host uint32
-	n := seconds * 10
+	n := seconds * 25
 	for i := 0; i < n; i++ {
-		clock = clock.Add(100 * time.Millisecond)
+		clock = clock.Add(40 * time.Millisecond)
 		walking := i > n/4
-		phase := float64(i) / 10
+		phase := float64(i) / 25
 		t := protocol.Telemetry{BodyMode: 1, OutputsOn: true, VoltageMv: 6050, CurrentMa: 400, Gait: 0}
 		d := protocol.Diagnostics{MotionSharePermille: 1000, TickMaxUs: 1900, TickMeanUs: 1650, AverageCurrentMa: 400,
 			TripCurrentMa: 9000, SustainedCurrentMa: 6000, MinMv: 5200, MaxMv: 6800, BrownoutMv: 4800,
@@ -40,6 +40,8 @@ func feedHistory(s *session.Session, seconds int) {
 			d.TickMaxUs = uint16(6000 + 2400*math.Abs(math.Sin(phase*3)))
 			d.TickMeanUs = 5200
 		}
+		// The window extremes bracket the point values.
+		t.WindowMinVoltageMv, t.WindowMaxCurrentMa = t.VoltageMv-20, t.CurrentMa+150
 		if i > n*3/4 && i < n*3/4+15 {
 			t.Faults = session.FaultEmergencyStop
 			t.OutputsOn = false
@@ -48,9 +50,9 @@ func feedHistory(s *session.Session, seconds int) {
 		if i%37 == 0 && walking {
 			backstop++
 		}
-		robotOK += 5
-		bridgeOK += 50
-		host += 30
+		robotOK += 2
+		bridgeOK += 20
+		host += 12
 		t.ValidFrames, t.BridgeValidFrames = robotOK, bridgeOK
 		d.BackstopTicks = backstop
 		st := link.Stats{Valid: host, Discarded: uint32(i / 100)}
@@ -81,18 +83,18 @@ func TestChartsModel(t *testing.T) {
 		t.Fatalf("%d charts", len(m.charts))
 	}
 	for _, c := range m.charts {
-		if c.missing != "" {
+		if c.missing != "" && c.title != "Battery" {
 			t.Errorf("%s: %s", c.title, c.missing)
 		}
 	}
 	if got := m.charts[1].refs; len(got) != 2 || got[0].v != 9 || got[1].v != 6 {
 		t.Fatalf("current limits %v", got)
 	}
-	if got := m.charts[4].refs; len(got) != 2 || got[1].v != 257 {
+	if got := m.charts[5].refs; len(got) != 2 || got[1].v != 257 {
 		t.Fatalf("speed references %v", got)
 	}
-	// 5 robot frames per 100 ms: 50 per second.
-	if v := m.charts[2].series[0].pts[10].v; math.Abs(v-50) > 1e-6 {
+	// 2 robot frames per 40 ms: 50 per second.
+	if v := m.charts[3].series[0].pts[10].v; math.Abs(v-50) > 1e-6 {
 		t.Fatalf("robot link rate %v", v)
 	}
 	modes := []string{}
@@ -118,7 +120,7 @@ func TestChartsModel(t *testing.T) {
 func TestChartsSayWhatIsMissing(t *testing.T) {
 	c := newTestClockHistory()
 	m := buildCharts(c, clock, 30*time.Second, 0)
-	for i, want := range []string{"", "", "", "", "no pose frames from this robot", "no pose frames from this robot",
+	for i, want := range []string{"", "", "no battery measurement on this robot", "", "", "no pose frames from this robot", "no pose frames from this robot",
 		"no diagnostics from this robot", "no diagnostics from this robot", "no diagnostics from this robot"} {
 		if m.charts[i].missing != want {
 			t.Errorf("chart %d (%s): %q, want %q", i, m.charts[i].title, m.charts[i].missing, want)
@@ -130,8 +132,8 @@ func newTestClockHistory() session.History {
 	s := session.New(func() time.Time { return clock }, nil)
 	s.LinkState(link.State{Status: link.Connected, Port: servo})
 	for i := 0; i < 20; i++ {
-		clock = clock.Add(100 * time.Millisecond)
-		s.Frame(protocol.Frame{Type: protocol.TypeTelemetry, Telemetry: protocol.Telemetry{VoltageMv: 6000}}, link.Stats{})
+		clock = clock.Add(40 * time.Millisecond)
+		s.Frame(protocol.Frame{Type: protocol.TypeTelemetry, Telemetry: protocol.Telemetry{VoltageMv: 6000, WindowMinVoltageMv: 6000}}, link.Stats{})
 	}
 	h, _ := s.HistorySince(time.Time{})
 	return h
@@ -501,5 +503,97 @@ func TestStoppedBodyShown(t *testing.T) {
 		Body: session.BodyCalibrate, Stopped: true}
 	if got := editHint(snap); got != "The robot is stopped. Request Calibrate to edit." {
 		t.Fatalf("edit hint %q", got)
+	}
+}
+
+// telemetryAt25Hz feeds telemetry frames 40 ms apart and returns the
+// history.
+func telemetryAt25Hz(frames []protocol.Telemetry) session.History {
+	s := session.New(func() time.Time { return clock }, nil)
+	s.LinkState(link.State{Status: link.Connected, Port: servo})
+	for _, f := range frames {
+		clock = clock.Add(40 * time.Millisecond)
+		s.Frame(protocol.Frame{Type: protocol.TypeTelemetry, Telemetry: f}, link.Stats{})
+	}
+	h, _ := s.HistorySince(time.Time{})
+	return h
+}
+
+func chartByTitle(t *testing.T, m chartsModel, title string) chartSpec {
+	t.Helper()
+	for _, c := range m.charts {
+		if c.title == title {
+			return c
+		}
+	}
+	t.Fatalf("no chart %q", title)
+	return chartSpec{}
+}
+
+// Spec "Peak between frames": a frame of 2.10 A with a window highest of
+// 9.89 A draws 9.89 A at its time, and the held peak takes it; the supply
+// chart draws the window lowest the same way.
+func TestChartsDrawWindowExtremes(t *testing.T) {
+	quiet := protocol.Telemetry{VoltageMv: 6050, CurrentMa: 400, WindowMinVoltageMv: 6040, WindowMaxCurrentMa: 420}
+	peak := protocol.Telemetry{VoltageMv: 6050, CurrentMa: 2100, WindowMinVoltageMv: 5570, WindowMaxCurrentMa: 9890}
+	frames := []protocol.Telemetry{quiet, quiet, quiet, peak, quiet, quiet, quiet}
+	h := telemetryAt25Hz(frames)
+	m := buildCharts(h, clock, 30*time.Second, 0)
+	amps, volts := chartByTitle(t, m, "Current"), chartByTitle(t, m, "Supply")
+	peakT := rel(h.Telemetry[3].At, clock)
+	if v := valueAt(amps.series[0].pts, peakT); v != 9.89 {
+		t.Fatalf("current at the peak frame %v, want 9.89", v)
+	}
+	if v := valueAt(volts.series[0].pts, peakT); v != 5.57 {
+		t.Fatalf("voltage at the peak frame %v, want 5.57", v)
+	}
+	if amps.held == nil || amps.held.v != 9.89 || amps.held.name != "peak 9.89 A" {
+		t.Fatalf("held peak %+v", amps.held)
+	}
+	if volts.held == nil || volts.held.v != 5.57 || volts.held.name != "low 5.57 V" {
+		t.Fatalf("held low %+v", volts.held)
+	}
+}
+
+// Spec "No battery measurement": the battery chart says so; with the bit
+// set, it draws the voltage.
+func TestBatteryChart(t *testing.T) {
+	absent := protocol.Telemetry{VoltageMv: 6000, WindowMinVoltageMv: 6000}
+	m := buildCharts(telemetryAt25Hz([]protocol.Telemetry{absent, absent}), clock, 30*time.Second, 0)
+	if c := chartByTitle(t, m, "Battery"); c.missing != "no battery measurement on this robot" {
+		t.Fatalf("absent: %q", c.missing)
+	}
+	present := absent
+	present.SensorsAvailable, present.BatteryMv = protocol.SensorBattery, 7400
+	m = buildCharts(telemetryAt25Hz([]protocol.Telemetry{absent, present, present}), clock, 30*time.Second, 0)
+	c := chartByTitle(t, m, "Battery")
+	if c.missing != "" {
+		t.Fatalf("present: %q", c.missing)
+	}
+	if v := valueAt(c.series[0].pts, 0); v != 7.4 {
+		t.Fatalf("battery %v, want 7.4", v)
+	}
+	if v := valueAt(c.series[0].pts, -0.08); !math.IsNaN(v) {
+		t.Fatalf("battery in the unmeasured frame %v, want unknown", v)
+	}
+}
+
+// At 25 Hz, samples 40 ms apart draw no gap and samples 200 ms apart draw
+// one.
+func TestSampleGapAt25Hz(t *testing.T) {
+	gaps := func(pts []point) int {
+		n := 0
+		for _, p := range withGaps(pts) {
+			if math.IsNaN(p.v) {
+				n++
+			}
+		}
+		return n
+	}
+	if n := gaps([]point{{-0.12, 1}, {-0.08, 1}, {-0.04, 1}, {0, 1}}); n != 0 {
+		t.Fatalf("40 ms apart: %d gaps", n)
+	}
+	if n := gaps([]point{{-0.6, 1}, {-0.4, 1}, {-0.2, 1}, {0, 1}}); n != 3 {
+		t.Fatalf("200 ms apart: %d gaps", n)
 	}
 }

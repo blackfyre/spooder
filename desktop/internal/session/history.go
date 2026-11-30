@@ -9,10 +9,10 @@ import (
 )
 
 // HistoryLength is how far back the charts' history reaches; at the robot's
-// 10 Hz that is HistorySamples per kind.
+// 25 Hz that is HistorySamples per kind.
 const (
 	HistoryLength  = 10 * time.Minute
-	HistorySamples = 6000
+	HistorySamples = 15000
 )
 
 // TelemetrySample is a telemetry frame, with the host link's counts when it
@@ -40,7 +40,7 @@ const (
 // PoseSample is a pose frame: every joint's servo angle, and the fastest
 // servo angle change of each joint kind over all legs since the previous
 // pose frame (NaN for the first, or when a joint was not set in both).
-// Pose frames come every 100 ms, so the speed is that interval's average.
+// Pose frames come every 40 ms, so the speed is that interval's average.
 type PoseSample struct {
 	At         time.Time
 	OutputsOn  bool

@@ -22,9 +22,9 @@ var chartWindows = [...]struct {
 const defaultChartWindow = 1 // 2 min
 
 // sampleGap is how long a sample stands for: the robot sends every kind at
-// 10 Hz, so a longer silence (over three missed frames) is a gap, where
+// 25 Hz, so a longer silence (over three missed frames) is a gap, where
 // values are unknown and lines break.
-const sampleGap = 0.35
+const sampleGap = 0.15
 
 // withGaps inserts a NaN point wherever consecutive points are more than
 // sampleGap apart, and after the last one when it is older than that, so
@@ -168,19 +168,21 @@ func buildCharts(h session.History, now time.Time, window time.Duration, leg int
 	noTelemetry := "no telemetry yet"
 	noDiagnostics := "no diagnostics from this robot"
 	noPoses := "no pose frames from this robot"
+	noBattery := "no battery measurement on this robot"
 
 	var latest *protocol.Diagnostics
 	if len(diag) > 0 {
 		latest = &diag[len(diag)-1].D
 	}
 
-	// Supply voltage.
+	// Supply voltage: each frame's lowest over its window, so a dip between
+	// frames shows, and the held low follows it.
 	volts := chartSpec{title: "Supply", unit: "V", decimals: 2, minRange: 0.5}
 	var v []point
 	for _, s := range tel {
-		v = append(v, point{rel(s.At, now), float64(s.T.VoltageMv) / 1000})
+		v = append(v, point{rel(s.At, now), float64(s.T.WindowMinVoltageMv) / 1000})
 	}
-	volts.series = []series{{name: "voltage", slot: 0, pts: v}}
+	volts.series = []series{{name: "lowest voltage", slot: 0, pts: v}}
 	if low, ok := heldExtreme(v, false, voltageRiseVps); ok {
 		volts.held = &heldLine{name: fmt.Sprintf("low %.2f V", low), v: low, slot: 0}
 	}
@@ -193,16 +195,18 @@ func buildCharts(h session.History, now time.Time, window time.Duration, leg int
 		volts.missing = noTelemetry
 	}
 
-	// Current, and the protection's average.
+	// Current: each frame's highest over its window, so a peak between
+	// frames shows, and the held peak follows it; and the protection's
+	// average.
 	amps := chartSpec{title: "Current", unit: "A", decimals: 2, minRange: 1, floorZero: true}
 	var a, avg []point
 	for _, s := range tel {
-		a = append(a, point{rel(s.At, now), float64(s.T.CurrentMa) / 1000})
+		a = append(a, point{rel(s.At, now), float64(s.T.WindowMaxCurrentMa) / 1000})
 	}
 	for _, s := range diag {
 		avg = append(avg, point{rel(s.At, now), float64(s.D.AverageCurrentMa) / 1000})
 	}
-	amps.series = []series{{name: "current", slot: 0, pts: a}}
+	amps.series = []series{{name: "highest current", slot: 0, pts: a}}
 	if peak, ok := heldExtreme(a, true, currentFallAps); ok {
 		amps.held = &heldLine{name: fmt.Sprintf("peak %.2f A", peak), v: peak, slot: 0}
 	}
@@ -212,6 +216,23 @@ func buildCharts(h session.History, now time.Time, window time.Duration, leg int
 	}
 	if len(tel) == 0 {
 		amps.missing = noTelemetry
+	}
+
+	// Battery voltage, where a frame reports it (unknown where it does not).
+	battery := chartSpec{title: "Battery", unit: "V", decimals: 2, minRange: 0.5}
+	var bat []point
+	measured := false
+	for _, s := range tel {
+		b := session.BatteryVolts(s.T)
+		measured = measured || !math.IsNaN(b)
+		bat = append(bat, point{rel(s.At, now), b})
+	}
+	battery.series = []series{{name: "battery", slot: 0, pts: bat}}
+	switch {
+	case len(tel) == 0:
+		battery.missing = noTelemetry
+	case !measured:
+		battery.missing = noBattery
 	}
 
 	// Frame rates on the three links.
@@ -280,7 +301,7 @@ func buildCharts(h session.History, now time.Time, window time.Duration, leg int
 		share.missing, loop.missing, hits.missing = noDiagnostics, noDiagnostics, noDiagnostics
 	}
 
-	m.charts = []chartSpec{volts, amps, accepted, rejected, speeds, angles, share, loop, hits}
+	m.charts = []chartSpec{volts, amps, battery, accepted, rejected, speeds, angles, share, loop, hits}
 	for i := range m.charts {
 		for j := range m.charts[i].series {
 			m.charts[i].series[j].pts = withGaps(m.charts[i].series[j].pts)

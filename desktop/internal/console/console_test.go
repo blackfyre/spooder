@@ -73,17 +73,17 @@ func TestFormatGoldenVectors(t *testing.T) {
 		"command_extremes_seq_wrap":            "command seq=255 mode=4 translateX=-128 translateY=127 rotate=-100 height=255 speed=100 gait=5 stride=1 flags=255 clearCounter=255 modeRequestCounter=255 gesture=255 gestureRequestCounter=255",
 		"command_stand_gesture_wiggle":         "command seq=17 mode=0 translateX=0 translateY=0 rotate=0 height=30 speed=44 gait=0 stride=0 flags=1 clearCounter=0 modeRequestCounter=4 gesture=2 gestureRequestCounter=9",
 		"command_estop_no_controller":          "command seq=0 mode=3 translateX=0 translateY=0 rotate=0 height=0 speed=0 gait=0 stride=0 flags=2 clearCounter=1 modeRequestCounter=0 gesture=0 gestureRequestCounter=0",
-		"telemetry_calibrate_usb":              "telemetry #7  Calibrate  gait Tri  output on  6.01 V  1.35 A  faults none  link 1000 ok 2 bad  source USB  bridge down",
-		"telemetry_perform_say_hi":             "telemetry #30  Perform  gait Tri  output on  6.05 V  2.10 A  faults none  link 0 ok 0 bad  source bridge  bridge down  gesture say hi",
-		"telemetry_usb_bridge_link_up":         "telemetry #31  Stand  gait Tri  output on  6.06 V  0.00 A  faults none  link 420 ok 0 bad  source USB  bridge up (no gamepad) 3143 ok 2 bad",
-		"telemetry_bench_simulation":           "telemetry #40  Walk  gait Wave  output on  SIM  6.00 V  2.16 A  faults supply in simulation  link 812 ok 3 bad  source none  bridge down",
-		"telemetry_body_stopped_walk":          "telemetry #50  Stopped  output off  6.03 V  0.12 A  faults emergency stop  link 2210 ok 0 bad  source bridge  bridge up (gamepad) 2210 ok 0 bad",
-		"telemetry_battery_7400":               "telemetry #60  Stand  gait Tri  output on  6.04 V  0.98 A  faults none  link 3000 ok 0 bad  source bridge  bridge up (gamepad) 3000 ok 0 bad",
-		"telemetry_battery_absent":             "telemetry #61  Stand  gait Tri  output on  6.04 V  0.98 A  faults none  link 3000 ok 0 bad  source bridge  bridge up (gamepad) 3000 ok 0 bad",
-		"telemetry_peak_window":                "telemetry #62  Walk  gait Bi  output on  6.05 V  2.10 A  faults none  link 3100 ok 0 bad  source bridge  bridge up (gamepad) 3100 ok 0 bad",
-		"telemetry_window_limits":              "telemetry #63  Walk  gait Bi  output on  6.05 V  2.10 A  faults overcurrent  link 3100 ok 0 bad  source bridge  bridge up (gamepad) 3100 ok 0 bad",
-		"telemetry_conflict":                   "telemetry #128  Sleep  gait Tri  output off  0.00 V  0.00 A  faults emergency stop  link 0 ok 0 bad  source conflict (bridge and USB)  bridge down",
-		"telemetry_extremes":                   "telemetry #255  Stopped  output on  SIM  65.53 V  65.53 A  faults overcurrent, sustained current, undervoltage, brown-out, overvoltage, emergency stop, supply in simulation, fault bit 7, fault bit 8, fault bit 9, fault bit 10, fault bit 11, fault bit 12, fault bit 13, fault bit 14, fault bit 15  link 65535 ok 65535 bad  source conflict (bridge and USB)  bridge up (gamepad) 65535 ok 65535 bad  gesture 255  tof 65535 mm (status 255)  pitch -327.68 deg roll 327.67 deg",
+		"telemetry_calibrate_usb":              "telemetry #7  Calibrate  gait Tri  output on  6.01 V  1.35 A  low 5.99 V  high 1.42 A  faults none  link 1000 ok 2 bad  source USB  bridge down",
+		"telemetry_perform_say_hi":             "telemetry #30  Perform  gait Tri  output on  6.05 V  2.10 A  low 6.01 V  high 2.35 A  faults none  link 0 ok 0 bad  source bridge  bridge down  gesture say hi",
+		"telemetry_usb_bridge_link_up":         "telemetry #31  Stand  gait Tri  output on  6.06 V  0.00 A  low 6.05 V  high 0.04 A  faults none  link 420 ok 0 bad  source USB  bridge up (no gamepad) 3143 ok 2 bad",
+		"telemetry_bench_simulation":           "telemetry #40  Walk  gait Wave  output on  SIM  6.00 V  2.16 A  low 5.98 V  high 2.21 A  faults supply in simulation  link 812 ok 3 bad  source none  bridge down",
+		"telemetry_body_stopped_walk":          "telemetry #50  Stopped  output off  6.03 V  0.12 A  low 5.89 V  high 3.40 A  faults emergency stop  link 2210 ok 0 bad  source bridge  bridge up (gamepad) 2210 ok 0 bad",
+		"telemetry_battery_7400":               "telemetry #60  Stand  gait Tri  output on  6.04 V  0.98 A  low 6.02 V  high 1.01 A  faults none  link 3000 ok 0 bad  source bridge  bridge up (gamepad) 3000 ok 0 bad  battery 7.40 V",
+		"telemetry_battery_absent":             "telemetry #61  Stand  gait Tri  output on  6.04 V  0.98 A  low 6.02 V  high 1.01 A  faults none  link 3000 ok 0 bad  source bridge  bridge up (gamepad) 3000 ok 0 bad",
+		"telemetry_peak_window":                "telemetry #62  Walk  gait Bi  output on  6.05 V  2.10 A  low 5.57 V  high 9.89 A  faults none  link 3100 ok 0 bad  source bridge  bridge up (gamepad) 3100 ok 0 bad",
+		"telemetry_window_limits":              "telemetry #63  Walk  gait Bi  output on  6.05 V  2.10 A  low 0.00 V  high 65.53 A  faults overcurrent  link 3100 ok 0 bad  source bridge  bridge up (gamepad) 3100 ok 0 bad  battery 0.00 V",
+		"telemetry_conflict":                   "telemetry #128  Sleep  gait Tri  output off  0.00 V  0.00 A  low 0.00 V  high 0.00 A  faults emergency stop  link 0 ok 0 bad  source conflict (bridge and USB)  bridge down",
+		"telemetry_extremes":                   "telemetry #255  Stopped  output on  SIM  65.53 V  65.53 A  low 65.53 V  high 65.53 A  faults overcurrent, sustained current, undervoltage, brown-out, overvoltage, emergency stop, supply in simulation, fault bit 7, fault bit 8, fault bit 9, fault bit 10, fault bit 11, fault bit 12, fault bit 13, fault bit 14, fault bit 15  link 65535 ok 65535 bad  source conflict (bridge and USB)  bridge up (gamepad) 65535 ok 65535 bad  gesture 255  battery 65.53 V  tof 65535 mm (status 255)  pitch -327.68 deg roll 327.67 deg",
 		"calibration_set_default_joint0":       "calibration_set seq=1 requestId=1 joint=0 offsetCentideg=9000 pulse0Us=500 pulse180Us=2500 flags=0",
 		"calibration_set_reversed_joint17":     "calibration_set seq=42 requestId=200 joint=17 offsetCentideg=-2450 pulse0Us=2400 pulse180Us=600 flags=1",
 		"calibration_set_extremes":             "calibration_set seq=255 requestId=255 joint=255 offsetCentideg=-32768 pulse0Us=0 pulse180Us=65535 flags=255",
@@ -133,10 +133,30 @@ func TestFormatStoppedBody(t *testing.T) {
 	}
 }
 
+// Spec "Telemetry line" and "Battery reading": the window's lowest voltage
+// and highest current follow the point values, and the battery voltage is
+// shown only while its availability bit is set.
+func TestFormatWindowExtremesAndBattery(t *testing.T) {
+	got := FormatFrame(protocol.Frame{Type: protocol.TypeTelemetry, Seq: 7, Telemetry: calibrating})
+	want := "telemetry #7  Calibrate  gait Tri  output on  6.01 V  1.35 A  low 5.92 V  high 2.40 A  faults none  link 1000 ok 2 bad  source USB  bridge down"
+	if got != want {
+		t.Errorf("telemetry line:\n got %q\nwant %q", got, want)
+	}
+	withBattery := calibrating
+	withBattery.SensorsAvailable, withBattery.BatteryMv = protocol.SensorBattery, 7400
+	if got := FormatFrame(protocol.Frame{Type: protocol.TypeTelemetry, Seq: 7, Telemetry: withBattery}); got != want+"  battery 7.40 V" {
+		t.Errorf("battery set: %q", got)
+	}
+	withBattery.SensorsAvailable = 0
+	if got := FormatFrame(protocol.Frame{Type: protocol.TypeTelemetry, Seq: 7, Telemetry: withBattery}); strings.Contains(got, "battery") {
+		t.Errorf("battery clear: %q", got)
+	}
+}
+
 func TestFormatSensorsAndUnknownType(t *testing.T) {
 	tel := protocol.Telemetry{BodyMode: 2, Gait: 2, SensorsAvailable: protocol.SensorToF, ToFMm: 123, Flags: protocol.TelemetryBridgeInControl}
 	got := FormatFrame(protocol.Frame{Type: protocol.TypeTelemetry, Seq: 1, Telemetry: tel})
-	want := "telemetry #1  Walk  gait Ripple  output off  0.00 V  0.00 A  faults none  link 0 ok 0 bad  source bridge  bridge down  tof 123 mm (status 0)"
+	want := "telemetry #1  Walk  gait Ripple  output off  0.00 V  0.00 A  low 0.00 V  high 0.00 A  faults none  link 0 ok 0 bad  source bridge  bridge down  tof 123 mm (status 0)"
 	if got != want {
 		t.Errorf("got %q", got)
 	}
@@ -164,7 +184,8 @@ func body(out string) []string {
 
 func tel(seq uint8, t protocol.Telemetry) []byte { return protocol.EncodeTelemetry(t, seq) }
 
-var calibrating = protocol.Telemetry{BodyMode: 4, OutputsOn: true, VoltageMv: 6012, CurrentMa: 1350, ValidFrames: 1000, DiscardedFrames: 2, Flags: protocol.TelemetryUSBInControl}
+var calibrating = protocol.Telemetry{BodyMode: 4, OutputsOn: true, VoltageMv: 6012, CurrentMa: 1350, ValidFrames: 1000, DiscardedFrames: 2,
+	WindowMinVoltageMv: 5920, WindowMaxCurrentMa: 2400, Flags: protocol.TelemetryUSBInControl}
 
 // Text and frames interleaved, a frame inside a text line, everything split
 // into small reads: the text arrives whole and in order, frames apart.
@@ -186,8 +207,8 @@ func TestInterleavedTextAndFramesInSmallReads(t *testing.T) {
 	want := []string{
 		"-- connected /dev/ttyACM0 (2e8a:000a Servo 2040)",
 		"boot ok",
-		"> telemetry #1  Calibrate  gait Tri  output on  6.01 V  1.35 A  faults none  link 1000 ok 2 bad  source USB  bridge down",
-		"> telemetry #2  Calibrate  gait Tri  output on  6.01 V  1.35 A  faults none  link 1000 ok 2 bad  source USB  bridge down",
+		"> telemetry #1  Calibrate  gait Tri  output on  6.01 V  1.35 A  low 5.92 V  high 2.40 A  faults none  link 1000 ok 2 bad  source USB  bridge down",
+		"> telemetry #2  Calibrate  gait Tri  output on  6.01 V  1.35 A  low 5.92 V  high 2.40 A  faults none  link 1000 ok 2 bad  source USB  bridge down",
 		"supply 1.35 A (avg 1.30 A)",
 		"operator source: USB",
 		"-- disconnected",
@@ -259,7 +280,7 @@ func TestTelemetryThrottle(t *testing.T) {
 	if got := strings.Join(seqs, " "); got != "#0 #10 #20" {
 		t.Errorf("printed %s", got)
 	}
-	if !strings.Contains(m.out.String(), "#20  Calibrate  gait Tri  output on  6.01 V  1.35 A  faults undervoltage") {
+	if !strings.Contains(m.out.String(), "#20  Calibrate  gait Tri  output on  6.01 V  1.35 A  low 5.92 V  high 2.40 A  faults undervoltage") {
 		t.Errorf("fault not named:\n%s", m.out.String())
 	}
 }

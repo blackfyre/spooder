@@ -205,6 +205,13 @@ flowchart LR
 - The telemetry view shows the battery voltage, or "no battery measurement".
 - The CSV export gains three columns: the window's lowest voltage, its highest current, and the battery voltage (empty when unavailable).
 - The joint speeds become averages over 40 ms instead of 100 ms, so the fastest-speed chart is noisier. No smoothing is added; see Open Questions.
+- **Implementation assumptions (task group 5).**
+  - The voltage chart's series is named "lowest voltage" and the current chart's "highest current", since they draw the window extremes, not the point values. The point values stay in the header and the CSV.
+  - The battery chart is third, after current, as the Charts requirement lists it. It says "no battery measurement on this robot" when no telemetry frame in the window has `SENSOR_BATTERY` set; a frame with the bit clear is a break in its line, not 0 V.
+  - The telemetry view's battery cell reads the voltage (`7.40 V`) or `not measured`.
+  - The CSV columns follow `current_a`: `window_min_voltage_v`, `window_max_current_a`, `battery_v`.
+  - The console prints `low <V> V  high <A> A` after the point values, and `battery <V> V` first among the sensor readings, before ToF and attitude, as on the bridge's sensor line.
+  - Task 5.3: `internal/wifiprobe` holds no 10 Hz or 32-byte assumption (it decodes through `internal/protocol` and reads datagrams into a 2048-byte buffer), so it needs no change.
 
 ### D9. Handheld pak
 

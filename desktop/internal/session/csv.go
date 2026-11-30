@@ -16,12 +16,21 @@ import (
 // csvColumns name the CSV export's columns, with their units.
 var csvColumns = []string{
 	"time_s", "body_mode", "gait", "gesture", "source", "bridge_link_up", "bridge_gamepad", "outputs_on", "faults",
-	"voltage_v", "current_a",
+	"voltage_v", "current_a", "window_min_voltage_v", "window_max_current_a", "battery_v",
 	"robot_link_ok_per_s", "robot_link_bad_per_s", "bridge_link_ok_per_s", "bridge_link_bad_per_s",
 	"host_link_ok_per_s", "host_link_bad_per_s",
 	"average_current_a", "motion_share_pct", "backstop_ticks", "tick_max_ms", "tick_mean_ms",
 	"trip_current_a", "sustained_current_a", "min_v", "max_v", "brownout_v", "budget_deg_per_s", "rated_deg_per_s",
 	"coxa_fastest_deg_per_s", "femur_fastest_deg_per_s", "tibia_fastest_deg_per_s",
+}
+
+// BatteryVolts is a telemetry frame's battery voltage, NaN when the frame
+// reports no battery measurement (SensorBattery clear).
+func BatteryVolts(t protocol.Telemetry) float64 {
+	if t.SensorsAvailable&protocol.SensorBattery == 0 {
+		return math.NaN()
+	}
+	return float64(t.BatteryMv) / 1000
 }
 
 func number(v float64, decimals int) string {
@@ -33,7 +42,8 @@ func number(v float64, decimals int) string {
 
 // WriteCSV writes the history as CSV: a header row, then one row per
 // telemetry sample, with the latest diagnostics and pose speeds at or
-// before its time (empty where there are none yet).
+// before its time (empty where there are none yet). The battery cell is
+// empty in a sample with no battery measurement.
 func (h History) WriteCSV(w io.Writer) error {
 	b := bufio.NewWriter(w)
 	for i, c := range csvColumns {
@@ -77,6 +87,8 @@ func (h History) WriteCSV(w io.Writer) error {
 			flag(t.T.Flags&protocol.TelemetryBridgeLinkUp != 0), flag(t.T.Flags&protocol.TelemetryBridgeGamepad != 0),
 			flag(t.T.OutputsOn), strconv.Itoa(int(t.T.Faults)),
 			number(float64(t.T.VoltageMv)/1000, 3), number(float64(t.T.CurrentMa)/1000, 3),
+			number(float64(t.T.WindowMinVoltageMv)/1000, 3), number(float64(t.T.WindowMaxCurrentMa)/1000, 3),
+			number(BatteryVolts(t.T), 3),
 		}
 		for _, r := range rates {
 			row = append(row, number(r, 1))

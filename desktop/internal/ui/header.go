@@ -240,6 +240,7 @@ func (w *window) telemetryStrip(gtx layout.Context) layout.Dimensions {
 					w.cell("Output", outputText(t), c),
 					w.cell("Supply", voltsText(t.VoltageMv), c),
 					w.cell("Current", ampsText(t.CurrentMa), c),
+					w.wideCell(1.2, "Battery", batteryText(t), c),
 					w.wideCell(1.6, "Source", sourceText(snap), c),
 					w.twoLineCell(1.6, "Bridge", c, bridgeState(t), bridgeCounts(t)),
 					layout.Flexed(2, func(gtx layout.Context) layout.Dimensions {

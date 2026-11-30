@@ -152,6 +152,15 @@ func fieldDiffers(a, b calib.Joint, f calib.Field) bool {
 func voltsText(mv uint16) string { return fmt.Sprintf("%d.%02d V", mv/1000, (mv%1000)/10) }
 func ampsText(ma uint16) string  { return fmt.Sprintf("%d.%02d A", ma/1000, (ma%1000)/10) }
 
+// batteryText is the battery cell: the voltage when the frame reports it,
+// or that the robot measures no battery.
+func batteryText(t protocol.Telemetry) string {
+	if t.SensorsAvailable&protocol.SensorBattery == 0 {
+		return "not measured"
+	}
+	return voltsText(t.BatteryMv)
+}
+
 // simulated reports whether the latest telemetry has the bench simulation
 // flag: the robot models its servos and supply, and no servo moves.
 func simulated(snap session.Snapshot) bool {

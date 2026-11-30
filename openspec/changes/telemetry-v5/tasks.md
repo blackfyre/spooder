@@ -83,7 +83,7 @@
 
 ## 5. Desktop calibrator and robot console
 
-- [ ] 5.1 In `desktop/internal/session` and `desktop/internal/ui`, make these changes (design D8):
+- [x] 5.1 In `desktop/internal/session` and `desktop/internal/ui`, make these changes (design D8):
   - `HistorySamples = 15000`, `sampleGap` = 0.15 s, and the 10 Hz comments to 25 Hz;
   - the voltage and current charts draw the window extremes, and the held lines follow them;
   - add the battery chart, which says so when no battery is measured;
@@ -96,8 +96,8 @@
   - a minute of 25 Hz samples exports about 1500 rows with the new header columns, and the battery cell is empty in rows whose `SENSOR_BATTERY` is clear and holds 7.40 V where it is set at 7400 mV;
   - the telemetry view shows 7.40 V for a frame with `SENSOR_BATTERY` set and 7400 mV, and that no battery is measured for a frame with the bit clear (desktop-calibrator, Telemetry view scenarios);
   - samples 40 ms apart draw no gap and samples 200 ms apart draw one.
-- [ ] 5.2 In `desktop/internal/console`, print the window's lowest voltage and highest current, and the battery voltage when `SENSOR_BATTERY` is set, on the telemetry line. Verify with `desktop/internal/console` tests for the robot-console scenarios (Telemetry line, Battery reading).
-- [ ] 5.3 In `desktop/internal/wifiprobe`, update any rate or layout expectations that assume 10 Hz or a 32-byte telemetry payload. Verify with `go test ./internal/wifiprobe/...`.
+- [x] 5.2 In `desktop/internal/console`, print the window's lowest voltage and highest current, and the battery voltage when `SENSOR_BATTERY` is set, on the telemetry line. Verify with `desktop/internal/console` tests for the robot-console scenarios (Telemetry line, Battery reading).
+- [x] 5.3 In `desktop/internal/wifiprobe`, update any rate or layout expectations that assume 10 Hz or a 32-byte telemetry payload. Verify with `go test ./internal/wifiprobe/...`.
 
 ## 6. Handheld and end-to-end tests
 
