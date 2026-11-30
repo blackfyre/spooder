@@ -51,7 +51,7 @@ func TestBaselineIsSilent(t *testing.T) {
 }
 
 // The pak's real start: no telemetry at the first redraw (the link sends
-// nothing for its first 150 ms, telemetry comes every 100 ms), then fresh
+// nothing for its first 150 ms, telemetry comes every 40 ms), then fresh
 // telemetry. Its arrival is the baseline, not the link regained; a later
 // lapse and its return sound once each.
 func TestFirstTelemetryIsSilent(t *testing.T) {

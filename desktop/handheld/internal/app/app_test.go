@@ -351,6 +351,53 @@ func TestRebaselineAfterThePressCounts(t *testing.T) {
 	}
 }
 
+// deliver delivers an encoded robot frame.
+func (r *rig) deliver(b []byte) {
+	r.t.Helper()
+	ev, ok := r.link.rx.Datagram(b, r.now)
+	if !ok {
+		r.t.Fatal("frame refused")
+	}
+	r.link.events = append(r.link.events, ev)
+}
+
+// Design D9, The leave's comparison: at the robot's 75 frames per second on
+// the bridge link (telemetry and diagnostics on one tick, the pose on the
+// next), the 8-bit numbering passes the press's frame by more than its
+// half-range long before LeaveTimeout. Sleep reported from 2 s after the
+// press, 150 frames on, still confirms the leave on its second frame.
+func TestLeaveConfirmedOnTimeAt75FramesPerSecond(t *testing.T) {
+	r := walking(t)
+	pressed := r.now
+	r.a.Press(ActionExit, pressed)
+	sleepFrames := 0
+	for tick := 0; !r.stop; tick++ {
+		r.step()
+		if r.now.Sub(pressed) >= LeaveTimeout {
+			t.Fatalf("no confirmation before the %v timeout (%d Sleep frames sent)", LeaveTimeout, sleepFrames)
+		}
+		if tick%2 == 0 {
+			body := session.BodyWalk
+			if r.now.Sub(pressed) >= 2*time.Second {
+				body = session.BodySleep
+				sleepFrames++
+			}
+			r.deliver(protocol.EncodeTelemetry(protocol.Telemetry{BodyMode: uint8(body), OutputsOn: true}, r.seq))
+			r.seq++
+			r.deliver(protocol.EncodeDiagnostics(protocol.Diagnostics{}, r.seq))
+		} else {
+			r.deliver(protocol.EncodePose(protocol.Pose{}, r.seq))
+		}
+		r.seq++
+	}
+	if r.a.Ended() != ActionExit || sleepFrames != LeaveConfirmations {
+		t.Fatalf("ended %v after %d Sleep frames, want an exit on the second", r.a.Ended(), sleepFrames)
+	}
+	if st := r.link.rx.Status(r.now); st.Lost != 0 || st.Late != 0 {
+		t.Fatalf("lost %d, late %d, want none", st.Lost, st.Late)
+	}
+}
+
 func TestControlsDuringTheWait(t *testing.T) {
 	r := walking(t)
 	r.a.Press(ActionExit, r.now)

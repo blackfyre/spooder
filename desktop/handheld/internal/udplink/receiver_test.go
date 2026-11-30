@@ -160,14 +160,15 @@ func TestOneTypeLostWhileTheOthersArrive(t *testing.T) {
 
 func TestFramesPerSecond(t *testing.T) {
 	g := newRxRig(t)
-	for i := 0; i < 10; i++ {
-		g.after(100*time.Millisecond).frame(protocol.TypeTelemetry, uint8(2*i), 0)
+	// The robot's rate: one of each every 40 ms.
+	for i := 0; i < 25; i++ {
+		g.after(40*time.Millisecond).frame(protocol.TypeTelemetry, uint8(2*i), 0)
 		g.frame(protocol.TypePose, uint8(2*i+1), 0)
 	}
-	// The tenth pair arrived at exactly 1 s: it opens the second window.
+	// The 25th pair arrived at exactly 1 s: it opens the second window.
 	st := g.r.Status(g.now)
-	if st.PerSecond[protocol.TypeTelemetry] != 9 || st.PerSecond[protocol.TypePose] != 9 {
-		t.Fatalf("per second %v, want 9 telemetry and 9 pose", st.PerSecond)
+	if st.PerSecond[protocol.TypeTelemetry] != 24 || st.PerSecond[protocol.TypePose] != 24 {
+		t.Fatalf("per second %v, want 24 telemetry and 24 pose", st.PerSecond)
 	}
 	if st := g.r.Status(g.now.Add(2 * time.Second)); st.PerSecond != [typeCount]int{} {
 		t.Fatalf("per second %v after 2 s of silence, want none", st.PerSecond)

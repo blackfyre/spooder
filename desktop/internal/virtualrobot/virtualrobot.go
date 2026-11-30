@@ -123,8 +123,8 @@ func (r *Robot) WaitLine(prefix string, timeout time.Duration) (string, error) {
 	return "", fmt.Errorf("virtual robot never printed %q", prefix)
 }
 
-// Do sends a command and returns its answer (an ok or status line); an
-// error answer is returned as an error.
+// Do sends a command and returns its answer (an ok, status or, for step,
+// tick line); an error answer is returned as an error.
 func (r *Robot) Do(command string) (string, error) {
 	if _, err := fmt.Fprintln(r.stdin, command); err != nil {
 		return "", err
@@ -134,7 +134,8 @@ func (r *Robot) Do(command string) (string, error) {
 		r.mu.Lock()
 		for ; r.read < len(r.lines); r.read++ {
 			l := r.lines[r.read]
-			if strings.HasPrefix(l, "ok") || strings.HasPrefix(l, "error") || strings.HasPrefix(l, "status") {
+			if strings.HasPrefix(l, "ok") || strings.HasPrefix(l, "error") || strings.HasPrefix(l, "status") ||
+				strings.HasPrefix(l, "tick") {
 				r.read++
 				r.mu.Unlock()
 				if strings.HasPrefix(l, "error") {

@@ -46,7 +46,7 @@ mise run desktop-install # the launcher and icon for this user (Linux); desktop-
 mise run virtual-robot   # the virtual robot -> build/virtual-robot/virtual-robot
 mise run virtual-robot-run  # run it, USB terminal linked at build/virtual-robot/usb
 mise run desktop-sim      # both: the virtual robot in this terminal, the calibrator on its port
-mise run e2e             # build it, then the desktop and handheld end-to-end tests against it (--wifi-bridge for the handheld)
+mise run e2e             # build it, then the desktop and handheld end-to-end tests against it (--wifi-bridge: only the handheld's, through the virtual bridge)
 mise run handheld-test      # gofmt, go vet, staticcheck and go test of desktop/handheld/ (needs the SDL2 development packages)
 mise run handheld-build     # the handheld for desktop Linux -> build/handheld/amd64/spooder-handheld (--addr, no WiFi steps)
 mise run handheld-package   # the TrimUI build (arm64, rootless Podman), then build/handheld/Spooder.pak.zip

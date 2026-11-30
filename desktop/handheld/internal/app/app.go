@@ -108,7 +108,7 @@ func (p position) after(b uint64, seq uint8) bool {
 type leave struct {
 	action    Action
 	since     time.Time
-	ref       position // the link-wide newest frame at the press
+	ref       position // the newest frame taken: at the press, then advanced
 	confirmed int      // telemetry frames in a row confirming Sleep
 }
 
@@ -226,15 +226,25 @@ func confirms(t protocol.Telemetry) bool {
 }
 
 // observe takes one received frame into the leave's confirmation.
-// Only telemetry numbered after the press's reference counts: a frame of
-// a later baseline was numbered afresh after the press (a Gap of silence,
-// a rejoin or a resume), one of an earlier baseline before it.
+// Only telemetry numbered after the reference counts: a frame of a later
+// baseline was numbered afresh after the press (a Gap of silence, a rejoin
+// or a resume), one of an earlier baseline before it. The reference starts
+// at the link-wide newest frame at the press and advances to every frame,
+// of any type, numbered after it (openspec change telemetry-v5, design D9):
+// the robot's 8-bit numbering wraps its half-range in about 1.7 s at 75
+// frames per second, less than LeaveTimeout, so a comparison with the
+// press's frame alone would stop counting before a slow fold ends. A frame
+// after the advanced reference is after every frame taken before the press.
 func (l *leave) observe(ev udplink.Event) {
-	if ev.Frame.Type != protocol.TypeTelemetry || ev.Late {
+	if ev.Late {
 		return // a late frame neither counts nor breaks the run
 	}
 	if !l.ref.after(ev.Baseline, ev.Frame.Seq) {
 		return // numbered before the press, taken after it
+	}
+	l.ref = position{baseline: ev.Baseline, newest: ev.Frame.Seq}
+	if ev.Frame.Type != protocol.TypeTelemetry {
+		return
 	}
 	if confirms(ev.Frame.Telemetry) {
 		l.confirmed++

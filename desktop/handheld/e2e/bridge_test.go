@@ -143,8 +143,15 @@ type Handheld struct {
 
 	mu       sync.Mutex
 	arrivals map[protocol.FrameType][]time.Time
+	numbered []numbered // every valid frame's sequence number, in arrival order
 	invalid  int
 	done     chan struct{}
+}
+
+// numbered is one received frame's sequence number and arrival.
+type numbered struct {
+	at  time.Time
+	seq uint8
 }
 
 // Dial opens a handheld socket to the bridge.
@@ -193,6 +200,7 @@ func (h *Handheld) receive() {
 		h.mu.Lock()
 		if ok && count == 1 && d.Discarded() == 0 && d.Pending() == 0 {
 			h.arrivals[f.Type] = append(h.arrivals[f.Type], at)
+			h.numbered = append(h.numbered, numbered{at, f.Seq})
 		} else {
 			h.invalid++
 		}
@@ -236,6 +244,35 @@ func (h *Handheld) Count(ft protocol.FrameType, from, to time.Time) int {
 		}
 	}
 	return n
+}
+
+// Missing is the frames missing from the robot's numbering among those
+// received in [from, to), the frame received just before from and the one
+// just after to included, so that a frame lost at either edge counts:
+// every frame the robot sends on the bridge link is relayed, so a gap is a
+// relay drop (or a datagram lost on loopback).
+func (h *Handheld) Missing(from, to time.Time) int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	first, last := -1, -1
+	for i, n := range h.numbered {
+		if !n.at.Before(from) && n.at.Before(to) {
+			if first < 0 {
+				first = i
+			}
+			last = i
+		}
+	}
+	if first < 0 {
+		return 0
+	}
+	first = max(first-1, 0)
+	last = min(last+1, len(h.numbered)-1)
+	missing := 0
+	for i := first + 1; i <= last; i++ {
+		missing += int(h.numbered[i].seq-h.numbered[i-1].seq) - 1
+	}
+	return missing
 }
 
 // Total is the frames received of every type, and the invalid datagrams.
@@ -299,12 +336,22 @@ func TestDriveThenQuiet(t *testing.T) {
 	time.Sleep(time.Second)
 	to := time.Now()
 	for _, ft := range []protocol.FrameType{protocol.TypeTelemetry, protocol.TypePose, protocol.TypeDiagnostics} {
-		if n := h.Count(ft, from, to); n < 5 {
-			t.Errorf("%s frames in 1 s: %d, want about 10", ft.Name(), n)
+		if n := h.Count(ft, from, to); n < 15 {
+			t.Errorf("%s frames in 1 s: %d, want about 25", ft.Name(), n)
 		}
 	}
 	if _, invalid := h.Total(); invalid != 0 {
 		t.Errorf("invalid datagrams: %d", invalid)
+	}
+	// A frame after to, so that one lost just before to shows as a gap.
+	for wait := time.Now().Add(500 * time.Millisecond); h.Last().Before(to) && time.Now().Before(wait); {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if h.Last().Before(to) {
+		t.Error("no frame received after the driving second")
+	}
+	if n := h.Missing(from, to); n != 0 {
+		t.Errorf("%d frames missing from the robot's numbering in 1 s: relay drops", n)
 	}
 
 	// Quiet: the session ends, the robot sleeps, nothing more is sent.
@@ -445,8 +492,8 @@ func TestSustainedFlood(t *testing.T) {
 	}
 	to := time.Now()
 	t.Logf("%d datagrams in 1 s", sent)
-	if n := h.Count(protocol.TypeTelemetry, from, to); n < 8 || n > 12 {
-		t.Errorf("telemetry during the flood: %d frames in 1 s, want 8 to 12", n)
+	if n := h.Count(protocol.TypeTelemetry, from, to); n < 20 || n > 30 {
+		t.Errorf("telemetry during the flood: %d frames in 1 s, want 20 to 30", n)
 	}
 	s, _ := b.WaitSessions(2, time.Second)
 	if len(s) != 2 || s[1].Start {

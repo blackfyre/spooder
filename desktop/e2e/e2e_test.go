@@ -39,6 +39,10 @@ func TestObserveSendsNoController(t *testing.T) {
 	if !s.HavePose || !s.PoseFresh {
 		t.Fatal("no pose frames on USB")
 	}
+	// A build without a battery divider (task 3.4): no battery reading.
+	if s.Telemetry.SensorsAvailable&protocol.SensorBattery != 0 || s.Telemetry.BatteryMv != 0 {
+		t.Fatalf("sensors %#x, battery %d mV, want no battery", s.Telemetry.SensorsAvailable, s.Telemetry.BatteryMv)
+	}
 }
 
 // In control and in Calibrate, a joint change is confirmed by the robot's
@@ -356,7 +360,7 @@ func TestDrivingWalksTheRobot(t *testing.T) {
 }
 
 // Spec "Diagnostics frame contents" and "Charts": walking fast on the
-// virtual robot, the diagnostics arrive at about 10 Hz with the budget
+// virtual robot, the diagnostics arrive at about 25 Hz with the budget
 // slowing the motion, and the history fills.
 func TestDiagnosticsWhileWalkingFast(t *testing.T) {
 	t.Parallel()
@@ -391,7 +395,7 @@ func TestDiagnosticsWhileWalkingFast(t *testing.T) {
 	time.Sleep(time.Second)
 	h, _ := c.S.HistorySince(start)
 	elapsed := time.Since(start).Seconds()
-	if rate := float64(len(h.Diagnostics)) / elapsed; rate < 7 || rate > 13 {
+	if rate := float64(len(h.Diagnostics)) / elapsed; rate < 18 || rate > 32 {
 		t.Fatalf("diagnostics at %.1f Hz", rate)
 	}
 	last := h.Diagnostics[len(h.Diagnostics)-1].D

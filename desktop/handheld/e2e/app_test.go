@@ -69,8 +69,8 @@ func TestPakDrivesAndLeaves(t *testing.T) {
 	if sc.Robot.Stale || sc.Robot.Body != "Walk" {
 		t.Errorf("screen shows body %q (stale %v), want Walk", sc.Robot.Body, sc.Robot.Stale)
 	}
-	if sc.Link.Telemetry < 5 || sc.Link.Pose < 5 || sc.Link.Diagnostics < 5 {
-		t.Errorf("frames per second: telemetry %d, pose %d, diagnostics %d, want about 10 each",
+	if sc.Link.Telemetry < 15 || sc.Link.Pose < 15 || sc.Link.Diagnostics < 15 {
+		t.Errorf("frames per second: telemetry %d, pose %d, diagnostics %d, want about 25 each",
 			sc.Link.Telemetry, sc.Link.Pose, sc.Link.Diagnostics)
 	}
 	if sc.Link.Lost != 0 || sc.Link.Invalid != 0 {

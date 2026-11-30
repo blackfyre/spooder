@@ -250,15 +250,18 @@ depends = ["virtual-robot"]
 run = "build/virtual-robot/virtual-robot --link build/virtual-robot/usb --echo"
 
 [tasks.e2e]
-description = "End-to-end tests against the virtual robot: the desktop calibrator's link and session, and the handheld's run loop through the virtual bridge (--wifi-bridge)"
+description = "End-to-end tests against the virtual robot: the desktop calibrator's link and session, and the handheld's run loop through the virtual bridge (--wifi-bridge: the handheld's only)"
+usage = '''flag "--wifi-bridge" help="Run only the handheld's end-to-end tests, through the virtual robot's virtual bridge in WiFi drive"'''
 # handheld-fork: the nested module's graph names the patched gabagool's directory.
 depends = ["virtual-robot", "handheld-fork"]
 dir = "desktop"
 env = { CGO_ENABLED = "1" }
-run = [
-  "go test -count=1 ./e2e",
-  "cd handheld && go test -count=1 ./e2e",
-]
+run = '''
+if [ "${usage_wifi_bridge:-false}" != true ]; then
+  go test -count=1 ./e2e || exit 1
+fi
+cd handheld && go test -count=1 ./e2e
+'''
 
 # Desktop calibrator (desktop/). Gio needs cgo and the Wayland, X11 and EGL
 # development packages on Linux; desktop-deps names any that are missing.
