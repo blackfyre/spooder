@@ -183,23 +183,6 @@ The Aecert source SHALL include the feet group: Foot Left, Foot Right, Foot Shaf
 - **WHEN** a foot part's chord error is at most 0.15 mm and it has no freeform feature
 - **THEN** it declares no exception
 
-## ADDED Requirements
-
-### Requirement: Built with the pinned MitCad
-The build SHALL use MitCad 0.77.0 from its release AppImage, identified by its SHA-256, through the repository's shared MitCad pin. Before any MitCad command, the build SHALL check the AppImage's checksum and that its command-line interface reports version 0.77.0, and SHALL stop before building, naming what it found and what it needs, when either differs. Each group's design SHALL be rebuilt from its committed script on every build, and the build SHALL fail when the script, exported back from the built design, would not rebuild the same design (features, parameters, bodies, volumes and face names), or when the export omits anything. The built designs SHALL NOT be committed.
-
-#### Scenario: Pinned AppImage
-- **WHEN** the AppImage's checksum and version match the pin
-- **THEN** the build proceeds
-
-#### Scenario: Other MitCad
-- **WHEN** the AppImage's checksum or reported version differs from the pin
-- **THEN** the build stops before running any script, naming the version or checksum found and the pinned one
-
-#### Scenario: A script does not round-trip
-- **WHEN** a group's script, exported back from its built design and replayed on an empty design, gives a different design or omits a step
-- **THEN** the build fails naming the group and the first difference
-
 ### Requirement: The tibia group
 The Aecert source SHALL include the tibia group: Tibia Left, Tibia Right and Tibia Support, each built from named, sourced parameters in its STL's own coordinates, passing the gates (the global limits, or a documented per-part exception) and exported as STEP. Since Tibia Right is Tibia Left's plate in mirror image placed by a glide reflection, with its own foot-end insert hole and countersunk Servo Mount holes, the plate's outline SHALL be parameters of the tibia group's design shared by both plates, and each plate's own holes SHALL be parameters of that plate alone. Any bridge Tibia Support needs to be one valid solid where its STL's regions touch along a line SHALL be a named parameter, documented with its size in the source README.
 
@@ -222,6 +205,23 @@ The Aecert source SHALL include the tibia group: Tibia Left, Tibia Right and Tib
 #### Scenario: Tibia Support's bridge documented
 - **WHEN** Tibia Support's model joins its STL's touching regions with a bridge
 - **THEN** the bridge's size is a named parameter, changing it changes Tibia Support's body, and the source README's tibia section names it with the same size
+
+## ADDED Requirements
+
+### Requirement: Built with the pinned MitCad
+The build SHALL use MitCad 0.77.0 from its release AppImage, identified by its SHA-256, through the repository's shared MitCad pin. Before any MitCad command, the build SHALL check the AppImage's checksum and that its command-line interface reports version 0.77.0, and SHALL stop before building, naming what it found and what it needs, when either differs. Each group's design SHALL be rebuilt from its committed script on every build, and the build SHALL fail when the script, exported back from the built design, would not rebuild the same design (features, parameters, bodies, volumes and face names), or when the export omits anything. The built designs SHALL NOT be committed.
+
+#### Scenario: Pinned AppImage
+- **WHEN** the AppImage's checksum and version match the pin
+- **THEN** the build proceeds
+
+#### Scenario: Other MitCad
+- **WHEN** the AppImage's checksum or reported version differs from the pin
+- **THEN** the build stops before running any script, naming the version or checksum found and the pinned one
+
+#### Scenario: A script does not round-trip
+- **WHEN** a group's script, exported back from its built design and replayed on an empty design, gives a different design or omits a step
+- **THEN** the build fails naming the group and the first difference
 
 ### Requirement: Named mount frames for mating
 Every part SHALL carry MitCad mount frames, each named after what mates there and placed on the part's parametric geometry (faces, edges, sketch points or construction geometry), so that a frame follows its part when a parameter changes. Each mate that places a part in the robot SHALL be expressible as a joint between two named frames, one on each mating part, with no offset or angle of its own (turned over where the two faces meet). Each part SHALL also be written as a MitCad design of its own that keeps its frames and its material, for the assembly to link. Until the assembly no longer uses `hardware/spooder-assembly/geometry.py`, each frame SHALL match the source frame of the mate that module defines for it, its origin within 10⁻⁶ mm and its axes within 10⁻⁹ in each component.
