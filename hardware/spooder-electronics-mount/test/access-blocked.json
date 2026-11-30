@@ -1,0 +1,474 @@
+[
+ {
+  "comment": "Bad: a part in the 5 V disconnect's envelope."
+ },
+ {
+  "cmd": "add_parameter",
+  "name": "FRAME_RING_TOP_Z",
+  "value": "25.75 mm",
+  "group": "measurements"
+ },
+ {
+  "cmd": "add_parameter",
+  "name": "FRAME_FLOOR_Z",
+  "value": "20.0 mm",
+  "group": "measurements"
+ },
+ {
+  "cmd": "add_parameter",
+  "name": "KEEP_CLEAR_R",
+  "value": "78.8 mm",
+  "group": "measurements"
+ },
+ {
+  "cmd": "add_parameter",
+  "name": "KEEP_CLEAR_TAB_X",
+  "value": "24.0 mm",
+  "group": "measurements"
+ },
+ {
+  "cmd": "add_parameter",
+  "name": "KEEP_CLEAR_TAB_Y",
+  "value": "79.0 mm",
+  "group": "measurements"
+ },
+ {
+  "cmd": "add_parameter",
+  "name": "FRAME_RING_INSERT_X",
+  "value": "20.0 mm",
+  "group": "measurements"
+ },
+ {
+  "cmd": "add_parameter",
+  "name": "FRAME_RING_INSERT_Y",
+  "value": "73.0 mm",
+  "group": "measurements"
+ },
+ {
+  "cmd": "add_parameter",
+  "name": "FRAME_FLOOR_INSERT_X",
+  "value": "12.86 mm",
+  "group": "measurements"
+ },
+ {
+  "cmd": "add_parameter",
+  "name": "FRAME_FLOOR_INSERT_Y",
+  "value": "19.06 mm",
+  "group": "measurements"
+ },
+ {
+  "cmd": "add_parameter",
+  "name": "USB_C_PLUG_LENGTH",
+  "value": "30.0 mm",
+  "group": "measurements"
+ },
+ {
+  "cmd": "add_parameter",
+  "name": "USB_C_PLUG_WIDTH",
+  "value": "12.5 mm",
+  "group": "measurements"
+ },
+ {
+  "cmd": "add_parameter",
+  "name": "USB_C_PLUG_THICKNESS",
+  "value": "7.0 mm",
+  "group": "measurements"
+ },
+ {
+  "cmd": "create_appearance",
+  "id": "petg-black",
+  "name": "PETG black",
+  "class": "fdm_plastic",
+  "base_color": [
+   0.03,
+   0.03,
+   0.03
+  ]
+ },
+ {
+  "cmd": "create_appearance",
+  "id": "petg-orange",
+  "name": "PETG orange",
+  "class": "fdm_plastic",
+  "base_color": [
+   0.95,
+   0.42,
+   0.05
+  ]
+ },
+ {
+  "comment": "The deck: a disc on the ring's top with a clear M3 hole at each of the frame's inserts."
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "construction_plane",
+   "definition": {
+    "type": "offset",
+    "plane": "xy",
+    "distance": "FRAME_RING_TOP_Z"
+   }
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "cylinder",
+   "plane": "F1",
+   "center": [
+    0.0,
+    0.0
+   ],
+   "diameter": 154.0,
+   "height": 3.0,
+   "operation": "new_body"
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "cylinder",
+   "plane": "xy",
+   "center": [
+    20.0,
+    73.0
+   ],
+   "diameter": 3.4,
+   "height": 100.0,
+   "operation": "cut",
+   "participants": [
+    "F2.b0"
+   ]
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "cylinder",
+   "plane": "xy",
+   "center": [
+    20.0,
+    -73.0
+   ],
+   "diameter": 3.4,
+   "height": 100.0,
+   "operation": "cut",
+   "participants": [
+    "F2.b0"
+   ]
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "cylinder",
+   "plane": "xy",
+   "center": [
+    -20.0,
+    73.0
+   ],
+   "diameter": 3.4,
+   "height": 100.0,
+   "operation": "cut",
+   "participants": [
+    "F2.b0"
+   ]
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "cylinder",
+   "plane": "xy",
+   "center": [
+    -20.0,
+    -73.0
+   ],
+   "diameter": 3.4,
+   "height": 100.0,
+   "operation": "cut",
+   "participants": [
+    "F2.b0"
+   ]
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "cylinder",
+   "plane": "xy",
+   "center": [
+    12.86,
+    19.06
+   ],
+   "diameter": 3.4,
+   "height": 100.0,
+   "operation": "cut",
+   "participants": [
+    "F2.b0"
+   ]
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "cylinder",
+   "plane": "xy",
+   "center": [
+    12.86,
+    -19.06
+   ],
+   "diameter": 3.4,
+   "height": 100.0,
+   "operation": "cut",
+   "participants": [
+    "F2.b0"
+   ]
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "cylinder",
+   "plane": "xy",
+   "center": [
+    -12.86,
+    19.06
+   ],
+   "diameter": 3.4,
+   "height": 100.0,
+   "operation": "cut",
+   "participants": [
+    "F2.b0"
+   ]
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "cylinder",
+   "plane": "xy",
+   "center": [
+    -12.86,
+    -19.06
+   ],
+   "diameter": 3.4,
+   "height": 100.0,
+   "operation": "cut",
+   "participants": [
+    "F2.b0"
+   ]
+  }
+ },
+ {
+  "cmd": "rename_body",
+  "uid": "F2.b0",
+  "name": "deck"
+ },
+ {
+  "cmd": "set_body_appearance",
+  "uid": "F2.b0",
+  "appearance": "petg-black"
+ },
+ {
+  "cmd": "set_print_bed_face",
+  "uid": "F2.b0",
+  "face": "F2:bottom"
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "construction_plane",
+   "definition": {
+    "type": "offset",
+    "plane": "xy",
+    "distance": 28.75
+   }
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": "F11",
+   "corner": [
+    52.0,
+    -3.0
+   ],
+   "length": 6.0,
+   "width": 6.0,
+   "height": 29.25,
+   "operation": "new_body"
+  }
+ },
+ {
+  "cmd": "rename_body",
+  "uid": "F12.b0",
+  "name": "block"
+ },
+ {
+  "cmd": "set_body_appearance",
+  "uid": "F12.b0",
+  "appearance": "petg-black"
+ },
+ {
+  "cmd": "set_print_bed_face",
+  "uid": "F12.b0",
+  "face": "F12:bottom"
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "construction_plane",
+   "definition": {
+    "type": "offset",
+    "plane": "xy",
+    "distance": 58.5
+   }
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": "F13",
+   "corner": [
+    -46.22,
+    -30.5
+   ],
+   "length": 92.44,
+   "width": 61.0,
+   "height": 11.5,
+   "operation": "new_body"
+  }
+ },
+ {
+  "cmd": "rename_body",
+  "uid": "F14.b0",
+  "name": "held/ws35-board"
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "construction_plane",
+   "definition": {
+    "type": "offset",
+    "plane": "xy",
+    "distance": 60.5
+   }
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": "F15",
+   "corner": [
+    46.22,
+    -6.25
+   ],
+   "length": 30.0,
+   "width": 12.5,
+   "height": 7.0,
+   "operation": "new_body"
+  }
+ },
+ {
+  "cmd": "rename_body",
+  "uid": "F16.b0",
+  "name": "zone/access/ws35-usbc"
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "construction_plane",
+   "definition": {
+    "type": "offset",
+    "plane": "xy",
+    "distance": 62.0
+   }
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": "F17",
+   "corner": [
+    -40.0,
+    -45.5
+   ],
+   "length": 11.0,
+   "width": 15.0,
+   "height": 1.5,
+   "operation": "new_body"
+  }
+ },
+ {
+  "cmd": "rename_body",
+  "uid": "F18.b0",
+  "name": "zone/access/ws35-tf"
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "construction_plane",
+   "definition": {
+    "type": "offset",
+    "plane": "xy",
+    "distance": 59.0
+   }
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": "F19",
+   "corner": [
+    54.0,
+    -1.0
+   ],
+   "length": 2.0,
+   "width": 2.0,
+   "height": 2.0,
+   "operation": "new_body"
+  }
+ },
+ {
+  "cmd": "rename_body",
+  "uid": "F20.b0",
+  "name": "terminal/bridge-5v-disconnect"
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "construction_plane",
+   "definition": {
+    "type": "offset",
+    "plane": "xy",
+    "distance": 56.0
+   }
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": "F21",
+   "corner": [
+    50.0,
+    -5.0
+   ],
+   "length": 10.0,
+   "width": 10.0,
+   "height": 19.0,
+   "operation": "new_body"
+  }
+ },
+ {
+  "cmd": "rename_body",
+  "uid": "F22.b0",
+  "name": "zone/access/bridge-5v-disconnect"
+ }
+]

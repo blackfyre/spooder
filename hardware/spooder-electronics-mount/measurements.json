@@ -102,7 +102,7 @@
     "unit": "mm",
     "status": "nominal",
     "source": "the XT60E1-M datasheet, as the brief gives it",
-    "read_by": "planned: task 4.1, the inlet wires' routes from the tails"
+    "read_by": "planned: task 5.3, the inlet wires' routes from the tails"
   },
   "XT60E_OVERALL_DEPTH": {
     "value": 16.7,
@@ -116,7 +116,7 @@
     "unit": "mm",
     "status": "nominal",
     "source": "the XT60E1-M datasheet, as the brief gives it (solder tails)",
-    "read_by": "mount.json: held/xt60e-inlet (to the tails' ends); planned: task 4.1, the clamp within 15 mm of the tails"
+    "read_by": "mount.json: held/xt60e-inlet (to the tails' ends); planned: task 5.3, the terminals terminal/inlet/+ and - at the tails' ends, from which check.py's clamp check measures"
   },
   "XT60E_HOUSING_PROUD": {
     "value": 2.4,
@@ -165,14 +165,14 @@
     "unit": "mm",
     "status": "nominal",
     "source": "the brief: the clips grip about 1 mm of panel",
-    "read_by": "mount.json: held/kcd4-switch (the panel's inner face at the cut-out, where its clear space starts); planned: task 4.1, the 1.0 mm wall at the clip edges"
+    "read_by": "mount.json: held/kcd4-switch (the panel's inner face at the cut-out, where its clear space starts); check.py: the clip wall at the cut-out's edges (check_power_panel)"
   },
   "KCD4_CLEAR_DEPTH": {
     "value": 47.0,
     "unit": "mm",
     "status": "nominal",
     "source": "the brief: 47 mm behind the panel",
-    "read_by": "mount.json: held/kcd4-switch (its clear space behind the panel); planned: task 4.1, the switch's clear-space check"
+    "read_by": "mount.json: held/kcd4-switch (its clear space behind the panel); check.py: the switch's clear space (check_power_panel)"
   },
   "WS35_GLASS_LENGTH": {
     "value": 92.44,
@@ -200,7 +200,7 @@
     "unit": "mm",
     "status": "nominal",
     "source": "Waveshare's dimension drawing ESP32-S3-Touch-LCD-3.5.pdf in Waveshare's 2D/3D zip ESP32-S3-Touch-LCD-3.5-2Dand3D.zip (files.waveshare.com/wiki/ESP32-S3-Touch-LCD-3.5/, SHA-256 c5eeccf8ced97b3ea6cd2e1123cb89a7ab1fdd1a17001cb4c7f4e79f2c53e691, fetched 2026-11-30); to confirm on the board (task 2.3)",
-    "read_by": "planned: task 4.3, the bezel check"
+    "read_by": "planned: task 7.2, the bezel over the glass"
   },
   "WS35_OVERALL_HEIGHT": {
     "value": 11.5,
@@ -221,14 +221,14 @@
     "unit": "mm",
     "status": "nominal",
     "source": "Waveshare's dimension drawing ESP32-S3-Touch-LCD-3.5.pdf in Waveshare's 2D/3D zip ESP32-S3-Touch-LCD-3.5-2Dand3D.zip (files.waveshare.com/wiki/ESP32-S3-Touch-LCD-3.5/, SHA-256 c5eeccf8ced97b3ea6cd2e1123cb89a7ab1fdd1a17001cb4c7f4e79f2c53e691, fetched 2026-11-30) (LENS V.A, ±0.15), centred: 9.50 in from each short side; to confirm on the board (task 2.3)",
-    "read_by": "planned: task 4.3, the bezel check"
+    "read_by": "check.py: the bezel check (check_bezel)"
   },
   "WS35_ACTIVE_WIDTH": {
     "value": 48.96,
     "unit": "mm",
     "status": "nominal",
     "source": "Waveshare's dimension drawing ESP32-S3-Touch-LCD-3.5.pdf in Waveshare's 2D/3D zip ESP32-S3-Touch-LCD-3.5-2Dand3D.zip (files.waveshare.com/wiki/ESP32-S3-Touch-LCD-3.5/, SHA-256 c5eeccf8ced97b3ea6cd2e1123cb89a7ab1fdd1a17001cb4c7f4e79f2c53e691, fetched 2026-11-30) (LENS V.A, ±0.15), centred: 6.02 in from each long side; to confirm on the board (task 2.3)",
-    "read_by": "planned: task 4.3, the bezel check"
+    "read_by": "check.py: the bezel check (check_bezel)"
   },
   "WS35_HOLE_SPACING_LONG": {
     "value": 72.0,
@@ -263,77 +263,77 @@
     "unit": "mm",
     "status": "nominal",
     "source": "Waveshare's dimension drawing ESP32-S3-Touch-LCD-3.5.pdf in Waveshare's 2D/3D zip ESP32-S3-Touch-LCD-3.5-2Dand3D.zip (files.waveshare.com/wiki/ESP32-S3-Touch-LCD-3.5/, SHA-256 c5eeccf8ced97b3ea6cd2e1123cb89a7ab1fdd1a17001cb4c7f4e79f2c53e691, fetched 2026-11-30): seen from the back, the first button (PWR) 11.00 along the long edge from the nearer hole; to confirm on the board (task 2.3)",
-    "read_by": "planned: task 4.3, the BOOT plunger check"
+    "read_by": "planned: task 7.2, the button terminals (terminal/ws35/boot, -reset, -pwr) that check.py's plunger check reads"
   },
   "WS35_BUTTON_PITCH": {
     "value": 8.5,
     "unit": "mm",
     "status": "nominal",
     "source": "Waveshare's dimension drawing ESP32-S3-Touch-LCD-3.5.pdf in Waveshare's 2D/3D zip ESP32-S3-Touch-LCD-3.5-2Dand3D.zip (files.waveshare.com/wiki/ESP32-S3-Touch-LCD-3.5/, SHA-256 c5eeccf8ced97b3ea6cd2e1123cb89a7ab1fdd1a17001cb4c7f4e79f2c53e691, fetched 2026-11-30): then RESET and BOOT, 8.50 apart; to confirm on the board (task 2.3)",
-    "read_by": "planned: task 4.3, the BOOT plunger check"
+    "read_by": "planned: task 7.2, the button terminals (terminal/ws35/boot, -reset, -pwr) that check.py's plunger check reads"
   },
   "WS35_BUTTON_EDGE_INSET": {
     "value": 3.65,
     "unit": "mm",
     "status": "nominal",
     "source": "Waveshare's STEP model ESP32-S3-Touch-LCD-3_5.stp in Waveshare's 2D/3D zip ESP32-S3-Touch-LCD-3.5-2Dand3D.zip (files.waveshare.com/wiki/ESP32-S3-Touch-LCD-3.5/, SHA-256 c5eeccf8ced97b3ea6cd2e1123cb89a7ab1fdd1a17001cb4c7f4e79f2c53e691, fetched 2026-11-30): component bounding boxes (build123d 0.13.0), glass top at z 1.10, the board's long axis y: the buttons' (SWITCH-TS24CA) outer face 3.65 in from the glass's long edge; to confirm on the board (task 2.3)",
-    "read_by": "planned: task 4.3, the BOOT plunger's reach"
+    "read_by": "planned: task 7.2, the button terminals that check.py's plunger check reads"
   },
   "WS35_BUTTON_Z": {
     "value": 8.2,
     "unit": "mm",
     "status": "nominal",
     "source": "Waveshare's STEP model ESP32-S3-Touch-LCD-3_5.stp in Waveshare's 2D/3D zip ESP32-S3-Touch-LCD-3.5-2Dand3D.zip (files.waveshare.com/wiki/ESP32-S3-Touch-LCD-3.5/, SHA-256 c5eeccf8ced97b3ea6cd2e1123cb89a7ab1fdd1a17001cb4c7f4e79f2c53e691, fetched 2026-11-30): component bounding boxes (build123d 0.13.0), glass top at z 1.10, the board's long axis y: the buttons' centre 8.20 below the glass top (z -8.20 to -6.00); to confirm on the board (task 2.3)",
-    "read_by": "planned: task 4.3, the BOOT plunger's height"
+    "read_by": "planned: task 7.2, the button terminals that check.py's plunger check reads"
   },
   "WS35_TF_OFFSET": {
     "value": 24.65,
     "unit": "mm",
     "status": "nominal",
     "source": "Waveshare's STEP model ESP32-S3-Touch-LCD-3_5.stp in Waveshare's 2D/3D zip ESP32-S3-Touch-LCD-3.5-2Dand3D.zip (files.waveshare.com/wiki/ESP32-S3-Touch-LCD-3.5/, SHA-256 c5eeccf8ced97b3ea6cd2e1123cb89a7ab1fdd1a17001cb4c7f4e79f2c53e691, fetched 2026-11-30): component bounding boxes (build123d 0.13.0), glass top at z 1.10, the board's long axis y: the TF socket (MICRO_SD_SOCKET_PU) centred 24.65 from the board's centre along the buttons' long edge, at the end away from them; to confirm on the board (task 2.3)",
-    "read_by": "planned: task 4.3, the TF slot's access envelope"
+    "read_by": "planned: task 5.2, the TF slot's access envelope (zone/access/ws35-tf, read by check.py's check_access)"
   },
   "WS35_TF_SPAN": {
     "value": 16.1,
     "unit": "mm",
     "status": "nominal",
     "source": "Waveshare's STEP model ESP32-S3-Touch-LCD-3_5.stp in Waveshare's 2D/3D zip ESP32-S3-Touch-LCD-3.5-2Dand3D.zip (files.waveshare.com/wiki/ESP32-S3-Touch-LCD-3.5/, SHA-256 c5eeccf8ced97b3ea6cd2e1123cb89a7ab1fdd1a17001cb4c7f4e79f2c53e691, fetched 2026-11-30): component bounding boxes (build123d 0.13.0), glass top at z 1.10, the board's long axis y: the TF socket 16.10 long along that edge; to confirm on the board (task 2.3)",
-    "read_by": "planned: task 4.3, the TF slot's access envelope"
+    "read_by": "planned: task 5.2, the TF slot's access envelope (zone/access/ws35-tf, read by check.py's check_access)"
   },
   "WS35_TF_EDGE_INSET": {
     "value": 3.55,
     "unit": "mm",
     "status": "nominal",
     "source": "Waveshare's STEP model ESP32-S3-Touch-LCD-3_5.stp in Waveshare's 2D/3D zip ESP32-S3-Touch-LCD-3.5-2Dand3D.zip (files.waveshare.com/wiki/ESP32-S3-Touch-LCD-3.5/, SHA-256 c5eeccf8ced97b3ea6cd2e1123cb89a7ab1fdd1a17001cb4c7f4e79f2c53e691, fetched 2026-11-30): component bounding boxes (build123d 0.13.0), glass top at z 1.10, the board's long axis y: the TF socket's outer face 3.55 in from the glass's long edge; to confirm on the board (task 2.3)",
-    "read_by": "planned: task 4.3, the TF slot's access envelope"
+    "read_by": "planned: task 5.2, the TF slot's access envelope (zone/access/ws35-tf, read by check.py's check_access)"
   },
   "WS35_TF_Z": {
     "value": 8.13,
     "unit": "mm",
     "status": "nominal",
     "source": "Waveshare's STEP model ESP32-S3-Touch-LCD-3_5.stp in Waveshare's 2D/3D zip ESP32-S3-Touch-LCD-3.5-2Dand3D.zip (files.waveshare.com/wiki/ESP32-S3-Touch-LCD-3.5/, SHA-256 c5eeccf8ced97b3ea6cd2e1123cb89a7ab1fdd1a17001cb4c7f4e79f2c53e691, fetched 2026-11-30): component bounding boxes (build123d 0.13.0), glass top at z 1.10, the board's long axis y: the TF socket's centre 8.13 below the glass top (z -8.25 to -5.80); to confirm on the board (task 2.3)",
-    "read_by": "planned: task 4.3, the TF slot's access envelope"
+    "read_by": "planned: task 5.2, the TF slot's access envelope (zone/access/ws35-tf, read by check.py's check_access)"
   },
   "WS35_USBC_OFFSET": {
     "value": 0.0,
     "unit": "mm",
     "status": "nominal",
     "source": "Waveshare's STEP model ESP32-S3-Touch-LCD-3_5.stp in Waveshare's 2D/3D zip ESP32-S3-Touch-LCD-3.5-2Dand3D.zip (files.waveshare.com/wiki/ESP32-S3-Touch-LCD-3.5/, SHA-256 c5eeccf8ced97b3ea6cd2e1123cb89a7ab1fdd1a17001cb4c7f4e79f2c53e691, fetched 2026-11-30): component bounding boxes (build123d 0.13.0), glass top at z 1.10, the board's long axis y: the USB-C receptacle (TYPE-C_16PIN) centred on a short edge (x -4.47 to 4.47); to confirm on the board (task 2.3)",
-    "read_by": "planned: task 4.3, the USB-C plug's access envelope"
+    "read_by": "planned: task 5.2, the USB-C plug's access envelope (zone/access/ws35-usbc, read by check.py's check_access)"
   },
   "WS35_USBC_EDGE_INSET": {
     "value": 6.22,
     "unit": "mm",
     "status": "nominal",
     "source": "Waveshare's STEP model ESP32-S3-Touch-LCD-3_5.stp in Waveshare's 2D/3D zip ESP32-S3-Touch-LCD-3.5-2Dand3D.zip (files.waveshare.com/wiki/ESP32-S3-Touch-LCD-3.5/, SHA-256 c5eeccf8ced97b3ea6cd2e1123cb89a7ab1fdd1a17001cb4c7f4e79f2c53e691, fetched 2026-11-30): component bounding boxes (build123d 0.13.0), glass top at z 1.10, the board's long axis y: the receptacle's mouth 6.22 in from the glass's short edge (y -40.00 against -46.22); to confirm on the board (task 2.3)",
-    "read_by": "planned: task 4.3, the USB-C plug's access envelope"
+    "read_by": "planned: task 5.2, the USB-C plug's access envelope (zone/access/ws35-usbc, read by check.py's check_access)"
   },
   "WS35_USBC_Z": {
     "value": 8.72,
     "unit": "mm",
     "status": "nominal",
     "source": "Waveshare's STEP model ESP32-S3-Touch-LCD-3_5.stp in Waveshare's 2D/3D zip ESP32-S3-Touch-LCD-3.5-2Dand3D.zip (files.waveshare.com/wiki/ESP32-S3-Touch-LCD-3.5/, SHA-256 c5eeccf8ced97b3ea6cd2e1123cb89a7ab1fdd1a17001cb4c7f4e79f2c53e691, fetched 2026-11-30): component bounding boxes (build123d 0.13.0), glass top at z 1.10, the board's long axis y: the receptacle's centre 8.72 below the glass top (z -9.65 to -5.59); to confirm on the board (task 2.3)",
-    "read_by": "planned: task 4.3, the USB-C plug's access envelope"
+    "read_by": "planned: task 5.2, the USB-C plug's access envelope (zone/access/ws35-usbc, read by check.py's check_access)"
   },
   "WS35_J8_OFFSET": {
     "value": 0.0,
@@ -382,21 +382,21 @@
     "unit": "mm",
     "status": "reference",
     "source": "WAGO's STEP model `hardware/wago-221-420/221-420_HI.stp` (its bounding box, build123d 0.13.0); levers closed or open to confirm in task 2.4a: along the wire entry axis",
-    "read_by": "mount.json: held/wago-221-420-plus and -minus; planned: task 4.3a, the splitter pockets"
+    "read_by": "mount.json: held/wago-221-420-plus and -minus (the boxes check.py's splitter checks read); planned: task 5.1, the splitter pockets"
   },
   "WAGO_221_420_WIDTH": {
     "value": 18.3,
     "unit": "mm",
     "status": "reference",
     "source": "WAGO's STEP model `hardware/wago-221-420/221-420_HI.stp` (its bounding box, build123d 0.13.0); levers closed or open to confirm in task 2.4a",
-    "read_by": "mount.json: held/wago-221-420-plus and -minus; planned: task 4.3a, the splitter pockets"
+    "read_by": "mount.json: held/wago-221-420-plus and -minus (the boxes check.py's splitter checks read); planned: task 5.1, the splitter pockets"
   },
   "WAGO_221_420_HEIGHT": {
     "value": 15.75,
     "unit": "mm",
     "status": "reference",
     "source": "WAGO's STEP model `hardware/wago-221-420/221-420_HI.stp` (its bounding box, build123d 0.13.0); levers closed or open to confirm in task 2.4a",
-    "read_by": "mount.json: held/wago-221-420-plus and -minus; planned: task 4.3a, the pockets and the wall between them at least this high"
+    "read_by": "mount.json: held/wago-221-420-plus and -minus (the boxes whose top check.py's wall check reads); planned: task 5.1, the pockets and the wall between them"
   },
   "XL4005_LENGTH": {
     "value": 54.0,
@@ -438,49 +438,49 @@
     "unit": "mm",
     "status": "nominal",
     "source": "the spec's \"Heat-set insert holes\" (the insert's datasheet, Markforged's guide): the insert's core at the mouth; the test print's middle cavity, set to the one whose insert sits flush, straight and holds",
-    "read_by": "planned: task 4.3b, the insert-hole check"
+    "read_by": "check.py: the insert-hole check (insert_failures)"
   },
   "INSERT_M3_BOTTOM_D": {
     "value": 3.9,
     "unit": "mm",
     "status": "nominal",
     "source": "the spec's \"Heat-set insert holes\" (the insert's datasheet, Markforged's guide): the insert's lead-in at the bottom; set by the same test print",
-    "read_by": "planned: task 4.3b, the insert-hole check"
+    "read_by": "check.py: the insert-hole check (insert_failures)"
   },
   "INSERT_M3_DEPTH": {
     "value": 4.0,
     "unit": "mm",
     "status": "nominal",
     "source": "the spec's \"Heat-set insert holes\" (the insert's datasheet, Markforged's guide): the insert's length",
-    "read_by": "planned: task 4.3b, the insert-hole check"
+    "read_by": "check.py: the insert-hole check (insert_failures)"
   },
   "INSERT_M3_RELIEF_D": {
     "value": 3.4,
     "unit": "mm",
     "status": "nominal",
     "source": "the spec's \"Heat-set insert holes\" (the insert's datasheet, Markforged's guide): the screw's clearance",
-    "read_by": "planned: task 4.3b, the insert-hole check"
+    "read_by": "check.py: the insert-hole check (insert_failures)"
   },
   "INSERT_M3_RELIEF_EXTRA": {
     "value": 1.0,
     "unit": "mm",
     "status": "nominal",
     "source": "the spec's \"Heat-set insert holes\" (the insert's datasheet, Markforged's guide): the relief hole at least this much deeper than the cavity",
-    "read_by": "planned: task 4.3b, the insert-hole check"
+    "read_by": "check.py: the insert-hole check (insert_failures)"
   },
   "INSERT_M3_WALL": {
     "value": 2.0,
     "unit": "mm",
     "status": "nominal",
     "source": "the spec's \"Heat-set insert holes\": the minimum of material round the cavity and below the relief hole (a rule, not corrected by the test print)",
-    "read_by": "planned: task 4.3b, the insert-hole check"
+    "read_by": "check.py: the insert-hole check (insert_failures)"
   },
   "WIRE_12AWG_BEND_R": {
     "value": 13.5,
     "unit": "mm",
     "status": "nominal",
     "source": "a rule of thumb: 3 × the outer diameter of silicone 12 AWG (about 4.5); confirmed when the switch's pigtail is measured (design.md, \"Power panel\")",
-    "read_by": "mount.json: zone/xt60-plug; check.py: check_plug; planned: task 4.2, the bend-radius check"
+    "read_by": "mount.json: zone/xt60-plug; check.py: check_plug and the heavy routes' bend radius (check_routes)"
   },
   "WIRE_12AWG_OD": {
     "value": 4.5,
@@ -494,7 +494,7 @@
     "unit": "mm",
     "status": "nominal",
     "source": "design.md, \"The bridge board, its screen and its buttons\": the screen's depth below the lid's top starts at 4; set with the clearance in task 2.6",
-    "read_by": "mount.json: LID_UNDER_Z, the lid's underside over the converter; planned: task 4.3, the bezel check"
+    "read_by": "mount.json: LID_UNDER_Z, the lid's underside over the converter; check.py: the bezel check (check_bezel)"
   },
   "SZBK07_LENGTH": {
     "value": 60.0,
@@ -683,21 +683,21 @@
     "unit": "mm",
     "status": "nominal",
     "source": "v1's `USB_C_PLUG`: assumed, a common USB-C cable's overmould, about 12 × 6.5 × 30",
-    "read_by": "planned: task 4.3, the USB-C ports' access envelopes"
+    "read_by": "check.py: the USB-C ports' access envelopes (check_access)"
   },
   "USB_C_PLUG_THICKNESS": {
     "value": 7.0,
     "unit": "mm",
     "status": "nominal",
     "source": "as `USB_C_PLUG_WIDTH`",
-    "read_by": "planned: task 4.3, the USB-C ports' access envelopes"
+    "read_by": "check.py: the USB-C ports' access envelopes (check_access)"
   },
   "USB_C_PLUG_LENGTH": {
     "value": 30.0,
     "unit": "mm",
     "status": "nominal",
     "source": "as `USB_C_PLUG_WIDTH`",
-    "read_by": "planned: task 4.3, the USB-C ports' access envelopes"
+    "read_by": "check.py: the USB-C ports' access envelopes (check_access)"
   },
   "S2040_LENGTH": {
     "value": 62.0,

@@ -377,6 +377,8 @@ class Design:
     problems: list[str]
     # A check mesh of each zone/ body (its first placement).
     zone_meshes: dict[str, trimesh.Trimesh] = field(default_factory=dict)
+    # A check mesh of each terminal/ body (its first placement).
+    terminal_meshes: dict[str, trimesh.Trimesh] = field(default_factory=dict)
 
 
 def load_stl(path: Path) -> trimesh.Trimesh:
@@ -415,6 +417,7 @@ def read_design(mitcad: Mitcad, path: Path, work: Path) -> Design:
         held: dict[str, trimesh.Trimesh] = {}
         zones, terminals = [], []
         zone_meshes: dict[str, trimesh.Trimesh] = {}
+        terminal_meshes: dict[str, trimesh.Trimesh] = {}
         printed_names: list[str] = []
         part_components: dict[str, str | None] = {}
         inlay_components: dict[str, str | None] = {}
@@ -439,6 +442,10 @@ def read_design(mitcad: Mitcad, path: Path, work: Path) -> Design:
                     zone_meshes[name] = load_stl(out)
                 else:
                     terminals.append(name)
+                    c = copies[uid][0]
+                    out = work / f"terminal-{uid}.stl"
+                    mitcad.export(path, out, [uid], occurrence=c.occurrence or None, fine=True)
+                    terminal_meshes[name] = load_stl(out)
                 continue
             if comp_name == REFERENCE_COMPONENT:
                 problems.append(f"{name}: a body in the '{REFERENCE_COMPONENT}' component must be named "
@@ -487,7 +494,7 @@ def read_design(mitcad: Mitcad, path: Path, work: Path) -> Design:
                 if plane:
                     part.down = np.array(plane["normal"], dtype=float)
     return Design(path, info["timeline"]["features"], params, list(parts.values()), held, zones, terminals,
-                  pairs, problems, zone_meshes)
+                  pairs, problems, zone_meshes, terminal_meshes)
 
 
 # --------------------------------------------------------------------------- geometry
@@ -906,7 +913,8 @@ def role(name: str, design: Design) -> str:
 
 def check_overlaps(design: Design) -> list[str]:
     """No two printed copies, inlays or held parts share volume, and none
-    enters a reserved zone (a route, an air channel, a clear space)."""
+    enters a reserved zone (a route, an air channel, a clear space), except
+    where `overlap_allowed` says the zone is that body's own."""
     failures = []
     for pair in design.pairs:
         a, b = pair["names"]
@@ -917,6 +925,8 @@ def check_overlaps(design: Design) -> list[str]:
         la = f"{a} ({where[0]})" if where[0] else a
         lb = f"{b} ({where[1]})" if where[1] else b
         if rb == "zone" or ra == "zone":
+            if overlap_allowed(a if rb == "zone" else b, b if rb == "zone" else a):
+                continue
             body, zone = (la, b) if rb == "zone" else (lb, a)
             failures.append(f"{body} enters {zone} ({pair['volume']:.2f} mm³)")
         else:
@@ -1029,6 +1039,1357 @@ def check_deck_inserts(design: Design) -> list[str]:
         return ["no part named 'deck': nothing fastens to the frame's inserts"]
     p = {k: v["value"] for k, v in design.parameters.items()}
     return deck_insert_failures("deck", decks[0].mesh, insert_positions(p))
+
+
+# --------------------------------------------------------------------------- task group 4: the new checks
+#
+# The names below are the conventions these checks read (design.md, "The new
+# checks (task group 4)"). A check runs when the bodies it reads are in the
+# design, so the footprint study, which has none of them yet, passes.
+
+
+# A direction no mesh edge of an axis-aligned design lies along, for the
+# inside tests by counting crossings (chosen).
+SKEW = np.array([0.3141, 0.5, 0.8072]) / np.linalg.norm([0.3141, 0.5, 0.8072])
+
+
+def ray_ts(origins: np.ndarray, dirs, tris: np.ndarray) -> list[np.ndarray]:
+    """For each origin, the parameters t > 0 along its direction (one for
+    all, or one per origin; t in units of that vector) at which it crosses a
+    triangle, sorted, near-equal ones (a shared edge) merged."""
+    origins = np.asarray(origins, dtype=float).reshape(-1, 3)
+    dirs = np.broadcast_to(np.asarray(dirs, dtype=float), origins.shape)
+    out = [np.zeros(0) for _ in range(len(origins))]
+    if len(tris) == 0 or len(origins) == 0:
+        return out
+    v0, e1, e2 = tris[:, 0], tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0]
+    step = max(1, min(64, 2_000_000 // max(1, len(tris))))
+    for i in range(0, len(origins), step):
+        o, d = origins[i:i + step, None, :], dirs[i:i + step, None, :]
+        p = np.cross(d, e2[None])
+        det = np.einsum("nij,ij->ni", p, e1)
+        ok = np.abs(det) > 1e-12
+        inv = np.where(ok, 1.0 / np.where(ok, det, 1.0), 0.0)
+        s = o - v0[None]
+        u = np.einsum("nij,nij->ni", s, p) * inv
+        q = np.cross(s, e1[None])
+        v = np.einsum("nij,nij->ni", np.broadcast_to(d, q.shape), q) * inv
+        t = np.einsum("ij,nij->ni", e2, q) * inv
+        hit = ok & (u >= -1e-9) & (v >= -1e-9) & (u + v <= 1 + 1e-9) & (t > 1e-9)
+        for k in range(hit.shape[0]):
+            ts = np.sort(t[k][hit[k]])
+            if len(ts) > 1:
+                ts = ts[np.concatenate([[True], np.diff(ts) > 1e-7])]
+            out[i + k] = ts
+    return out
+
+
+def ray_first(origins: np.ndarray, dirs, tris: np.ndarray) -> np.ndarray:
+    """For each origin, the first t at which it meets a triangle (inf: none)."""
+    return np.array([ts[0] if len(ts) else math.inf for ts in ray_ts(origins, dirs, tris)])
+
+
+def inside_mesh(points: np.ndarray, tris: np.ndarray) -> np.ndarray:
+    """For each point, whether it lies inside the closed mesh (an odd number
+    of crossings along SKEW)."""
+    return np.array([len(ts) % 2 == 1 for ts in ray_ts(points, SKEW, tris)], dtype=bool)
+
+
+def segments_cross(a: np.ndarray, b: np.ndarray, tris: np.ndarray) -> np.ndarray:
+    """For each segment a-b, whether it crosses a triangle strictly between its ends."""
+    return np.array([bool(((ts > 1e-6) & (ts < 1 - 1e-6)).any()) for ts in ray_ts(a, b - a, tris)], dtype=bool)
+
+
+def tris_near(tris: np.ndarray, box: np.ndarray, pad: float = 1e-3) -> np.ndarray:
+    """The triangles whose bounding boxes meet the box (two corners), grown by pad."""
+    if len(tris) == 0:
+        return tris
+    lo, hi = tris.min(axis=1), tris.max(axis=1)
+    keep = ((hi >= box[0] - pad) & (lo <= box[1] + pad)).all(axis=1)
+    return tris[keep]
+
+
+def meshes_overlap(ta: np.ndarray, tb: np.ndarray) -> bool:
+    """Whether two closed meshes (their triangles) share volume: an edge of
+    one crosses a face of the other, or one lies inside the other."""
+    if len(ta) == 0 or len(tb) == 0:
+        return False
+    box = np.array([np.maximum(ta.min(axis=(0, 1)), tb.min(axis=(0, 1))),
+                    np.minimum(ta.max(axis=(0, 1)), tb.max(axis=(0, 1)))])
+    if (box[0] > box[1]).any():
+        return False
+    na, nb = tris_near(ta, box), tris_near(tb, box)
+
+    def edges_cross(t, other):
+        if len(t) == 0 or len(other) == 0:
+            return False
+        a = np.concatenate([t[:, 0], t[:, 1], t[:, 2]])
+        b = np.concatenate([t[:, 1], t[:, 2], t[:, 0]])
+        return bool(segments_cross(a, b, other).any())
+
+    if edges_cross(na, tb) or edges_cross(nb, ta):
+        return True
+    return bool(inside_mesh(ta[:1, 0], tb)[0] or inside_mesh(tb[:1, 0], ta)[0])
+
+
+def params_of(design: Design) -> dict:
+    return {k: v["value"] for k, v in design.parameters.items()}
+
+
+def part_named(design: Design, name: str) -> Part | None:
+    return next((p for p in design.parts if p.name == name), None)
+
+
+def placed_meshes(part: Part) -> list[np.ndarray]:
+    """The triangles of each copy of a part, where its copies stand."""
+    base = np.linalg.inv(part.first.transform)
+    tris = part.mesh.triangles
+    flat = np.c_[tris.reshape(-1, 3), np.ones(tris.shape[0] * 3)]
+    return [((c.transform @ base @ flat.T).T[:, :3]).reshape(-1, 3, 3) for c in part.copies]
+
+
+def part_tris(part: Part) -> np.ndarray:
+    """The part's first copy with its inlays: the material its faces show."""
+    return np.concatenate([part.mesh.triangles] + [i.mesh.triangles for i in part.inlays])
+
+
+def bounds_overlap(a: np.ndarray, b: np.ndarray, tol: float = 1e-3) -> bool:
+    """Two boxes (two corners each) share volume (more than a touch)."""
+    return bool((np.minimum(a[1], b[1]) - np.maximum(a[0], b[0]) > tol).all())
+
+
+def bounds_touch(a: np.ndarray, b: np.ndarray, tol: float = MESH_TOL) -> bool:
+    return bool((np.minimum(a[1], b[1]) - np.maximum(a[0], b[0]) >= -tol).all())
+
+
+def axis_frame(n: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Two unit vectors square to n and to each other."""
+    n = n / np.linalg.norm(n)
+    e1 = np.cross(n, (1, 0, 0) if abs(n[0]) < 0.9 else (0, 1, 0))
+    e1 /= np.linalg.norm(e1)
+    return e1, np.cross(n, e1)
+
+
+# ----------------------------------------------------------------- the power panel (task 4.1)
+
+# The power panel and the bodies its checks read. Source: design.md, "Power
+# panel" and "The new checks (task group 4)".
+PANEL = "power-panel"
+CLAMP = "inlet-clamp"
+SWITCH = "held/kcd4-switch"
+CUTOUT_ZONE = "zone/kcd4-cutout"
+CLEAR_ZONE = "zone/kcd4-clear"
+# The clip wall is KCD4_CLIP_GRIP within this. Source: design.md, "Checks:
+# what changes" (1.0 ± 0.05 mm).
+CLIP_WALL_TOL = 0.05
+# The clip wall is measured this far outside the cut-out's edges, between 10
+# and 90 % of each edge's length (clear of its corners). Source: chosen,
+# inside any pocket round the cut-out.
+CLIP_BAND = 0.5
+# The back pocket may thin the wall (to the clip wall, no thinner) only this
+# far round the cut-out; beyond it the panel keeps WALL. Source: chosen, the
+# KCD4's clips and their lead-in.
+POCKET_REACH = 5.0
+# The panel's wall is sampled on a grid this fine across its face. Source: chosen.
+PANEL_GRID = 1.0
+# The clamp crosses each inlet wire within this of the inlet's tails.
+# Source: design.md, "Power panel".
+CLAMP_FROM_TAILS = 15.0
+# The clamp presses on the wire through a pad at most this thick: its gap
+# to the wire's route. Source: chosen (rubber or heat-shrink).
+CLAMP_PAD = 2.0
+# A flat plate pressed on the panel, tilted up to GUARD_TILT from square to
+# it in GUARD_STEP steps all round, meets the guard or a bumper at least
+# GUARD_MARGIN before the rocker. Source: chosen (spec: "Knock on the power
+# panel").
+GUARD_TILT = 60.0
+GUARD_STEP = 15.0
+GUARD_MARGIN = 0.5
+# A straight edge (a ruler's edge, EDGE_W wide) pressed on the panel along
+# EDGE_TILTS from square to it, turned every EDGE_STEP about the press
+# direction and moved across the rocker in EDGE_W / 2 steps, also meets the
+# guard or a bumper GUARD_MARGIN before the rocker. Source: chosen (spec:
+# "a flat surface or a straight edge pressed against the panel cannot
+# switch it").
+EDGE_W = 1.0
+EDGE_TILTS = (0.0, 30.0)
+EDGE_STEP = 15.0
+
+
+def box_edges(b: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """The 12 edges of a box (two corners) as segment ends."""
+    c = np.array([[b[i][0], b[j][1], b[k][2]] for i in (0, 1) for j in (0, 1) for k in (0, 1)])
+    pairs = [(a, b_) for a in range(8) for b_ in range(a + 1, 8) if bin(a ^ b_).count("1") == 1]
+    return c[[q[0] for q in pairs]], c[[q[1] for q in pairs]]
+
+
+def slab_minima(a: np.ndarray, b: np.ndarray, d: np.ndarray, w: np.ndarray, offsets: np.ndarray,
+                half: float) -> np.ndarray:
+    """For segments a-b (a mesh's edges) and slabs |p.w - o| <= half, the
+    least p.d over the segments' parts inside each slab (inf: none). Exact
+    for the surface the edges bound when the least lies on an edge or at a
+    slab's face (a linear function's least over a polygon cut by the slab)."""
+    wa, wb, da, db = a @ w, b @ w, a @ d, b @ d
+    out = np.full(len(offsets), np.inf)
+    for i, o in enumerate(offsets):
+        lo, hi = o - half, o + half
+        vals = [np.where((wa >= lo) & (wa <= hi), da, np.inf), np.where((wb >= lo) & (wb <= hi), db, np.inf)]
+        with np.errstate(divide="ignore", invalid="ignore"):
+            for c in (lo, hi):
+                t = (c - wa) / (wb - wa)
+                ok = (t >= 0) & (t <= 1) & np.isfinite(t)
+                vals.append(np.where(ok, da + t * (db - da), np.inf))
+        out[i] = min(float(v.min()) for v in vals) if len(wa) else np.inf
+    return out
+
+
+def material_runs(origins: np.ndarray, d, meshes: list[np.ndarray]) -> list[list[tuple[float, float]]]:
+    """For each origin, the runs of material (entry, exit) along d through
+    the closed meshes, each mesh's crossings paired on their own (an inlay's
+    face and its pocket's floor are coplanar, so crossings of several meshes
+    together cannot be paired), then runs that touch merged (a part and its
+    inlay). A ray with an odd count through a mesh (along an edge) takes
+    nothing from that mesh."""
+    per = [ray_ts(origins, d, t) for t in meshes]
+    out = []
+    for i in range(len(origins)):
+        spans = sorted((a, b) for ts in per for a, b in zip(ts[i][0::2], ts[i][1::2]) if len(ts[i]) % 2 == 0)
+        runs: list[list[float]] = []
+        for a, b in spans:
+            if runs and a - runs[-1][1] < 1e-4:
+                runs[-1][1] = max(runs[-1][1], b)
+            else:
+                runs.append([a, b])
+        out.append([(a, b) for a, b in runs])
+    return out
+
+
+def check_power_panel(design: Design) -> list[str]:
+    """The panel's walls (KCD4_CLIP_GRIP ± CLIP_WALL_TOL at the cut-out's
+    edges, at least that within POCKET_REACH of it, WALL elsewhere), the
+    switch's clear space (from the panel's inner face at the cut-out,
+    KCD4_CLEAR_DEPTH deep, over the cut-out) and the guard (flat plates
+    meet the panel or a bumper first). The inward axis is the horizontal
+    axis from the cut-out to the clear space: the panel stands square to x
+    or y."""
+    panel = part_named(design, PANEL)
+    if panel is None:
+        return []
+    p = params_of(design)
+    for k in ("KCD4_CLIP_GRIP", "KCD4_CLEAR_DEPTH", "WALL"):
+        if k not in p:
+            return [f"{PANEL}: the design has no parameter {k}"]
+    cut, clear = design.zone_meshes.get(CUTOUT_ZONE), design.zone_meshes.get(CLEAR_ZONE)
+    if cut is None:
+        return [f"{PANEL}: no {CUTOUT_ZONE} body declares the KCD4's cut-out"]
+    if clear is None:
+        return [f"{PANEL}: no {CLEAR_ZONE} body reserves the switch's clear space"]
+    cb, kb = np.asarray(cut.bounds), np.asarray(clear.bounds)
+    off = kb.mean(axis=0) - cb.mean(axis=0)
+    k = int(np.argmax(np.abs(off[:2])))
+    sgn = 1.0 if off[k] > 0 else -1.0
+    n = np.zeros(3)
+    n[k] = sgn
+    j1, j2 = [i for i in range(3) if i != k]
+    meshes = [panel.mesh.triangles] + [i.mesh.triangles for i in panel.inlays]
+    verts = np.concatenate([m.reshape(-1, 3) for m in meshes])
+    start = (verts[:, k].min() - 5) if sgn > 0 else (verts[:, k].max() + 5)
+    failures = []
+
+    # The panel's outer face at the cut-out, along the rays: the cut-out's
+    # zone spans the panel from that face.
+    face_t = abs((cb[1][k] if sgn < 0 else cb[0][k]) - start)
+
+    def pick(runs):
+        # The wall: the run holding the outer face at the cut-out (a visor
+        # may stand off the face in front of it, a rib behind it), else the
+        # first run that starts behind it.
+        for run in runs:
+            if run[0] - 1e-3 <= face_t <= run[1] + 1e-3:
+                return run
+        return next((run for run in runs if run[0] >= face_t), None)
+
+    def runs_at(pts2d: np.ndarray) -> list[tuple[float, float] | None]:
+        origins = np.zeros((len(pts2d), 3))
+        origins[:, k], origins[:, j1], origins[:, j2] = start, pts2d[:, 0], pts2d[:, 1]
+        return [pick(runs) for runs in material_runs(origins, n, meshes)]
+
+    def where(q) -> str:
+        return f"({'xyz'[j1]} {q[0]:.1f}, {'xyz'[j2]} {q[1]:.1f})"
+
+    grip = p["KCD4_CLIP_GRIP"]
+    lo1, hi1, lo2, hi2 = cb[0][j1], cb[1][j1], cb[0][j2], cb[1][j2]
+    f = np.linspace(0.1, 0.9, 7)
+    band = np.concatenate([
+        np.c_[np.full(7, lo1 - CLIP_BAND), lo2 + f * (hi2 - lo2)],
+        np.c_[np.full(7, hi1 + CLIP_BAND), lo2 + f * (hi2 - lo2)],
+        np.c_[lo1 + f * (hi1 - lo1), np.full(7, lo2 - CLIP_BAND)],
+        np.c_[lo1 + f * (hi1 - lo1), np.full(7, hi2 + CLIP_BAND)]])
+    clip = runs_at(band)
+    exits, entries = [], []
+    worst = None
+    for q, run in zip(band, clip):
+        if run is None:
+            failures.append(f"{PANEL}: no wall at the KCD4 cut-out's edge near {where(q)}")
+            continue
+        t = run[1] - run[0]
+        entries.append(run[0])
+        exits.append(run[1])
+        if abs(t - grip) > CLIP_WALL_TOL + 1e-6 and (worst is None or abs(t - grip) > abs(worst[0] - grip)):
+            worst = (t, q)
+    if worst:
+        failures.append(f"{PANEL}: the wall at the KCD4 cut-out's clip edge is {worst[0]:.2f} mm near {where(worst[1])}, "
+                        f"not KCD4_CLIP_GRIP {grip:g} ± {CLIP_WALL_TOL}")
+
+    # The rest of the panel: the full wall, the pocket's wall near the cut-out.
+    g1 = np.arange(verts[:, j1].min() + PANEL_GRID / 2, verts[:, j1].max(), PANEL_GRID)
+    g2 = np.arange(verts[:, j2].min() + PANEL_GRID / 2, verts[:, j2].max(), PANEL_GRID)
+    grid = np.array([(a, b) for a in g1 for b in g2])
+    dist = np.hypot(np.maximum(np.maximum(lo1 - grid[:, 0], grid[:, 0] - hi1), 0),
+                    np.maximum(np.maximum(lo2 - grid[:, 1], grid[:, 1] - hi2), 0))
+    grid, dist = grid[dist > 0], dist[dist > 0]
+    thin_near, thin_far = None, None
+    for q, d, run in zip(grid, dist, runs_at(grid)):
+        if run is None:
+            continue
+        t = run[1] - run[0]
+        if d <= POCKET_REACH:
+            if t < grip - CLIP_WALL_TOL - 1e-6 and (thin_near is None or t < thin_near[0]):
+                thin_near = (t, q)
+        elif t < p["WALL"] - 1e-3 and (thin_far is None or t < thin_far[0]):
+            thin_far = (t, q, d)
+    if thin_near:
+        failures.append(f"{PANEL}: its wall is {thin_near[0]:.2f} mm near {where(thin_near[1])}, thinner than the "
+                        f"clip wall (KCD4_CLIP_GRIP {grip:g})")
+    if thin_far:
+        failures.append(f"{PANEL}: its wall is {thin_far[0]:.2f} mm near {where(thin_far[1])}, {thin_far[2]:.1f} mm "
+                        f"from the cut-out: thinner than WALL ({p['WALL']:g}) outside the clip pocket "
+                        f"({POCKET_REACH:g} mm round the cut-out)")
+    if not exits:
+        return failures
+
+    # The panel's faces at the cut-out, along n (each coordinate times sgn
+    # grows inwards).
+    inner = (start + sgn * float(np.mean(exits))) * sgn
+    outer = (start + sgn * float(np.mean(entries))) * sgn
+    kv = np.asarray(clear.vertices)
+    c0, c1 = float((kv[:, k] * sgn).min()), float((kv[:, k] * sgn).max())
+    if c0 > inner + 1e-3:
+        failures.append(f"{CLEAR_ZONE}: starts {c0 - inner:.2f} mm behind the panel's inner face at the cut-out; it "
+                        f"must start there")
+    if c1 - inner < p["KCD4_CLEAR_DEPTH"] - 1e-3:
+        failures.append(f"{CLEAR_ZONE}: {c1 - inner:.2f} mm deep behind the panel's inner face at the cut-out, less "
+                        f"than KCD4_CLEAR_DEPTH ({p['KCD4_CLEAR_DEPTH']:g})")
+    for j in (j1, j2):
+        if kb[0][j] > cb[0][j] + 1e-3 or kb[1][j] < cb[1][j] - 1e-3:
+            failures.append(f"{CLEAR_ZONE}: does not cover the cut-out in {'xyz'[j]}")
+
+    # The guard: the rocker is what stands outwards of the panel's face.
+    switch = design.held.get(SWITCH)
+    if switch is None:
+        failures.append(f"{PANEL}: no {SWITCH} body holds the switch")
+        return failures
+    # The rocker: the switch's box, cut at the panel's outer face.
+    rb = np.array(switch.bounds, dtype=float)
+    face = outer * sgn
+    if sgn > 0:
+        rb[1][k] = min(rb[1][k], face)
+    else:
+        rb[0][k] = max(rb[0][k], face)
+    if rb[1][k] - rb[0][k] > 1e-3:
+        rocker = np.array([[rb[i][0], rb[j][1], rb[m][2]] for i in (0, 1) for j in (0, 1) for m in (0, 1)])
+        guard_tris = meshes + [t for b in design.parts if b.name.startswith("bumper") for t in placed_meshes(b)]
+        gv = np.concatenate([t.reshape(-1, 3) for t in guard_tris])
+        ga = np.concatenate([np.concatenate([t[:, 0], t[:, 1], t[:, 2]]) for t in guard_tris])
+        gb = np.concatenate([np.concatenate([t[:, 1], t[:, 2], t[:, 0]]) for t in guard_tris])
+        ra, rbe = box_edges(rb)
+        e1, e2 = axis_frame(n)
+        worst = None
+        for tilt in np.arange(0, GUARD_TILT + 1e-9, GUARD_STEP):
+            for az in (np.arange(0, 360, 30) if tilt else [0.0]):
+                t, a = math.radians(tilt), math.radians(az)
+                d = math.cos(t) * n + math.sin(t) * (math.cos(a) * e1 + math.sin(a) * e2)
+                lead = float((rocker @ d).min() - (gv @ d).min())
+                if lead < GUARD_MARGIN and (worst is None or lead < worst[0]):
+                    worst = (lead, tilt, az)
+        if worst:
+            failures.append(f"{SWITCH}: a flat plate pressed on the panel at {worst[1]:.0f}° (azimuth {worst[2]:.0f}°) "
+                            f"meets the guard or a bumper only {worst[0]:.2f} mm before the rocker (at least "
+                            f"{GUARD_MARGIN})")
+        worst = None
+        for tilt in EDGE_TILTS:
+            for az in (np.arange(0, 360, 45) if tilt else [0.0]):
+                t, a = math.radians(tilt), math.radians(az)
+                d = math.cos(t) * n + math.sin(t) * (math.cos(a) * e1 + math.sin(a) * e2)
+                f1, f2 = axis_frame(d)
+                for phi in np.arange(0, 180, EDGE_STEP):
+                    along = math.cos(math.radians(phi)) * f1 + math.sin(math.radians(phi)) * f2
+                    w = np.cross(d, along)
+                    rw = rocker @ w
+                    offs = np.arange(rw.min() - EDGE_W / 2, rw.max() + EDGE_W / 2 + 1e-9, EDGE_W / 2)
+                    lead = slab_minima(ra, rbe, d, w, offs, EDGE_W / 2) - slab_minima(ga, gb, d, w, offs, EDGE_W / 2)
+                    lead = lead[np.isfinite(lead) | (lead == -np.inf)]
+                    if len(lead) and lead.min() < GUARD_MARGIN and (worst is None or lead.min() < worst[0]):
+                        worst = (float(lead.min()), tilt, az, phi)
+        if worst:
+            failures.append(f"{SWITCH}: a straight edge pressed on the panel at {worst[1]:.0f}° (azimuth "
+                            f"{worst[2]:.0f}°, turned {worst[3]:.0f}°) meets the guard or a bumper only "
+                            f"{worst[0]:.2f} mm before the rocker (at least {GUARD_MARGIN})" if math.isfinite(worst[0])
+                            else f"{SWITCH}: a straight edge pressed on the panel at {worst[1]:.0f}° (azimuth "
+                            f"{worst[2]:.0f}°, turned {worst[3]:.0f}°) meets the rocker and no guard")
+    return failures
+
+
+def check_clamp(design: Design) -> list[str]:
+    """With the power panel drawn: the clamp is one bar across both inlet
+    wires within CLAMP_FROM_TAILS of the tails. Each wire leaves its tail
+    (terminal/inlet/+ and -) along the long axis of its route's box that
+    holds the tail, and the two boxes run side by side. Within
+    CLAMP_FROM_TAILS beyond both tails' ends (0.5 mm steps) there must be a
+    place where rays out of the boxes' face, at nine points across both
+    boxes and the gap between them along the axis they lie apart on, all
+    meet the clamp within CLAMP_PAD: the clamp's own material spans both
+    wires there, not only its bounding box."""
+    if part_named(design, PANEL) is None:
+        return []
+    clamp = part_named(design, CLAMP)
+    if clamp is None:
+        return [f"{PANEL}: no {CLAMP} holds the inlet's wires"]
+    ctris = clamp.mesh.triangles
+    routes, _ = route_boxes(design)
+    terms = terminal_boxes(design)
+    failures, wires = [], []
+    for r, tail in (("inlet-pos-to-fuse", "inlet/+"), ("inlet-neg-to-minus", "inlet/-")):
+        tb = terms.get(tail)
+        box = next((b[2] for b in routes.get(r, []) if tb is not None and bounds_overlap(b[2], tb)), None)
+        if box is None:
+            failures.append(f"{CLAMP}: no route {ROUTE_PREFIX}{r} leaves terminal/{tail} for it to cross")
+            continue
+        # The wire leaves along the axis on which the box runs on past the
+        # tail on one side only (the tail at its end).
+        tc = tb.mean(axis=0)
+        room = np.abs(np.maximum(tb[0] - box[0], 0) - np.maximum(box[1] - tb[1], 0))
+        a = int(np.argmax(room))
+        sgn = 1.0 if box.mean(axis=0)[a] >= tc[a] else -1.0
+        end = tb[1][a] if sgn > 0 else tb[0][a]
+        lo, hi = (end, end + CLAMP_FROM_TAILS) if sgn > 0 else (end - CLAMP_FROM_TAILS, end)
+        wires.append((a, max(lo, box[0][a]), min(hi, box[1][a]), box))
+    if failures:
+        return failures
+    (a1, lo1, hi1, b1), (a2, lo2, hi2, b2) = wires
+    if a1 != a2:
+        return [f"{CLAMP}: the inlet's two routes do not leave the tails side by side, so no bar crosses both"]
+    a, lo, hi = a1, max(lo1, lo2), min(hi1, hi2)
+    both = np.array([np.minimum(b1[0], b2[0]), np.maximum(b1[1], b2[1])])
+    mid = both.mean(axis=0)
+    # The bar spans the axis the two wires lie apart along, and presses on
+    # them from either side along the third.
+    across = [i for i in range(3) if i != a]
+    sep = np.abs(b1.mean(axis=0) - b2.mean(axis=0))
+    j = max(across, key=lambda i: sep[i])
+    k2 = next(i for i in across if i != j)
+    for sk in (1.0, -1.0):
+        d = np.zeros(3)
+        d[k2] = sk
+        for sa in np.arange(lo, hi + 1e-9, 0.5):
+            o = np.repeat(mid[None], 9, axis=0)
+            o[:, a] = sa
+            o[:, j] = both[0][j] + np.linspace(0.03, 0.97, 9) * (both[1][j] - both[0][j])
+            # Each ray over a wire starts on that wire's box's face and meets
+            # the clamp within CLAMP_PAD; between them, from the farther face,
+            # it meets the clamp (the bar is one piece across both).
+            f1, f2 = (b1[1][k2], b2[1][k2]) if sk > 0 else (b1[0][k2], b2[0][k2])
+            in1 = (o[:, j] >= b1[0][j]) & (o[:, j] <= b1[1][j])
+            in2 = (o[:, j] >= b2[0][j]) & (o[:, j] <= b2[1][j])
+            o[:, k2] = np.where(in1, f1, np.where(in2, f2, min(f1, f2) if sk > 0 else max(f1, f2)))
+            t = ray_first(o - d * 1e-3, d, ctris)
+            t[inside_mesh(o, ctris)] = 0.0
+            reach = np.where(in1 | in2, CLAMP_PAD, abs(f1 - f2) + CLAMP_PAD) + 2e-3
+            if (t <= reach).all():
+                return []
+    return [f"{CLAMP}: does not cross both {ROUTE_PREFIX}inlet-pos-to-fuse and {ROUTE_PREFIX}inlet-neg-to-minus within "
+            f"{CLAMP_FROM_TAILS:g} mm of the inlet's tails"]
+
+
+def overlap_allowed(body: str, zone: str) -> bool:
+    """A body that may share volume with a zone: an insert cavity's zone
+    (the insert check reads it), the switch in its cut-out and its clear
+    space, an inline part in a box of its own route (check_routes bounds
+    it), and the cover with its inlays and bumpers in an access envelope
+    (reached with the cover off)."""
+    if zone.startswith(INSERT_PREFIX):
+        return True
+    if zone in (CUTOUT_ZONE, CLEAR_ZONE):
+        return body == SWITCH
+    if zone.startswith(ROUTE_PREFIX):
+        return INLINE_PARTS.get(body) == route_name(zone)
+    if zone.startswith(ACCESS_PREFIX):
+        m = INLAY_RE.match(body)
+        return body == COVER or (m is not None and m.group("part") == COVER) or body.startswith("bumper")
+    return False
+
+
+# ----------------------------------------------------------------- routes (tasks 4.2, 4.3a)
+
+ROUTE_PREFIX = "zone/route/"
+# The splitter blocks as route ends: a terminal named after a block (or
+# block/<clamp>) is that block's clamp. Source: SPLITTER_POLARITY.
+PLUS = "wago-221-420-plus"
+MINUS = "wago-221-420-minus"
+
+
+@dataclass(frozen=True)
+class Route:
+    """A run of the spec's "Cable routes": the terminals it ends at, its
+    polarity at a splitter (+, -, or None), whether it is a heavy (12 AWG)
+    run, and the inline parts it carries."""
+    ends: tuple[str, ...]
+    polarity: str | None = None
+    heavy: bool = False
+    inline: tuple[str, ...] = ()
+
+
+# Every run of the spec's "Cable routes" (and "Power chain with the servos
+# switched off"), by the name of its zone/route/<name> bodies, with its
+# terminals by the names of their terminal/<name> bodies. Source: the spec
+# delta's "Cable routes"; design.md, "Power chain details" (the J6 pins:
+# the buck's IN- on 1, OUT- on 3, the link's and the divider's ground on 16,
+# the I²C sensors' on 5).
+ROUTES = {
+    "inlet-pos-to-fuse": Route(("inlet/+", "fuse/in"), "+", heavy=True),
+    "fuse-to-plus": Route(("fuse/out", PLUS), "+", heavy=True),
+    "inlet-neg-to-minus": Route(("inlet/-", MINUS), "-", heavy=True),
+    "plus-to-switch": Route((PLUS, "switch/in"), "+", heavy=True),
+    "switch-to-converter": Route(("switch/out", "servo-converter/in+"), "+", heavy=True),
+    "minus-to-converter": Route((MINUS, "servo-converter/in-"), "-", heavy=True),
+    "converter-to-ext": Route(("servo-converter/out", "s2040/ext"), heavy=True),
+    "plus-to-buck": Route((PLUS, "buck/in+"), "+"),
+    "buck-in-neg": Route(("buck/in-", "j6/1"), "-"),
+    "buck-out-neg": Route(("buck/out-", "j6/3"), "-"),
+    "buck-out-to-j6": Route(("buck/out+", "j6/17"), "+", inline=("held/schottky",)),
+    "bridge-5v": Route(("buck/out+", "bridge-5v-disconnect", "ws35/5v"), "+"),
+    "fans-supply": Route(("buck/out+", "fans/+"), "+"),
+    "fans-return": Route(("fans/-", "buck/out-"), "-"),
+    "link-tx": Route(("ws35/gpio17-tx", "j6/13")),
+    "link-rx": Route(("ws35/gpio18-rx", "j6/14")),
+    "link-gnd": Route(("ws35/gnd", "j6/16"), "-"),
+    "sense": Route((PLUS, "j6/8", "j6/16"), inline=("held/divider",)),
+    "end-stops": Route(("end-stop-entry", "s2040/sensors")),
+    "i2c": Route(("imu", "i2c-pass-through", "j6/5", "j6/9", "j6/10", "j6/12", "j6/15")),
+    "servo-leads": Route(("servo-lead-entry", "s2040/servos")),
+}
+# The - splitter takes only these routes (one ground path). Source: spec,
+# "Power chain with the servos switched off".
+MINUS_ROUTES = ("inlet-neg-to-minus", "minus-to-converter")
+# Each J6 pin takes at most this many routes (soldered wires). Source:
+# design.md, "Power chain details".
+J6_MAX_ROUTES = 2
+INLINE_PARTS = {part: name for name, r in ROUTES.items() for part in r.inline}
+
+
+def end_key(terminal: str) -> str:
+    for block in (PLUS, MINUS):
+        if terminal == block or terminal.startswith(block + "/"):
+            return block
+    return terminal
+
+
+def route_name(zone: str) -> str:
+    return zone[len(ROUTE_PREFIX):].split("/")[0]
+
+
+def route_boxes(design: Design) -> tuple[dict[str, list[tuple[int, str, np.ndarray]]], list[str]]:
+    """The route boxes by route, in their number order (zone/route/<name>
+    or zone/route/<name>/<n>), each an axis-aligned box."""
+    routes: dict[str, list] = {}
+    failures = []
+    for name, mesh in sorted(design.zone_meshes.items()):
+        if not name.startswith(ROUTE_PREFIX):
+            continue
+        rest = name[len(ROUTE_PREFIX):].split("/")
+        if len(rest) > 2 or not rest[0] or (len(rest) == 2 and not rest[1].isdigit()):
+            failures.append(f"{name}: a route box is named {ROUTE_PREFIX}<route> or {ROUTE_PREFIX}<route>/<n>")
+            continue
+        box = np.asarray(mesh.bounds)
+        size = float(np.prod(box[1] - box[0]))
+        if abs(abs(mesh.volume) - size) > 1e-3 * size:
+            failures.append(f"{name}: a route box must be an axis-aligned box")
+            continue
+        routes.setdefault(rest[0], []).append((int(rest[1]) if len(rest) == 2 else 0, name, box))
+    for boxes in routes.values():
+        boxes.sort(key=lambda b: b[0])
+    return routes, failures
+
+
+def terminal_boxes(design: Design) -> dict[str, np.ndarray]:
+    return {n.removeprefix("terminal/"): np.asarray(m.bounds) for n, m in design.terminal_meshes.items()}
+
+
+def bend_failures(route: str, a_name: str, A: np.ndarray, b_name: str, B: np.ndarray, r: float, od: float) -> list[str]:
+    """Where two touching boxes of a heavy route run along different axes
+    (a turn), the wire turns inside them with an inner radius of at least r:
+    the quarter annulus of inner radius r and width od, square to the
+    outer corner the two boxes make, lies in their union (in the plane of
+    the two axes)."""
+    a, b = int(np.argmax(A[1] - A[0])), int(np.argmax(B[1] - B[0]))
+    if a == b:
+        return []
+    ca, cb = A.mean(axis=0), B.mean(axis=0)
+    sx = 1.0 if ca[a] > cb[a] else -1.0   # A runs from the corner towards sx along a
+    sy = 1.0 if cb[b] > ca[b] else -1.0   # B runs from the corner towards sy along b
+    oa = B[0][a] if sx > 0 else B[1][a]   # the outer corner: B's far face along a,
+    ob = A[0][b] if sy > 0 else A[1][b]   # A's far face along b
+    s = r + od
+    th, rho = np.meshgrid(np.linspace(0, math.pi / 2, 46), np.linspace(r, s, 6))
+    pa = oa + sx * s - sx * rho * np.cos(th)
+    pb = ob + sy * s - sy * rho * np.sin(th)
+
+    def inside(box):
+        return ((pa >= box[0][a] - MESH_TOL) & (pa <= box[1][a] + MESH_TOL)
+                & (pb >= box[0][b] - MESH_TOL) & (pb <= box[1][b] + MESH_TOL))
+
+    if (inside(A) | inside(B)).all():
+        return []
+    return [f"{ROUTE_PREFIX}{route}: turns from {a_name} to {b_name} without room for a 12 AWG bend of inner radius "
+            f"WIRE_12AWG_BEND_R ({r:g}) and the wire's diameter WIRE_12AWG_OD ({od:g})"]
+
+
+def check_routes(design: Design, complete: bool = False) -> list[str]:
+    """Each route ends at the terminals ROUTES names (a route ends at a
+    terminal whose box shares volume with one of its boxes), and its boxes
+    are connected; no J6 pin takes more than J6_MAX_ROUTES routes; no route
+    of the wrong polarity ends at a splitter, and the - splitter takes only
+    MINUS_ROUTES; each inline part lies wholly inside one box of its own
+    route (check_overlaps fails it in any other); each turn of a heavy route
+    has room for the 12 AWG bend. With `complete` (the mount), once any
+    route is drawn every route must be."""
+    routes, failures = route_boxes(design)
+    terms = terminal_boxes(design)
+    pins: dict[str, list[str]] = {}
+    p = params_of(design)
+    for r, boxes in sorted(routes.items()):
+        label = f"{ROUTE_PREFIX}{r}"
+        spec = ROUTES.get(r)
+        if spec is None:
+            failures.append(f"{label}: no such run in the route table (ROUTES)")
+            continue
+        # Connected: every box reaches the first through touching boxes.
+        reached, todo = {0}, [0]
+        while todo:
+            i = todo.pop()
+            for j in range(len(boxes)):
+                if j not in reached and bounds_touch(boxes[i][2], boxes[j][2]):
+                    reached.add(j)
+                    todo.append(j)
+        if len(reached) < len(boxes):
+            loose = sorted(boxes[j][1] for j in range(len(boxes)) if j not in reached)
+            failures.append(f"{label}: its boxes are not connected ({', '.join(loose)} apart)")
+        touched_raw = sorted(t for t, tb in terms.items() if any(bounds_overlap(b[2], tb) for b in boxes))
+        touched = {end_key(t) for t in touched_raw}
+        for t in touched_raw:
+            if t.startswith("j6/"):
+                pins.setdefault(t, []).append(r)
+        extra = sorted(touched - set(spec.ends))
+        missing = sorted(set(spec.ends) - touched)
+        if extra:
+            failures.append(f"{label}: ends at {', '.join('terminal/' + t for t in extra)}, which is not its terminal "
+                            f"(its ends: {', '.join(spec.ends)})")
+        if missing:
+            failures.append(f"{label}: does not reach {', '.join('terminal/' + t for t in missing)}")
+        if spec.polarity == "-" and PLUS in touched:
+            failures.append(f"{label}: a negative route ends at the + splitter")
+        if spec.polarity == "+" and MINUS in touched:
+            failures.append(f"{label}: a positive route ends at the − splitter")
+        if MINUS in touched and r not in MINUS_ROUTES:
+            failures.append(f"{label}: ends at the − splitter, which takes only the inlet's negative and the servo "
+                            f"converter's input")
+        if spec.heavy:
+            # A heavy wire leaves its terminal along its box's run: the
+            # terminal lies in the box's end, within the box's width of its
+            # end face, not on its side, where the wire would turn inside it.
+            for t in touched_raw:
+                for _, bname, box in boxes:
+                    if not bounds_overlap(box, terms[t]):
+                        continue
+                    ax = int(np.argmax(box[1] - box[0]))
+                    w = max(box[1][i] - box[0][i] for i in range(3) if i != ax)
+                    tb = terms[t]
+                    if tb[0][ax] > box[0][ax] + w + 1e-3 and tb[1][ax] < box[1][ax] - w - 1e-3:
+                        failures.append(f"{label}: terminal/{t} lies on the side of {bname}, not at its end: the "
+                                        f"12 AWG wire would turn inside it")
+        if spec.heavy and len(boxes) > 1:
+            if "WIRE_12AWG_BEND_R" not in p or "WIRE_12AWG_OD" not in p:
+                failures.append(f"{label}: the design has no WIRE_12AWG_BEND_R or WIRE_12AWG_OD for its bends")
+            else:
+                for i in range(len(boxes)):
+                    for j in range(i + 1, len(boxes)):
+                        if bounds_touch(boxes[i][2], boxes[j][2]):
+                            failures += bend_failures(r, boxes[i][1], boxes[i][2], boxes[j][1], boxes[j][2],
+                                                      p["WIRE_12AWG_BEND_R"], p["WIRE_12AWG_OD"])
+    for pin, rs in sorted(pins.items()):
+        if len(rs) > J6_MAX_ROUTES:
+            failures.append(f"terminal/{pin}: {len(rs)} routes end at it ({', '.join(rs)}); a J6 pin takes at most "
+                            f"{J6_MAX_ROUTES} wires")
+    for part, r in sorted(INLINE_PARTS.items()):
+        mesh = design.held.get(part)
+        if mesh is None:
+            continue
+        v = np.asarray(mesh.vertices)
+        if not any(((v >= b[2][0] - MESH_TOL) & (v <= b[2][1] + MESH_TOL)).all() for b in routes.get(r, [])):
+            failures.append(f"{part}: not wholly inside one box of its route {ROUTE_PREFIX}{r}")
+    if complete and routes:
+        for r in sorted(set(ROUTES) - set(routes)):
+            failures.append(f"{ROUTE_PREFIX}{r}: the run is not drawn (every run of the route table has a route)")
+    return failures
+
+
+# ----------------------------------------------------------------- the splitters (task 4.3a)
+
+# The block turned round in its pocket is shrunk by this before it is tried
+# against the printed parts, so a touch is not a collision. Source: chosen.
+KEY_SLACK = 0.1
+
+
+def check_splitters(design: Design) -> list[str]:
+    """Once printed parts hold them: each WAGO 221-420's pocket seats it
+    only with its levers towards the access side (the block turned half
+    round about the vertical through its centre meets a printed part), and
+    between every two blocks, at every height up to the taller block's top,
+    a printed wall stands: straight lines from points inside one block to
+    the same points moved to the other each cross a printed part."""
+    blocks = {n: m for n, m in sorted(design.held.items()) if n.startswith(SPLITTER_PREFIX)}
+    if not blocks or not design.parts:
+        return []
+    printed = np.concatenate([t for part in design.parts for t in placed_meshes(part)])
+    failures = []
+    for name, mesh in blocks.items():
+        b = np.asarray(mesh.bounds)
+        c = b.mean(axis=0)
+        ext = b[1] - b[0]
+        scale = np.maximum(ext - 2 * KEY_SLACK, 1e-3) / ext
+        turned = mesh.triangles - c
+        turned = np.stack([-turned[..., 0], -turned[..., 1], turned[..., 2]], axis=-1) * scale + c
+        # Each copy is a closed mesh of its own, as the inside test needs.
+        if not any(meshes_overlap(turned, t) for part in design.parts for t in placed_meshes(part)):
+            failures.append(f"{name}: its pocket also seats it turned round (no key against its lever side)")
+    names = list(blocks)
+    for i in range(len(names)):
+        for j in range(i + 1, len(names)):
+            a, b = np.asarray(blocks[names[i]].bounds), np.asarray(blocks[names[j]].bounds)
+            bottom, top = min(a[0][2], b[0][2]), max(a[1][2], b[1][2])
+            zs = np.linspace(bottom + 0.05, top - 0.05, 8)
+            f = np.linspace(0.15, 0.85, 4)
+            missed, sampled = [], 0
+            # Horizontal lines from inside each block towards the other, at
+            # heights up to the taller block's top.
+            for src, box, other in ((names[i], a, b), (names[j], b, a)):
+                pts = np.array([(box[0][0] + u * (box[1][0] - box[0][0]), box[0][1] + v * (box[1][1] - box[0][1]), z)
+                                for u in f for v in f for z in zs])
+                pts = pts[inside_mesh(pts, blocks[src].triangles)]
+                sampled += len(pts)
+                shift = other.mean(axis=0) - box.mean(axis=0)
+                shift[2] = 0.0
+                crossed = segments_cross(pts, pts + shift, printed)
+                missed += list(pts[~crossed][:, 2])
+            if not sampled:
+                failures.append(f"{names[i]} and {names[j]}: no point inside the blocks to test the wall between them")
+            elif missed:
+                failures.append(f"{names[i]} and {names[j]}: no wall at least as high as the blocks between them (a "
+                                f"line at z {max(missed):.2f} meets nothing; the blocks' top is at z {top:.2f})")
+    return failures
+
+
+# ----------------------------------------------------------------- the bridge board (task 4.3)
+
+COVER = "cover"
+WS35 = "held/ws35-board"
+PLUNGER = "boot-plunger"
+BOOT, RESET, PWR = "terminal/ws35/boot", "terminal/ws35/reset", "terminal/ws35/pwr"
+# Rays straight up from the active area, on a grid this many points along
+# and across. Source: chosen.
+BEZEL_RAYS = (25, 17)
+# The plunger clears BOOT at rest by at least BOOT_REST_GAP, and reaches it
+# with at least BOOT_PRESS of travel left before its stop (a tactile
+# switch's travel, about 0.25 mm). Source: chosen.
+BOOT_REST_GAP = 0.2
+BOOT_PRESS = 0.3
+# Along the board's edge the plunger's end (its last PLUNGER_TIP towards
+# BOOT) stays BUTTON_CLEAR from RESET and PWR. Source: design.md, "The
+# bridge board, its screen and its buttons" (3 mm); PLUNGER_TIP chosen.
+BUTTON_CLEAR = 3.0
+PLUNGER_TIP = 5.0
+
+
+def check_bezel(design: Design) -> list[str]:
+    """Rays straight up from every point of the screen's active area (the
+    held board's top face, WS35_ACTIVE_LENGTH along its longer side by
+    WS35_ACTIVE_WIDTH, centred) leave the cover; the screen lies at least
+    BEZEL_DEPTH below the lid's top."""
+    cover, board = part_named(design, COVER), design.held.get(WS35)
+    if cover is None or board is None:
+        return []
+    p = params_of(design)
+    for k in ("WS35_ACTIVE_LENGTH", "WS35_ACTIVE_WIDTH", "BEZEL_DEPTH"):
+        if k not in p:
+            return [f"{COVER}: the design has no parameter {k}"]
+    b = np.asarray(board.bounds)
+    c, ext = b.mean(axis=0), b[1] - b[0]
+    long = 0 if ext[0] >= ext[1] else 1
+    half = np.zeros(2)
+    half[long], half[1 - long] = p["WS35_ACTIVE_LENGTH"] / 2 - 0.01, p["WS35_ACTIVE_WIDTH"] / 2 - 0.01
+    gx = np.linspace(-half[0], half[0], BEZEL_RAYS[0] if long == 0 else BEZEL_RAYS[1])
+    gy = np.linspace(-half[1], half[1], BEZEL_RAYS[1] if long == 0 else BEZEL_RAYS[0])
+    top = float(b[1][2])
+    origins = np.array([(c[0] + x, c[1] + y, top + 1e-3) for x in gx for y in gy])
+    tris = part_tris(cover)
+    blocked = ray_hits(origins, (0, 0, 1), tris)
+    failures = []
+    if blocked.any():
+        failures.append(f"{COVER}: hides the screen's active area: {int(blocked.sum())} of {len(origins)} rays straight "
+                        f"up from it meet the cover (one at {fmt(origins[np.argmax(blocked)])})")
+    depth = float(tris[..., 2].max()) - top
+    if depth < p["BEZEL_DEPTH"] - 1e-3:
+        failures.append(f"{WS35}: its screen is {depth:.2f} mm below the lid's top, less than BEZEL_DEPTH "
+                        f"({p['BEZEL_DEPTH']:g})")
+    return failures
+
+
+def check_plunger(design: Design) -> list[str]:
+    """The BOOT plunger slides horizontally towards BOOT (the horizontal
+    axis along which BOOT's centre lies farthest from the plunger's): it
+    clears BOOT at rest, meets it with BOOT_PRESS of travel left before it
+    meets the cover (its stop), and its end stays BUTTON_CLEAR from RESET
+    and PWR along the board's edge. Required once the cover and BOOT are in
+    the design."""
+    plunger = part_named(design, PLUNGER)
+    cover = part_named(design, COVER)
+    tm = design.terminal_meshes
+    if plunger is None:
+        if cover is not None and BOOT in tm:
+            return [f"{COVER}: no {PLUNGER} works {BOOT} with the cover on"]
+        return []
+    missing = [n for n in (BOOT, RESET, PWR) if n not in tm]
+    if missing:
+        return [f"{PLUNGER}: the design has no {', '.join(missing)}"]
+    if cover is None:
+        return [f"{PLUNGER}: no {COVER} to slide through"]
+    pv = plunger.mesh.triangles.reshape(-1, 3)
+    boot = np.asarray(tm[BOOT].bounds)
+    off = boot.mean(axis=0) - (pv.min(axis=0) + pv.max(axis=0)) / 2
+    k = int(np.argmax(np.abs(off[:2])))
+    e = 1 - k
+    d = np.zeros(3)
+    d[k] = 1.0 if off[k] > 0 else -1.0
+    failures = []
+    # The gap to BOOT: rays back from BOOT's near face to the plunger.
+    near = boot[0][k] if d[k] > 0 else boot[1][k]
+    f = np.linspace(0.1, 0.9, 5)
+    origins = np.array([[near if i == k else (boot[0][i] + u * (boot[1][i] - boot[0][i]) if i == e
+                                             else boot[0][i] + w * (boot[1][i] - boot[0][i])) for i in range(3)]
+                        for u in f for w in f])
+    # From just inside BOOT, so a plunger resting on it reads 0.
+    gap = float(ray_first(origins + d * 1e-2, -d, plunger.mesh.triangles).min()) - 1e-2
+    if not math.isfinite(gap):
+        return [f"{PLUNGER}: its end does not lie over {BOOT}"]
+    ct = part_tris(cover)
+    box = np.array([pv.min(axis=0), pv.max(axis=0)])
+    box[0][k], box[1][k] = -1e9, 1e9
+    stop = min(float(ray_first(pv, d, tris_near(ct, box)).min()),
+               float(ray_first(tris_near(ct, box).reshape(-1, 3), -d, plunger.mesh.triangles).min()
+                     if len(tris_near(ct, box)) else math.inf))
+    if gap < BOOT_REST_GAP - 1e-6:
+        failures.append(f"{PLUNGER}: {gap:.2f} mm from {BOOT} at rest, less than {BOOT_REST_GAP}: it does not clear it")
+    if not math.isfinite(stop):
+        failures.append(f"{PLUNGER}: nothing of the cover stops it")
+    elif gap + BOOT_PRESS > stop + 1e-6:
+        failures.append(f"{PLUNGER}: meets its stop after {stop:.2f} mm of travel, before it presses {BOOT} "
+                        f"({gap:.2f} mm away, and {BOOT_PRESS} of the button's travel)")
+    tip = pv[pv @ d >= (pv @ d).max() - PLUNGER_TIP]
+    p0, p1 = tip[:, e].min(), tip[:, e].max()
+    for name in (RESET, PWR):
+        bb = np.asarray(tm[name].bounds)
+        sep = max(bb[0][e] - p1, p0 - bb[1][e])
+        if sep < BUTTON_CLEAR - 1e-6:
+            failures.append(f"{PLUNGER}: its end is {sep:.2f} mm from {name} along the board's edge, less than "
+                            f"{BUTTON_CLEAR}")
+    return failures
+
+
+# The access envelopes with the cover off: each zone, the held part whose
+# port it serves and the plug it must take. Source: design.md, "The bridge
+# board, its screen and its buttons" and "Power chain details".
+ACCESS_PREFIX = "zone/access/"
+ACCESS = {
+    "zone/access/s2040-usbc": ("held/servo-2040", "usb-c"),
+    "zone/access/ws35-usbc": (WS35, "usb-c"),
+    "zone/access/ws35-tf": (WS35, "tf"),
+}
+DISCONNECT = "terminal/bridge-5v-disconnect"
+DISCONNECT_ZONE = "zone/access/bridge-5v-disconnect"
+# A microSD card, 15 x 11 x 1.0 mm (SD Association's physical layer
+# specification), drawn out along its length.
+TF_CARD = (15.0, 11.0, 1.0)
+# An envelope starts at its port's part: at most this from its box. Source: chosen.
+ACCESS_TOUCH = 0.5
+
+
+def check_access(design: Design) -> list[str]:
+    """Once printed parts are drawn: each port's access envelope is
+    declared, starts at its part and takes its plug (USB_C_PLUG_* or a TF
+    card) along the axis it leaves the part by; the bridge's 5 V disconnect
+    connector lies in its envelope, which lies outside the board's
+    footprint and reaches up past the board's top. check_overlaps fails any
+    part that enters an envelope, the cover and its bumpers apart (they come
+    off)."""
+    if not design.parts:
+        return []
+    p = params_of(design)
+    failures = []
+    for zone, (owner, kind) in ACCESS.items():
+        if owner not in design.held:
+            continue
+        z = design.zone_meshes.get(zone)
+        what = "USB-C port" if kind == "usb-c" else "TF slot"
+        if z is None:
+            failures.append(f"{owner}: no {zone} envelope keeps its {what} reachable")
+            continue
+        if kind == "usb-c":
+            keys = ("USB_C_PLUG_LENGTH", "USB_C_PLUG_WIDTH", "USB_C_PLUG_THICKNESS")
+            if any(key not in p for key in keys):
+                failures.append(f"{zone}: the design has no {', '.join(keys)}")
+                continue
+            need = (p[keys[0]], p[keys[1]], p[keys[2]])
+        else:
+            need = TF_CARD
+        zb, ob = np.asarray(z.bounds), np.asarray(design.held[owner].bounds)
+        sep = np.maximum(zb[0] - ob[1], ob[0] - zb[1])
+        k = int(np.argmax(sep))
+        ext = zb[1] - zb[0]
+        cross = sorted(ext[i] for i in range(3) if i != k)
+        if sep[k] > ACCESS_TOUCH or sep[k] < -ACCESS_TOUCH:
+            failures.append(f"{zone}: starts {sep[k]:.2f} mm from {owner}; it must start at its {what} (within "
+                            f"{ACCESS_TOUCH})")
+        if ext[k] < need[0] - 1e-3 or cross[0] < min(need[1:]) - 1e-3 or cross[1] < max(need[1:]) - 1e-3:
+            failures.append(f"{zone}: {ext[k]:.1f} mm long by {cross[1]:.1f} x {cross[0]:.1f}, smaller than the "
+                            f"{'USB-C plug' if kind == 'usb-c' else 'TF card'} ({need[0]:g} by {need[1]:g} x {need[2]:g})")
+        mid = zb.mean(axis=0)
+        if any(not ob[0][i] - 1e-3 <= mid[i] <= ob[1][i] + 1e-3 for i in range(3) if i != k):
+            failures.append(f"{zone}: its middle lies off {owner}'s face it leaves by")
+    if DISCONNECT in design.terminal_meshes:
+        tb = np.asarray(design.terminal_meshes[DISCONNECT].bounds)
+        z = design.zone_meshes.get(DISCONNECT_ZONE)
+        if z is None:
+            failures.append(f"{DISCONNECT}: no {DISCONNECT_ZONE} envelope keeps it reachable")
+        else:
+            zb = np.asarray(z.bounds)
+            if (zb[0] > tb[0] + 1e-3).any() or (zb[1] < tb[1] - 1e-3).any():
+                failures.append(f"{DISCONNECT_ZONE}: does not hold {DISCONNECT}")
+            board = design.held.get(WS35)
+            if board is not None:
+                fb = np.asarray(board.bounds)
+                for name, bb in ((DISCONNECT, tb), (DISCONNECT_ZONE, zb)):
+                    if bounds_overlap(bb[:, :2], fb[:, :2]):
+                        failures.append(f"{name}: under {WS35}'s footprint; the disconnect is reached without "
+                                        f"reaching under the board")
+                if zb[1][2] < fb[1][2] - 1e-3:
+                    failures.append(f"{DISCONNECT_ZONE}: ends at z {zb[1][2]:.2f}, below the board's top "
+                                    f"({fb[1][2]:.2f}): it is not reached from above with the cover off")
+    return failures
+
+
+# ----------------------------------------------------------------- heat-set insert cavities (task 4.3b)
+
+INSERT_PREFIX = "zone/insert/"
+SCREW_INSERT_PREFIX = "zone/screw-insert/"
+# The cavity's diameters and depth equal the named measurements within
+# this. Source: tasks.md, task 4.3b (0.02 mm).
+INSERT_TOL = 0.02
+# Diameters are read this far inside the cavity's ends and extrapolated to
+# them (the taper is straight). Source: chosen.
+INSERT_PROBE = 0.05
+# A horizontal cavity's teardrop roof fills the sector within this of its
+# up direction; its diameters are read outside it. Source: chosen, beyond a
+# 45° teardrop's tangent points.
+TEARDROP_SECTOR = 50.0
+INSERT_AZIMUTHS = 72
+
+
+def cap_axis(mesh: trimesh.Trimesh) -> np.ndarray:
+    """A cylinder's axis: the normal of its largest planar area (its caps)."""
+    normals = np.round(np.abs(mesh.face_normals), 4)
+    keys, inv = np.unique(normals, axis=0, return_inverse=True)
+    area = np.bincount(inv.ravel(), weights=mesh.area_faces)
+    a = keys[int(np.argmax(area))].astype(float)
+    return a / np.linalg.norm(a)
+
+
+def insert_failures(design: Design) -> list[str]:
+    """Each declared cavity (zone/insert/<name>, a cylinder on its axis
+    from its mouth over its depth) in the printed part round it: mouth and
+    bottom diameters INSERT_M3_MOUTH_D and _BOTTOM_D and depth
+    INSERT_M3_DEPTH within INSERT_TOL, no chamfer at the mouth, a relief
+    hole of INSERT_M3_RELIEF_D at least INSERT_M3_RELIEF_EXTRA deeper,
+    INSERT_M3_WALL of material round the cavity and below the relief's end
+    (unless it runs through), and a teardrop pointing up where the axis is
+    not vertical as printed. Each screw position that takes such an insert
+    (zone/screw-insert/<name>) has its cavity zone/insert/<name>, on its axis."""
+    inserts = {n: m for n, m in design.zone_meshes.items() if n.startswith(INSERT_PREFIX)}
+    screws = {n: m for n, m in design.zone_meshes.items() if n.startswith(SCREW_INSERT_PREFIX)}
+    failures = []
+    for name, mesh in sorted(screws.items()):
+        cavity = INSERT_PREFIX + name[len(SCREW_INSERT_PREFIX):]
+        if cavity not in inserts:
+            failures.append(f"{name}: a screw position that takes an M3 x 4.6 x 4.0 insert, but no {cavity} cavity is "
+                            f"declared for it")
+            continue
+        a, b = cap_axis(mesh), cap_axis(inserts[cavity])
+        ca, cb = np.asarray(mesh.bounds).mean(axis=0), np.asarray(inserts[cavity].bounds).mean(axis=0)
+        off = (cb - ca) - ((cb - ca) @ a) * a
+        if abs(a @ b) < 0.999 or np.linalg.norm(off) > 0.1:
+            failures.append(f"{name}: not on the axis of its cavity {cavity}")
+    if not inserts:
+        return failures
+    p = params_of(design)
+    keys = ("INSERT_M3_MOUTH_D", "INSERT_M3_BOTTOM_D", "INSERT_M3_DEPTH", "INSERT_M3_RELIEF_D",
+            "INSERT_M3_RELIEF_EXTRA", "INSERT_M3_WALL")
+    if any(k not in p for k in keys):
+        return failures + [f"{INSERT_PREFIX}: the design has no {', '.join(k for k in keys if k not in p)}"]
+    mouth_d, bottom_d, depth_n = p["INSERT_M3_MOUTH_D"], p["INSERT_M3_BOTTOM_D"], p["INSERT_M3_DEPTH"]
+    relief_d, extra, wall = p["INSERT_M3_RELIEF_D"], p["INSERT_M3_RELIEF_EXTRA"], p["INSERT_M3_WALL"]
+    # Each printed copy, with its print direction where it stands (the first
+    # copy's bed face turned as the copy is).
+    owners = []
+    for part in design.parts:
+        if part.down is None:
+            continue
+        r0 = np.linalg.inv(part.first.transform[:3, :3])
+        for c_, t in zip(part.copies, placed_meshes(part)):
+            owners.append((part, t, c_.transform[:3, :3] @ r0 @ part.down))
+    for name, mesh in sorted(inserts.items()):
+        zb = np.asarray(mesh.bounds)
+        c = zb.mean(axis=0)
+        axis = cap_axis(mesh)
+        half = float(np.ptp(np.asarray(mesh.vertices) @ axis)) / 2
+        e1, e2 = axis_frame(axis)
+        # The owner: the copy whose material surrounds the cavity's middle.
+        ring = np.array([c + v * (mouth_d / 2 + 0.5) for v in (e1, -e1, e2, -e2)])
+        best = max(((int(inside_mesh(ring, t).sum()), k) for k, (_, t, _) in enumerate(owners)), default=(0, -1))
+        if best[0] < 2:
+            failures.append(f"{name}: lies in no printed part (none surrounds its middle)")
+            continue
+        part, tris, down = owners[best[1]]
+        probe_r = (relief_d / 2 + bottom_d / 2) / 2
+        ends = []
+        for s in (1.0, -1.0):
+            end = c + s * axis * half
+            # Four probes round the axis (one may fall in a teardrop's roof).
+            pts = np.array([end + s * axis * 0.5 + v * probe_r for v in (e1, -e1, e2, -e2)])
+            ends.append((end, -s * axis, int(inside_mesh(pts, tris).sum()) >= 2))
+        mouths = [(end, a) for end, a, solid in ends if not solid]
+        if len(mouths) != 1:
+            failures.append(f"{name}: cannot tell its mouth (air beyond {'both' if len(mouths) == 2 else 'neither'} "
+                            f"of its ends)")
+            continue
+        m, a = mouths[0]
+        e1, e2 = axis_frame(a)
+        up = -down / np.linalg.norm(down)
+        vertical = abs(a @ up) > 1 - 1e-3
+        az = np.linspace(0, 2 * math.pi, INSERT_AZIMUTHS, endpoint=False)
+        dirs = np.outer(np.cos(az), e1) + np.outer(np.sin(az), e2)
+        if vertical:
+            side = np.ones(len(az), dtype=bool)
+        else:
+            u = up - (up @ a) * a
+            u /= np.linalg.norm(u)
+            side = dirs @ u < math.cos(math.radians(TEARDROP_SECTOR))
+        end_t = ray_first(m[None], a, tris)[0]
+
+        def radii(s: float) -> np.ndarray:
+            return ray_first(np.repeat((m + a * s)[None], len(az), axis=0), dirs, tris)
+
+        def dia(s: float) -> float:
+            return 2 * float(np.mean(radii(s)[side]))
+
+        label = f"{name} (in {part.name})"
+        # The cavity's depth: where the radius steps down to the relief's.
+        step_r = (bottom_d / 2 + relief_d / 2) / 2
+        lim = min(end_t, depth_n + extra + 2.0) if math.isfinite(end_t) else depth_n + extra + 2.0
+
+        def wide(s: float) -> bool:
+            return float(np.mean(radii(s)[side])) > step_r
+
+        s_lo, s_hi = INSERT_PROBE, None
+        for s in np.arange(INSERT_PROBE, lim, 0.1):
+            if wide(s):
+                s_lo = s
+            else:
+                s_hi = s
+                break
+        if s_hi is None:
+            depth = lim
+        else:
+            for _ in range(20):
+                mid = (s_lo + s_hi) / 2
+                s_lo, s_hi = (mid, s_hi) if wide(mid) else (s_lo, mid)
+            depth = (s_lo + s_hi) / 2
+        d1, d2 = dia(INSERT_PROBE), dia(max(INSERT_PROBE, depth - INSERT_PROBE))
+        span = max(depth - 2 * INSERT_PROBE, 1e-6)
+        dm = d1 - (d2 - d1) / span * INSERT_PROBE
+        db = d2 + (d2 - d1) / span * INSERT_PROBE
+        if abs(depth - depth_n) > INSERT_TOL:
+            failures.append(f"{label}: {depth:.2f} mm deep, not INSERT_M3_DEPTH {depth_n:g} ± {INSERT_TOL}")
+        if abs(dm - mouth_d) > INSERT_TOL:
+            failures.append(f"{label}: mouth Ø{dm:.2f}, not Ø{mouth_d:.2f} (INSERT_M3_MOUTH_D ± {INSERT_TOL})")
+        if abs(db - bottom_d) > INSERT_TOL:
+            failures.append(f"{label}: bottom Ø{db:.2f}, not Ø{bottom_d:.2f} (INSERT_M3_BOTTOM_D ± {INSERT_TOL}): "
+                            f"a cavity tapers from its mouth to its bottom")
+        d_in = dia(0.5)
+        if d1 - d_in > INSERT_TOL + (mouth_d - bottom_d) / depth_n * 0.5:
+            failures.append(f"{label}: a chamfer at its mouth (Ø{d1:.2f} at the face, Ø{d_in:.2f} 0.5 mm in); the "
+                            f"insert must sit flush")
+        through = not math.isfinite(end_t)
+        relief = math.inf if through else end_t - depth
+        if through:
+            # Where it leaves the part: the bore widens past the relief (into
+            # a recess) or opens into air.
+            for s in np.arange(depth + 0.05, depth + extra + 2.0, 0.05):
+                if not float(np.mean(radii(s)[side])) <= relief_d / 2 + 4 * INSERT_TOL:
+                    relief = s - depth
+                    break
+        if relief < extra - INSERT_TOL and not through:
+            failures.append(f"{label}: its relief hole goes {max(relief, 0):.2f} mm below the cavity, less than "
+                            f"INSERT_M3_RELIEF_EXTRA ({extra:g}) at Ø{relief_d:g}" if relief > 1e-3 else
+                            f"{label}: no relief hole below the cavity (Ø{relief_d:g}, at least {extra:g} deeper)")
+        else:
+            # Its diameter over the INSERT_M3_RELIEF_EXTRA it must reach.
+            reach = min(extra, relief)
+            for s in depth + np.linspace(min(0.2, reach / 4), reach - min(0.2, reach / 4), 4):
+                dr = dia(s)
+                if abs(dr - relief_d) > INSERT_TOL:
+                    failures.append(f"{label}: relief hole Ø{dr:.2f} at {s - depth:.2f} mm below the cavity, not "
+                                    f"Ø{relief_d:g} (INSERT_M3_RELIEF_D) over INSERT_M3_RELIEF_EXTRA ({extra:g})")
+                    break
+        # Material round it: rays out from the wall, and on from the relief's end.
+        thin = math.inf
+        where = None
+        wall_s = list(np.linspace(INSERT_PROBE, depth - INSERT_PROBE, 9))
+        if relief > 1e-3:
+            reach = min(relief, extra + 1.0)
+            wall_s += list(depth + np.linspace(min(0.2, reach / 4), reach - min(0.2, reach / 4), 4))
+        for s in wall_s:
+            r = radii(s)
+            ok = np.isfinite(r)
+            origins = m + a * s + dirs[ok] * (r[ok, None] + 1e-4)
+            t = ray_first(origins, dirs[ok], tris)
+            if len(t) and t.min() < thin:
+                thin, where = float(t.min()), origins[int(np.argmin(t))]
+        if not through:
+            t = ray_first((m + a * (end_t + 1e-4))[None], a, tris)[0]
+            if t < thin:
+                thin, where = t, m + a * end_t
+        if thin < wall - 1e-3:
+            failures.append(f"{label}: {thin:.2f} mm of material round it near {fmt(where)}, less than the "
+                            f"{wall:g} mm minimum (INSERT_M3_WALL)")
+        if not vertical:
+            r_mid = float(np.mean(radii(depth / 2)[side]))
+            r_up = float(ray_first((m + a * depth / 2)[None], u, tris)[0])
+            if r_up < r_mid * math.sqrt(2) - 0.05:
+                failures.append(f"{label}: horizontal as printed but round: it must be a teardrop pointing up")
+    return failures
+
+
+# ----------------------------------------------------------------- markings (task 4.4)
+
+# Every stroke of a marking at least STROKE_MIN wide; an engraving on a bed
+# face at most ENGRAVING_MAX_WIDTH wide. Source: spec, "Markings".
+STROKE_MIN = 0.8
+ENGRAVING_MAX_WIDTH = 3.0
+# An engraving: a planar floor sunk at most this below the faces round it.
+# Source: chosen (design.md: 0.6 mm grooves and inlays).
+ENGRAVING_MAX_DEPTH = 1.2
+# The stroke test opens each marking by a disc of STROKE_MIN on a raster of
+# MARK_RASTER, with exact distances to its outline (narrow_failure): its
+# tolerance is one raster step. Source: chosen.
+MARK_RASTER = 0.025
+
+
+def plane_basis(n: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    return axis_frame(np.asarray(n, dtype=float))
+
+
+def points_in_triangles(pts: np.ndarray, tri2: np.ndarray) -> np.ndarray:
+    """For 2D points, whether each lies in any of the 2D triangles."""
+    inside = np.zeros(len(pts), dtype=bool)
+    for t in tri2:
+        a, b, c = t
+        v0, v1 = c - a, b - a
+        d00, d01, d11 = v0 @ v0, v0 @ v1, v1 @ v1
+        den = d00 * d11 - d01 * d01
+        if abs(den) < 1e-18:
+            continue
+        w = pts - a
+        d02, d12 = w @ v0, w @ v1
+        u = (d11 * d02 - d01 * d12) / den
+        v = (d00 * d12 - d01 * d02) / den
+        inside |= (u >= -1e-9) & (v >= -1e-9) & (u + v <= 1 + 1e-9)
+    return inside
+
+
+def narrow_failure(label: str, tri2: np.ndarray, to3d) -> str | None:
+    """A marking region (its 2D triangles) narrower than STROKE_MIN: the
+    failure, or None. The region is opened by a disc of radius r =
+    STROKE_MIN / 2 on a MARK_RASTER raster: a pixel is kept when it lies
+    within r + MARK_RASTER / 2 of a centre whose exact distance to the
+    outline is at least r - MARK_RASTER / 2. Every stroke narrower than
+    STROKE_MIN - MARK_RASTER therefore fails and every stroke of STROKE_MIN
+    passes (between them the raster decides). A pixel the opening drops is
+    excused only inside the kite it trims at a convex corner that holds the
+    disc (its centre, r/sin(θ/2) along the corner's bisector, a centre as
+    above): the corner, the two points r'/tan(θ/2) along its edges and the
+    point r'/sin(θ/2) along its bisector (r' = r + MARK_RASTER, θ the
+    corner's angle)."""
+    r = STROKE_MIN / 2
+    outline = boundary_segments(np.c_[tri2.reshape(-1, 2), np.zeros(len(tri2) * 3)].reshape(-1, 3, 3))
+    if not len(outline):
+        return None
+    lo, hi = tri2.reshape(-1, 2).min(axis=0), tri2.reshape(-1, 2).max(axis=0)
+    pad = r + 3 * MARK_RASTER
+    xs = np.arange(lo[0] - pad, hi[0] + pad, MARK_RASTER) + MARK_RASTER / 2
+    ys = np.arange(lo[1] - pad, hi[1] + pad, MARK_RASTER) + MARK_RASTER / 2
+    gx, gy = np.meshgrid(xs, ys, indexing="ij")
+    pts = np.c_[gx.ravel(), gy.ravel()]
+    img = points_in_triangles(pts, tri2)
+    dist = np.zeros(len(pts))
+    dist[img] = segment_distances(np.c_[pts[img], np.zeros(int(img.sum()))], outline)
+    centres = (img & (dist >= r - MARK_RASTER / 2)).reshape(gx.shape)
+    rd = (r + MARK_RASTER / 2) / MARK_RASTER
+    n = int(math.ceil(rd))
+    offs = [(a, b) for a in range(-n, n + 1) for b in range(-n, n + 1) if a * a + b * b <= rd * rd]
+    opened = np.zeros_like(centres)
+    for a, b in offs:
+        sx = slice(max(a, 0), centres.shape[0] + min(a, 0))
+        dx = slice(max(-a, 0), centres.shape[0] + min(-a, 0))
+        sy = slice(max(b, 0), centres.shape[1] + min(b, 0))
+        dy = slice(max(-b, 0), centres.shape[1] + min(-b, 0))
+        opened[dx, dy] |= centres[sx, sy]
+    removed = img & ~opened.ravel()
+    if not removed.any():
+        return None
+    rp = pts[removed]
+    excused = np.zeros(len(rp), dtype=bool)
+    ends: dict = {}
+    for sgm in outline:
+        for q, o in ((sgm[0], sgm[1]), (sgm[1], sgm[0])):
+            ends.setdefault(tuple(np.round(q[:2], 5)), []).append(o[:2] - q[:2])
+    rk = r + MARK_RASTER
+    for q, vs in ends.items():
+        if len(vs) != 2:
+            continue
+        u, v = vs[0] / np.linalg.norm(vs[0]), vs[1] / np.linalg.norm(vs[1])
+        theta = math.acos(float(np.clip(u @ v, -1, 1)))
+        bis = u + v
+        if theta > math.pi - 1e-6 or np.linalg.norm(bis) < 1e-9:
+            continue
+        bis /= np.linalg.norm(bis)
+        q = np.array(q)
+        # Convex: just inside the corner, between its two edges, is the region.
+        if not points_in_triangles((q + bis * 0.01)[None], tri2)[0]:
+            continue
+        # Only where a disc of STROKE_MIN fits into the corner: a feature too
+        # small to hold one is narrow, however many corners it has.
+        c0 = q + bis * r / math.sin(theta / 2)
+        if not (points_in_triangles(c0[None], tri2)[0]
+                and segment_distances(np.r_[c0, 0.0][None], outline)[0] >= r - MARK_RASTER / 2 - 1e-9):
+            continue
+        t1, t2 = q + u * rk / math.tan(theta / 2), q + v * rk / math.tan(theta / 2)
+        c = q + bis * rk / math.sin(theta / 2)
+        excused |= points_in_triangles(rp, np.array([[q, t1, c], [q, c, t2]]))
+    rp = rp[~excused]
+    if not len(rp):
+        return None
+    w = 2 * segment_distances(np.c_[rp, np.zeros(len(rp))], outline)
+    worst = rp[int(np.argmax(w))]
+    return (f"{label}: a stroke about {w.max():.1f} mm wide near {fmt(to3d(worst))}, narrower than {STROKE_MIN} mm")
+
+
+def planar_regions(tris: np.ndarray, picked: np.ndarray, n: np.ndarray) -> list[np.ndarray]:
+    """The picked triangles in connected regions of one plane (square to n)."""
+    out = []
+    levels = np.round(tris[picked].mean(axis=1) @ n, 4)
+    idx = np.flatnonzero(picked)
+    for lv in np.unique(levels):
+        sel = np.zeros(len(tris), dtype=bool)
+        sel[idx[levels == lv]] = True
+        out += triangle_regions(tris, sel)
+    return out
+
+
+def check_markings(design: Design) -> list[str]:
+    """Every inlay's strokes (its faces towards the bed) and every
+    engraving's (a planar floor sunk at most ENGRAVING_MAX_DEPTH below all
+    the faces round it, on a face square to the print direction) at least
+    STROKE_MIN wide; an engraving in a bed face at most ENGRAVING_MAX_WIDTH
+    wide."""
+    failures = []
+    for part in design.parts:
+        if part.down is None:
+            continue
+        down = part.down / np.linalg.norm(part.down)
+        for inlay in part.inlays:
+            tris = inlay.mesh.triangles
+            facing = inlay.mesh.face_normals @ down > 1 - 1e-6
+            for region in planar_regions(tris, facing, down):
+                failures += _region_strokes(inlay.name, tris[region], down)
+        tris = part.mesh.triangles
+        normals = part.mesh.face_normals
+        inlay_tris = np.concatenate([i.mesh.triangles for i in part.inlays]) if part.inlays else np.zeros((0, 3, 3))
+        bed = float((tris.reshape(-1, 3) @ down).max())
+        for n in (down, -down):
+            picked = normals @ n > 1 - 1e-6
+            for region in planar_regions(tris, picked, n):
+                rt = tris[region]
+                if len(inlay_tris) and (point_triangle_distances(rt.mean(axis=1), inlay_tris) < ON_FACE).all():
+                    continue  # an inlay's pocket floor
+                level = float(rt[0, 0] @ n)
+                outline = boundary_segments(rt)
+                if not len(outline):
+                    continue
+                e1, e2 = plane_basis(n)
+                mids = outline.mean(axis=1)
+                along = outline[:, 1] - outline[:, 0]
+                side = np.cross(n, along)
+                side /= np.maximum(np.linalg.norm(side, axis=1, keepdims=True), 1e-12)
+                tri2 = np.stack([rt @ e1, rt @ e2], axis=-1)
+                # Just outside each outline edge (whichever side is off the region).
+                cand = np.concatenate([mids + side * 0.1, mids - side * 0.1])
+                off = ~points_in_triangles(np.c_[cand @ e1, cand @ e2], tri2)
+                first = np.where(off[:len(mids)], 0, len(mids)) + np.arange(len(mids))
+                keep = off[first]
+                if not keep.any():
+                    continue
+                out_pts = cand[first[keep]]
+                t = ray_first(out_pts + n * 1000.0, -n, tris)
+                rise = (out_pts @ n + 1000.0 - t) - level
+                if not (np.isfinite(t).all() and (rise > 1e-3).all() and (rise <= ENGRAVING_MAX_DEPTH + 1e-3).all()):
+                    continue
+                failures += _region_strokes(part.name, rt, n, engraving=True)
+                # In a bed face: the faces round it lie on the bed.
+                if n @ down > 0 and np.allclose(out_pts @ n + 1000.0 - t, bed, atol=1e-3):
+                    samples = region_samples(rt)
+                    width = 2 * float(segment_distances(samples, outline).max())
+                    if width > ENGRAVING_MAX_WIDTH + 1e-3:
+                        failures.append(f"{part.name}: an engraving {width:.1f} mm wide on its bed face near "
+                                        f"{fmt(rt.mean(axis=(0, 1)))}, wider than {ENGRAVING_MAX_WIDTH} mm")
+    return failures
+
+
+def _region_strokes(label: str, rt: np.ndarray, n: np.ndarray, engraving: bool = False) -> list[str]:
+    e1, e2 = plane_basis(n)
+    o = rt[0, 0]
+    tri2 = np.stack([(rt - o) @ e1, (rt - o) @ e2], axis=-1)
+    found = narrow_failure(f"{label}{' (an engraving)' if engraving else ''}", tri2,
+                           lambda q: o + q[0] * e1 + q[1] * e2)
+    return [found] if found else []
 
 
 # The table's columns after the name: Value, Status, Source, Read by,
@@ -1145,7 +2506,9 @@ def splitter_failures(held_names) -> list[str]:
             for name in sorted(held_names) if name.startswith(SPLITTER_PREFIX) and name not in SPLITTER_POLARITY]
 
 
-def run_checks(design: Design, measurements: dict, readme: str) -> list[str]:
+def run_checks(design: Design, measurements: dict, readme: str, complete: bool = False) -> list[str]:
+    """Every check on a read design. `complete`: the mount itself, whose
+    route table must be drawn whole once any route is."""
     failures = check_features(design) + check_parts(design) + splitter_failures(design.held)
     if any(p.mesh is None for p in design.parts):
         return failures
@@ -1156,6 +2519,15 @@ def run_checks(design: Design, measurements: dict, readme: str) -> list[str]:
     failures += check_overlaps(design)
     failures += check_overhangs(design)
     failures += check_deck_inserts(design)
+    failures += check_power_panel(design)
+    failures += check_clamp(design)
+    failures += check_routes(design, complete)
+    failures += check_splitters(design)
+    failures += check_bezel(design)
+    failures += check_plunger(design)
+    failures += check_access(design)
+    failures += insert_failures(design)
+    failures += check_markings(design)
     return failures
 
 
@@ -1431,7 +2803,7 @@ def build(write: bool, checks: Path = HERE / "checks.json") -> int:
         design_path, failures = build_design(mitcad, GATE, checks)
         design = read_design(mitcad, design_path, GATE / "meshes")
         measurements = json.loads((HERE / "measurements.json").read_text())
-        failures += run_checks(design, measurements, (HERE / "README.md").read_text())
+        failures += run_checks(design, measurements, (HERE / "README.md").read_text(), complete=True)
         failures += planned_failures(measurements, TASKS_MD.read_text() if TASKS_MD.exists() else None)
         if failures:
             return report(failures)
@@ -1628,6 +3000,70 @@ class TestBadDesigns(unittest.TestCase):
         self.assertFails("cover-budget-tall", "held/box: its top at z 59.80 is above the lid's underside less "
                                               "FIT (59.70)")
 
+    def test_power_panel(self):
+        self.assertPasses("panel")
+        self.assertFails("panel-clip-wall", "power-panel: the wall at the KCD4 cut-out's clip edge is 1.40 mm",
+                         "not KCD4_CLIP_GRIP 1 ± 0.05")
+        self.assertFails("panel-thin", "power-panel: its wall is 1.50 mm", "thinner than WALL (2.4) outside the clip "
+                                       "pocket")
+        self.assertFails("panel-clear-short", "zone/kcd4-clear: 40.00 mm deep behind the panel's inner face at the "
+                                              "cut-out, less than KCD4_CLEAR_DEPTH (47)")
+        self.assertFails("panel-clamp-far", "inlet-clamp: does not cross both zone/route/inlet-pos-to-fuse and "
+                                            "zone/route/inlet-neg-to-minus within 15 mm")
+        self.assertFails("panel-clamp-u", "inlet-clamp: does not cross both")
+        self.assertFails("panel-unguarded", "held/kcd4-switch: a flat plate pressed on the panel at 0°")
+        self.assertFails("panel-ribs", "held/kcd4-switch: a straight edge pressed on the panel")
+        self.assertFalse(any("flat plate" in f for f in failures_of("panel-ribs")))
+
+    def test_routes(self):
+        self.assertPasses("routes")
+        self.assertFails("routes-tx-crossed", "zone/route/link-tx: ends at terminal/j6/14, which is not its terminal",
+                         "zone/route/link-tx: does not reach terminal/j6/13")
+        self.assertFails("routes-pin16-third", "terminal/j6/16: 3 routes end at it (buck-out-neg, link-gnd, sense)")
+        self.assertFails("routes-bend-tight", "zone/route/inlet-neg-to-minus: turns from",
+                         "without room for a 12 AWG bend of inner radius WIRE_12AWG_BEND_R (13.5)")
+        self.assertFails("routes-inline-elsewhere", "held/divider enters zone/route/buck-out-to-j6",
+                         "held/divider: not wholly inside one box of its route zone/route/sense")
+
+    def test_splitters(self):
+        self.assertPasses("splitters")
+        self.assertFails("routes-plus-on-minus", "zone/route/plus-to-buck: a positive route ends at the − splitter")
+        self.assertFails("routes-buck-neg-on-minus", "zone/route/buck-in-neg: ends at the − splitter, which takes only "
+                                                     "the inlet's negative and the servo converter's input")
+        self.assertFails("splitters-low-wall", "held/wago-221-420-minus and held/wago-221-420-plus: no wall at least "
+                                               "as high as the blocks between them")
+        self.assertFails("splitters-unkeyed", "held/wago-221-420-plus: its pocket also seats it turned round",
+                         "held/wago-221-420-minus: its pocket also seats it turned round")
+
+    def test_bezel_plunger_and_access(self):
+        for good in ("bezel", "plunger", "access"):
+            self.assertPasses(good)
+        self.assertFails("bezel-window-small", "cover: hides the screen's active area")
+        self.assertFails("bezel-shallow", "held/ws35-board: its screen is 3.30 mm below the lid's top, less than "
+                                          "BEZEL_DEPTH (4)")
+        self.assertFails("plunger-short", "boot-plunger: meets its stop after 0.30 mm of travel, before it presses")
+        self.assertFails("plunger-rest", "boot-plunger: 0.00 mm from terminal/ws35/boot at rest")
+        self.assertFails("plunger-near-reset", "boot-plunger: its end is 1.00 mm from terminal/ws35/reset")
+        self.assertFails("access-blocked", "block enters zone/access/bridge-5v-disconnect")
+        self.assertFails("access-under", "terminal/bridge-5v-disconnect: under held/ws35-board's footprint")
+
+    def test_insert_cavities(self):
+        self.assertPasses("inserts")
+        self.assertPasses("insert-through")
+        self.assertFails("insert-straight", "zone/insert/top (in block): bottom Ø4.00, not Ø3.90")
+        self.assertFails("insert-thin", "zone/insert/top (in block): 1.60 mm of material round it",
+                         "less than the 2 mm minimum")
+        self.assertFails("insert-no-relief", "zone/insert/top (in block): no relief hole")
+        self.assertFails("insert-chamfer", "zone/insert/top (in block): a chamfer at its mouth")
+        self.assertFails("insert-round", "zone/insert/side (in block): horizontal as printed but round")
+        self.assertFails("insert-undeclared", "zone/screw-insert/top: a screw position that takes an M3 x 4.6 x 4.0 "
+                                              "insert, but no zone/insert/top cavity")
+
+    def test_markings(self):
+        self.assertPasses("markings")
+        self.assertFails("markings-thin", "plate-inlays: a stroke about 0.6 mm wide")
+        self.assertFails("markings-wide", "plate: an engraving 3.5 mm wide on its bed face")
+
     def test_measurement_changed_fails_naming_both_values(self):
         self.assertFails("measurement-changed", "FRAME_FLOOR_Z: the design's parameter is 21 mm, "
                                                 "measurements.json says 20 mm")
@@ -1820,6 +3256,181 @@ class TestUnits(unittest.TestCase):
         pts = np.array([[0, 0, 19], [80, 0, 30]], dtype=float)
         found = keep_clear_failures("low", pts, np.array([[0, 1]]), p)
         self.assertEqual(len(found), 2, found)
+
+    def test_route_table(self):
+        # Every end the table names is a terminal of one block or of a J6 pin
+        # at most twice; every inline part is in one route.
+        self.assertEqual(sorted(INLINE_PARTS), ["held/divider", "held/schottky"])
+        uses: dict = {}
+        for name, r in ROUTES.items():
+            for t in r.ends:
+                if t.startswith("j6/"):
+                    uses.setdefault(t, []).append(name)
+        self.assertTrue(all(len(v) <= J6_MAX_ROUTES for v in uses.values()), uses)
+        self.assertEqual(sorted(n for n, r in ROUTES.items() if MINUS in r.ends), sorted(MINUS_ROUTES))
+        self.assertEqual(end_key("wago-221-420-minus/3"), MINUS)
+
+    @staticmethod
+    def box(lo, hi) -> trimesh.Trimesh:
+        lo, hi = np.asarray(lo, dtype=float), np.asarray(hi, dtype=float)
+        return trimesh.creation.box(bounds=[lo, hi])
+
+    def test_every_route_end(self):
+        # Each run of the table: its ends in a line along x, one box over
+        # them passes; the last end moved to a terminal not its own fails,
+        # naming the route.
+        for name, r in ROUTES.items():
+            for wrong in (False, True):
+                ends = list(r.ends[:-1]) + (["nowhere/x"] if wrong else [r.ends[-1]])
+                terms = {f"terminal/{t}": self.box((10 * i - 1, -1, -1), (10 * i + 1, 1, 1)) for i, t in enumerate(ends)}
+                zone = {f"zone/route/{name}": self.box((-1, -2, -2), (10 * (len(ends) - 1) + 1, 2, 2))}
+                d = Design(Path("x"), [], {"WIRE_12AWG_BEND_R": {"value": 13.5}, "WIRE_12AWG_OD": {"value": 4.5}}, [],
+                           {}, [], [], [], [], zone, terms)
+                found = check_routes(d)
+                if wrong:
+                    self.assertIn(f"zone/route/{name}: ends at terminal/nowhere/x, which is not its terminal "
+                                  f"(its ends: {', '.join(r.ends)})", found)
+                    self.assertIn(f"zone/route/{name}: does not reach terminal/{r.ends[-1]}", found)
+                else:
+                    self.assertEqual(found, [], name)
+
+    def test_heavy_terminal_on_a_side_fails(self):
+        terms = {"terminal/inlet/+": self.box((-1, 0, -1), (1, 2, 1)),
+                 "terminal/fuse/in": self.box((-1, 18, 1), (1, 20, 4))}
+        zone = {"zone/route/inlet-pos-to-fuse": self.box((-3, 0, -3), (3, 40, 3))}
+        d = Design(Path("x"), [], {"WIRE_12AWG_BEND_R": {"value": 13.5}, "WIRE_12AWG_OD": {"value": 4.5}}, [], {}, [],
+                   [], [], [], zone, terms)
+        self.assertEqual(check_routes(d), ["zone/route/inlet-pos-to-fuse: terminal/fuse/in lies on the side of "
+                                           "zone/route/inlet-pos-to-fuse, not at its end: the 12 AWG wire would turn "
+                                           "inside it"])
+
+    def test_access_envelopes(self):
+        part = Part("block", "u", "petg-black", None, [])
+        params = {k: {"value": v} for k, v in (("USB_C_PLUG_LENGTH", 30.0), ("USB_C_PLUG_WIDTH", 12.5),
+                                                 ("USB_C_PLUG_THICKNESS", 7.0))}
+        held = {"held/servo-2040": self.box((-31, -21, 30), (31, 21, 42)),
+                WS35: self.box((-46, -30, 58), (46, 30, 70))}
+        good = {"zone/access/s2040-usbc": self.box((31, -6.25, 32), (61, 6.25, 39)),
+                "zone/access/ws35-usbc": self.box((46, -6.25, 60), (76, 6.25, 67)),
+                "zone/access/ws35-tf": self.box((-40, -45, 62), (-29, -30, 63.5))}
+
+        def run(zones):
+            return check_access(Design(Path("x"), [], params, [part], held, [], [], [], [], zones))
+
+        self.assertEqual(run(good), [])
+        for zone in good:
+            found = run({k: v for k, v in good.items() if k != zone})
+            self.assertEqual(len(found), 1, found)
+            self.assertIn(f"no {zone} envelope", found[0])
+        short = dict(good, **{"zone/access/s2040-usbc": self.box((31, -6.25, 32), (51, 6.25, 39))})
+        self.assertTrue(any(f.startswith("zone/access/s2040-usbc: 20.0 mm long") and "USB-C plug" in f
+                            for f in run(short)))
+        off = dict(good, **{"zone/access/ws35-usbc": self.box((49, -6.25, 60), (79, 6.25, 67))})
+        self.assertTrue(any(f.startswith("zone/access/ws35-usbc: starts 3.00 mm from") for f in run(off)))
+        small = dict(good, **{"zone/access/ws35-tf": self.box((-40, -40, 62), (-29, -30, 63.5))})
+        self.assertTrue(any(f.startswith("zone/access/ws35-tf: 10.0 mm long") and "TF card" in f for f in run(small)))
+        self.assertEqual(check_access(Design(Path("x"), [], params, [], held, [], [], [], [], {})), [])
+
+    def part(self, name, lo, hi) -> Part:
+        mesh = self.box(lo, hi)
+        copy = Copy("", "", np.eye(4), np.array([lo, hi], dtype=float), float(mesh.volume))
+        return Part(name, name, "petg-black", None, [copy], mesh=mesh)
+
+    def test_clamp_within_its_pad_of_each_wire(self):
+        terms = {"terminal/inlet/+": self.box((0, 38, 1), (2, 40, 3)), "terminal/inlet/-": self.box((10, 38, 1), (12, 40, 3))}
+        panel = self.part(PANEL, (-30, 40, 0), (-20, 42, 10))
+        bar = self.part(CLAMP, (-2, 30, 7), (14, 33, 9))
+
+        def found(neg_top):
+            zones = {"zone/route/inlet-pos-to-fuse": self.box((-1, 10, 0), (3, 40, 6)),
+                     "zone/route/inlet-neg-to-minus": self.box((9, 10, 0), (13, 40, neg_top))}
+            return check_clamp(Design(Path("x"), [], {}, [panel, bar], {}, [], [], [], [], zones, terms))
+
+        self.assertEqual(found(6), [])
+        # The bar 1 mm over the + wire's box is 3 mm over the - wire's lower box.
+        self.assertEqual(len(found(4)), 1)
+        # A bar stepped down to the lower wire presses both.
+        step = self.part(CLAMP, (-2, 30, 6), (5, 33, 9))
+        step.mesh = trimesh.util.concatenate([step.mesh, self.box((5, 30, 4), (14, 33, 9))])
+        zones = {"zone/route/inlet-pos-to-fuse": self.box((-1, 10, 0), (3, 40, 6)),
+                 "zone/route/inlet-neg-to-minus": self.box((9, 10, 0), (13, 40, 4))}
+        self.assertEqual(check_clamp(Design(Path("x"), [], {}, [panel, step], {}, [], [], [], [], zones, terms)), [])
+        # A tail longer than the box is wide still leaves along the box's run.
+        long_tails = {"terminal/inlet/+": self.box((0, 34, 1), (2, 40, 3)),
+                      "terminal/inlet/-": self.box((10, 34, 1), (12, 40, 3))}
+        zones = {"zone/route/inlet-pos-to-fuse": self.box((-1, 10, 0), (3, 40, 6)),
+                 "zone/route/inlet-neg-to-minus": self.box((9, 10, 0), (13, 40, 6))}
+        bar = self.part(CLAMP, (-2, 25, 7), (14, 28, 9))
+        self.assertEqual(check_clamp(Design(Path("x"), [], {}, [panel, bar], {}, [], [], [], [], zones, long_tails)), [])
+
+    def test_splitter_wall_up_to_the_taller_block(self):
+        held = {"held/wago-221-420-plus": self.box((0, 0, 0), (10, 10, 10)),
+                "held/wago-221-420-minus": self.box((20, 0, 5), (30, 10, 15))}
+        for z0, h, ok in ((0, 11, False), (0, 16, True), (2.6, 16, False)):
+            # The last: the wall open under its lowest 2.6 mm.
+            wall = self.part("wall", (14, -2, z0), (16, 12, h))
+            found = check_splitters(Design(Path("x"), [], {}, [wall], held, [], [], [], []))
+            self.assertEqual(any("no wall at least as high as the blocks" in f for f in found), not ok, (z0, h, found))
+
+    def test_runs_through_an_inlay(self):
+        # A 0.6 mm inlay flush in a 2.4 mm wall: one 2.4 mm run of material.
+        wall = self.box((0, 0, 0), (10, 10, 1.8)).triangles
+        inlay = self.box((2, 2, 1.8), (8, 8, 2.4)).triangles
+        runs = material_runs(np.array([[5.0, 5.0, 5.0], [1.0, 1.0, 5.0]]), (0, 0, -1), [wall, inlay])
+        self.assertEqual([[(round(a, 6), round(b, 6)) for a, b in r] for r in runs],
+                         [[(2.6, 5.0)], [(3.2, 5.0)]])
+
+    def test_strokes(self):
+        def rects(*rs):
+            tris = []
+            for x0, y0, x1, y1 in rs:
+                tris += [[(x0, y0), (x1, y0), (x1, y1)], [(x0, y0), (x1, y1), (x0, y1)]]
+            return np.array(tris, dtype=float)
+
+        def to3d(q):
+            return np.array([q[0], q[1], 0.0])
+
+        self.assertIsNone(narrow_failure("s", rects((0, 0, 0.8, 10)), to3d))
+        self.assertIsNotNone(narrow_failure("s", rects((0, 0, 0.76, 10)), to3d))
+        self.assertIsNotNone(narrow_failure("s", rects((0, 0, 0.6, 10)), to3d))
+        # An octagonal ring 0.5 mm wide, outer radius 1.6 mm.
+        ang = np.radians(np.arange(0, 360, 45) + 22.5)
+        outer, inner = np.c_[np.cos(ang), np.sin(ang)] * 1.6, np.c_[np.cos(ang), np.sin(ang)] * 1.1
+        ring = np.array([t for k in range(8) for t in ([outer[k], outer[(k + 1) % 8], inner[(k + 1) % 8]],
+                                                       [outer[k], inner[(k + 1) % 8], inner[k]])])
+        self.assertIsNotNone(narrow_failure("s", ring, to3d))
+        # Small features narrower than a stroke everywhere: a dot, a short dash.
+        for small in ((0, 0, 0.3, 0.3), (0, 0, 0.8, 0.5), (0, 0, 0.85, 0.2)):
+            self.assertIsNotNone(narrow_failure("s", rects(small), to3d), small)
+        # Two 2 mm squares joined by a 0.5 mm neck 1.2 mm long, triangulated
+        # as one face (the squares' edges split where the neck meets them).
+        neck = np.array([[(0, 0), (2, 0), (2, 0.75)], [(0, 0), (2, 0.75), (2, 1.25)], [(0, 0), (2, 1.25), (2, 2)],
+                         [(0, 0), (2, 2), (0, 2)], [(2, 0.75), (3.2, 0.75), (3.2, 1.25)],
+                         [(2, 0.75), (3.2, 1.25), (2, 1.25)], [(5.2, 2), (3.2, 2), (3.2, 1.25)],
+                         [(5.2, 2), (3.2, 1.25), (3.2, 0.75)], [(5.2, 2), (3.2, 0.75), (3.2, 0)],
+                         [(5.2, 2), (3.2, 0), (5.2, 0)]], dtype=float)
+        self.assertIsNotNone(narrow_failure("s", neck, to3d))
+        # A 45° stripe 2 mm wide passes, its acute corners apart.
+        c = 2 / math.sqrt(2) * 2
+        stripe = np.array([[(0, 0), (c, 0), (10 + c, 10)], [(0, 0), (10 + c, 10), (10, 10)]], dtype=float)
+        self.assertIsNone(narrow_failure("s", stripe, to3d))
+
+    def test_complete_route_table(self):
+        mesh = trimesh.creation.box(extents=(2, 2, 2))
+        d = Design(Path("x"), [], {}, [], {}, [], [], [], [], {"zone/route/link-tx": mesh})
+        missing = [f for f in check_routes(d, complete=True) if "the run is not drawn" in f]
+        self.assertEqual(len(missing), len(ROUTES) - 1)
+        self.assertFalse(any("the run is not drawn" in f for f in check_routes(d)))
+        self.assertEqual(check_routes(Design(Path("x"), [], {}, [], {}, [], [], [], []), complete=True), [])
+
+    def test_overlap_allowed(self):
+        self.assertTrue(overlap_allowed("held/schottky", "zone/route/buck-out-to-j6/2"))
+        self.assertFalse(overlap_allowed("held/schottky", "zone/route/sense"))
+        self.assertTrue(overlap_allowed("held/kcd4-switch", "zone/kcd4-clear"))
+        self.assertFalse(overlap_allowed("held/buck", "zone/kcd4-clear"))
+        self.assertTrue(overlap_allowed("cover-inlays", "zone/access/ws35-usbc"))
+        self.assertFalse(overlap_allowed("deck", "zone/access/ws35-usbc"))
+        self.assertTrue(overlap_allowed("deck", "zone/insert/a"))
 
     def test_distinct_names(self):
         d = Design(Path("x"), [], {}, [], {}, [], [], [], ["deck: two printed bodies share the name"])

@@ -1,0 +1,757 @@
+[
+ {
+  "comment": "Bad: the divider lies in the buck's output route."
+ },
+ {
+  "cmd": "add_parameter",
+  "name": "FRAME_FLOOR_Z",
+  "value": "20.0 mm",
+  "group": "measurements"
+ },
+ {
+  "cmd": "add_parameter",
+  "name": "KEEP_CLEAR_R",
+  "value": "78.8 mm",
+  "group": "measurements"
+ },
+ {
+  "cmd": "add_parameter",
+  "name": "KEEP_CLEAR_TAB_X",
+  "value": "24.0 mm",
+  "group": "measurements"
+ },
+ {
+  "cmd": "add_parameter",
+  "name": "KEEP_CLEAR_TAB_Y",
+  "value": "79.0 mm",
+  "group": "measurements"
+ },
+ {
+  "cmd": "add_parameter",
+  "name": "WIRE_12AWG_BEND_R",
+  "value": "13.5 mm",
+  "group": "measurements"
+ },
+ {
+  "cmd": "add_parameter",
+  "name": "WIRE_12AWG_OD",
+  "value": "4.5 mm",
+  "group": "measurements"
+ },
+ {
+  "comment": "J6's pins along x at y 0 (pin n at x 3n), the bridge's header pins at y 30, routes as 2 mm lanes between them."
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "construction_plane",
+   "definition": {
+    "type": "offset",
+    "plane": "xy",
+    "distance": 39.0
+   }
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": "F1",
+   "corner": [
+    2.0,
+    -1.0
+   ],
+   "length": 2.0,
+   "width": 2.0,
+   "height": 2.0,
+   "operation": "new_body"
+  }
+ },
+ {
+  "cmd": "rename_body",
+  "uid": "F2.b0",
+  "name": "terminal/j6/1"
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": "F1",
+   "corner": [
+    8.0,
+    -1.0
+   ],
+   "length": 2.0,
+   "width": 2.0,
+   "height": 2.0,
+   "operation": "new_body"
+  }
+ },
+ {
+  "cmd": "rename_body",
+  "uid": "F3.b0",
+  "name": "terminal/j6/3"
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": "F1",
+   "corner": [
+    23.0,
+    -1.0
+   ],
+   "length": 2.0,
+   "width": 2.0,
+   "height": 2.0,
+   "operation": "new_body"
+  }
+ },
+ {
+  "cmd": "rename_body",
+  "uid": "F4.b0",
+  "name": "terminal/j6/8"
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": "F1",
+   "corner": [
+    38.0,
+    -1.0
+   ],
+   "length": 2.0,
+   "width": 2.0,
+   "height": 2.0,
+   "operation": "new_body"
+  }
+ },
+ {
+  "cmd": "rename_body",
+  "uid": "F5.b0",
+  "name": "terminal/j6/13"
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": "F1",
+   "corner": [
+    41.0,
+    -1.0
+   ],
+   "length": 2.0,
+   "width": 2.0,
+   "height": 2.0,
+   "operation": "new_body"
+  }
+ },
+ {
+  "cmd": "rename_body",
+  "uid": "F6.b0",
+  "name": "terminal/j6/14"
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": "F1",
+   "corner": [
+    47.0,
+    -1.0
+   ],
+   "length": 2.0,
+   "width": 2.0,
+   "height": 2.0,
+   "operation": "new_body"
+  }
+ },
+ {
+  "cmd": "rename_body",
+  "uid": "F7.b0",
+  "name": "terminal/j6/16"
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": "F1",
+   "corner": [
+    50.0,
+    -1.0
+   ],
+   "length": 2.0,
+   "width": 2.0,
+   "height": 2.0,
+   "operation": "new_body"
+  }
+ },
+ {
+  "cmd": "rename_body",
+  "uid": "F8.b0",
+  "name": "terminal/j6/17"
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": "F1",
+   "corner": [
+    38.0,
+    29.0
+   ],
+   "length": 2.0,
+   "width": 2.0,
+   "height": 2.0,
+   "operation": "new_body"
+  }
+ },
+ {
+  "cmd": "rename_body",
+  "uid": "F9.b0",
+  "name": "terminal/ws35/gpio17-tx"
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": "F1",
+   "corner": [
+    38.0,
+    -1.0
+   ],
+   "length": 2.0,
+   "width": 32.0,
+   "height": 2.0,
+   "operation": "new_body"
+  }
+ },
+ {
+  "cmd": "rename_body",
+  "uid": "F10.b0",
+  "name": "zone/route/link-tx"
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": "F1",
+   "corner": [
+    41.0,
+    33.0
+   ],
+   "length": 2.0,
+   "width": 2.0,
+   "height": 2.0,
+   "operation": "new_body"
+  }
+ },
+ {
+  "cmd": "rename_body",
+  "uid": "F11.b0",
+  "name": "terminal/ws35/gpio18-rx"
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": "F1",
+   "corner": [
+    41.0,
+    -1.0
+   ],
+   "length": 2.0,
+   "width": 36.0,
+   "height": 2.0,
+   "operation": "new_body"
+  }
+ },
+ {
+  "cmd": "rename_body",
+  "uid": "F12.b0",
+  "name": "zone/route/link-rx"
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": "F1",
+   "corner": [
+    47.0,
+    29.0
+   ],
+   "length": 2.0,
+   "width": 2.0,
+   "height": 2.0,
+   "operation": "new_body"
+  }
+ },
+ {
+  "cmd": "rename_body",
+  "uid": "F13.b0",
+  "name": "terminal/ws35/gnd"
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": "F1",
+   "corner": [
+    47.0,
+    -1.0
+   ],
+   "length": 2.0,
+   "width": 32.0,
+   "height": 2.0,
+   "operation": "new_body"
+  }
+ },
+ {
+  "cmd": "rename_body",
+  "uid": "F14.b0",
+  "name": "zone/route/link-gnd"
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": "F1",
+   "corner": [
+    35.0,
+    -27.0
+   ],
+   "length": 2.0,
+   "width": 2.0,
+   "height": 2.0,
+   "operation": "new_body"
+  }
+ },
+ {
+  "cmd": "rename_body",
+  "uid": "F15.b0",
+  "name": "terminal/wago-221-420-plus"
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": "F1",
+   "corner": [
+    23.0,
+    -21.0
+   ],
+   "length": 2.0,
+   "width": 22.0,
+   "height": 2.0,
+   "operation": "new_body"
+  }
+ },
+ {
+  "cmd": "rename_body",
+  "uid": "F16.b0",
+  "name": "zone/route/sense/1"
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": "F1",
+   "corner": [
+    23.0,
+    -21.0
+   ],
+   "length": 26.0,
+   "width": 2.0,
+   "height": 2.0,
+   "operation": "new_body"
+  }
+ },
+ {
+  "cmd": "rename_body",
+  "uid": "F17.b0",
+  "name": "zone/route/sense/2"
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": "F1",
+   "corner": [
+    47.0,
+    -21.0
+   ],
+   "length": 2.0,
+   "width": 22.0,
+   "height": 2.0,
+   "operation": "new_body"
+  }
+ },
+ {
+  "cmd": "rename_body",
+  "uid": "F18.b0",
+  "name": "zone/route/sense/3"
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": "F1",
+   "corner": [
+    35.0,
+    -27.0
+   ],
+   "length": 2.0,
+   "width": 8.0,
+   "height": 2.0,
+   "operation": "new_body"
+  }
+ },
+ {
+  "cmd": "rename_body",
+  "uid": "F19.b0",
+  "name": "zone/route/sense/4"
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": "F1",
+   "corner": [
+    50.0,
+    29.0
+   ],
+   "length": 2.0,
+   "width": 2.0,
+   "height": 2.0,
+   "operation": "new_body"
+  }
+ },
+ {
+  "cmd": "rename_body",
+  "uid": "F20.b0",
+  "name": "terminal/buck/out+"
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": "F1",
+   "corner": [
+    50.0,
+    -1.0
+   ],
+   "length": 2.0,
+   "width": 32.0,
+   "height": 2.0,
+   "operation": "new_body"
+  }
+ },
+ {
+  "cmd": "rename_body",
+  "uid": "F21.b0",
+  "name": "zone/route/buck-out-to-j6"
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "construction_plane",
+   "definition": {
+    "type": "offset",
+    "plane": "xy",
+    "distance": 39.5
+   }
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": "F22",
+   "corner": [
+    50.5,
+    10.0
+   ],
+   "length": 1.0,
+   "width": 5.0,
+   "height": 1.0,
+   "operation": "new_body"
+  }
+ },
+ {
+  "cmd": "rename_body",
+  "uid": "F23.b0",
+  "name": "held/schottky"
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": "F22",
+   "corner": [
+    50.5,
+    18.0
+   ],
+   "length": 1.0,
+   "width": 5.0,
+   "height": 1.0,
+   "operation": "new_body"
+  }
+ },
+ {
+  "cmd": "rename_body",
+  "uid": "F24.b0",
+  "name": "held/divider"
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": "F1",
+   "corner": [
+    2.0,
+    -31.0
+   ],
+   "length": 2.0,
+   "width": 2.0,
+   "height": 2.0,
+   "operation": "new_body"
+  }
+ },
+ {
+  "cmd": "rename_body",
+  "uid": "F25.b0",
+  "name": "terminal/buck/in-"
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": "F1",
+   "corner": [
+    2.0,
+    -31.0
+   ],
+   "length": 2.0,
+   "width": 32.0,
+   "height": 2.0,
+   "operation": "new_body"
+  }
+ },
+ {
+  "cmd": "rename_body",
+  "uid": "F26.b0",
+  "name": "zone/route/buck-in-neg"
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": "F1",
+   "corner": [
+    8.0,
+    -31.0
+   ],
+   "length": 2.0,
+   "width": 2.0,
+   "height": 2.0,
+   "operation": "new_body"
+  }
+ },
+ {
+  "cmd": "rename_body",
+  "uid": "F27.b0",
+  "name": "terminal/buck/out-"
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": "F1",
+   "corner": [
+    8.0,
+    -31.0
+   ],
+   "length": 2.0,
+   "width": 32.0,
+   "height": 2.0,
+   "operation": "new_body"
+  }
+ },
+ {
+  "cmd": "rename_body",
+  "uid": "F28.b0",
+  "name": "zone/route/buck-out-neg"
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": "F1",
+   "corner": [
+    59.0,
+    -11.0
+   ],
+   "length": 2.0,
+   "width": 2.0,
+   "height": 2.0,
+   "operation": "new_body"
+  }
+ },
+ {
+  "cmd": "rename_body",
+  "uid": "F29.b0",
+  "name": "terminal/buck/in+"
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": "F1",
+   "corner": [
+    35.0,
+    -27.0
+   ],
+   "length": 2.0,
+   "width": 2.0,
+   "height": 2.0,
+   "operation": "new_body"
+  }
+ },
+ {
+  "cmd": "rename_body",
+  "uid": "F30.b0",
+  "name": "zone/route/plus-to-buck/1"
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": "F1",
+   "corner": [
+    35.0,
+    -27.0
+   ],
+   "length": 26.0,
+   "width": 2.0,
+   "height": 2.0,
+   "operation": "new_body"
+  }
+ },
+ {
+  "cmd": "rename_body",
+  "uid": "F31.b0",
+  "name": "zone/route/plus-to-buck/2"
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": "F1",
+   "corner": [
+    59.0,
+    -27.0
+   ],
+   "length": 2.0,
+   "width": 18.0,
+   "height": 2.0,
+   "operation": "new_body"
+  }
+ },
+ {
+  "cmd": "rename_body",
+  "uid": "F32.b0",
+  "name": "zone/route/plus-to-buck/3"
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": "F1",
+   "corner": [
+    -41.0,
+    28.0
+   ],
+   "length": 2.0,
+   "width": 2.0,
+   "height": 2.0,
+   "operation": "new_body"
+  }
+ },
+ {
+  "cmd": "rename_body",
+  "uid": "F33.b0",
+  "name": "terminal/inlet/-"
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": "F1",
+   "corner": [
+    -8.0,
+    -6.0
+   ],
+   "length": 2.0,
+   "width": 2.0,
+   "height": 2.0,
+   "operation": "new_body"
+  }
+ },
+ {
+  "cmd": "rename_body",
+  "uid": "F34.b0",
+  "name": "terminal/wago-221-420-minus/1"
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "construction_plane",
+   "definition": {
+    "type": "offset",
+    "plane": "xy",
+    "distance": 37.0
+   }
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": "F35",
+   "corner": [
+    -45.0,
+    -10.0
+   ],
+   "length": 10.0,
+   "width": 40.0,
+   "height": 6.0,
+   "operation": "new_body"
+  }
+ },
+ {
+  "cmd": "rename_body",
+  "uid": "F36.b0",
+  "name": "zone/route/inlet-neg-to-minus/1"
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": "F35",
+   "corner": [
+    -45.0,
+    -10.0
+   ],
+   "length": 40.0,
+   "width": 10.0,
+   "height": 6.0,
+   "operation": "new_body"
+  }
+ },
+ {
+  "cmd": "rename_body",
+  "uid": "F37.b0",
+  "name": "zone/route/inlet-neg-to-minus/2"
+ }
+]
