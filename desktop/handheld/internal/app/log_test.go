@@ -406,6 +406,39 @@ func TestNoLogWithoutLogDirOrWhenOff(t *testing.T) {
 	}
 }
 
+// The settings screen's log folder does not depend on logging being on.
+func TestLogFolder(t *testing.T) {
+	for _, c := range []struct {
+		cfg  Config
+		env  string
+		want string
+	}{
+		{Config{Addr: "127.0.0.1:9"}, "", ""},
+		{Config{Addr: "127.0.0.1:9", LogDir: "/tmp/l"}, "", "/tmp/l"},
+		{Config{Device: true}, "", "/mnt/SDCARD/Spooder/logs"},
+		{Config{Device: true}, "/mnt/card2", "/mnt/card2/Spooder/logs"},
+		{Config{Device: true, LogDir: "/x"}, "/mnt/card2", "/x"},
+	} {
+		getenv := func(string) string { return c.env }
+		if got := LogFolder(c.cfg, getenv); got != c.want {
+			t.Errorf("%+v, SDCARD_PATH %q: %q, want %q", c.cfg, c.env, got, c.want)
+		}
+	}
+}
+
+// The drive screen's model carries the log's state: closed (no chip) while
+// logging is off, recording with its name once the file is open.
+func TestScreenShowsTheLogState(t *testing.T) {
+	r := newRig(t)
+	if st := r.a.Screen(r.now).Log; st.State != recorder.Closed {
+		t.Fatalf("logging off: %+v", st)
+	}
+	_, rec := r.logged()
+	if st := r.a.Screen(r.now).Log; st.State != recorder.Recording || st.Name != rec.Status().Name || st.Name == "" {
+		t.Fatalf("logging: %+v", st)
+	}
+}
+
 // A session closed before it runs sends nothing and opens no log.
 func TestSessionClosedBeforeRunOpensNoLog(t *testing.T) {
 	bridge, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})

@@ -101,11 +101,19 @@ func logDir(cfg Config, sys System) string {
 	if sys.LogFS == nil || (sys.PakDir != "" && !recorder.SettingIn(sys.PakDir).On()) {
 		return ""
 	}
+	return LogFolder(cfg, sys.Getenv)
+}
+
+// LogFolder is where the run's session logs go whether logging is on or
+// off (the settings screen counts and deletes them there): --log-dir when
+// given, else on the device Spooder/logs on the card, else none ("").
+// getenv may be nil.
+func LogFolder(cfg Config, getenv func(string) string) string {
 	switch {
 	case cfg.LogDir != "":
 		return cfg.LogDir
 	case cfg.Device:
-		return recorder.DeviceDir(sys.Getenv)
+		return recorder.DeviceDir(getenv)
 	}
 	return ""
 }
@@ -169,6 +177,17 @@ func Start(ctx context.Context, cfg Config, sys System) (*Session, error) {
 		s.App.setNotice("%s", s.Notice)
 	}
 	return s, nil
+}
+
+// Network is the bridge's network the session started on, "" off the
+// device (no network check).
+func (s *Session) Network() string {
+	if s.App == nil {
+		return ""
+	}
+	s.App.mu.Lock()
+	defer s.App.mu.Unlock()
+	return s.App.network
 }
 
 // Run opens the session log when logging is on, then sends until ctx ends

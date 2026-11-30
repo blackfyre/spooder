@@ -11,6 +11,7 @@ import (
 
 	"github.com/blackfyre/spooder/desktop/handheld/internal/app"
 	"github.com/blackfyre/spooder/desktop/handheld/internal/padmap"
+	"github.com/blackfyre/spooder/desktop/handheld/internal/recorder"
 	"github.com/blackfyre/spooder/desktop/handheld/internal/supplyband"
 	"github.com/blackfyre/spooder/desktop/internal/ui/fonts/files"
 )
@@ -617,13 +618,34 @@ func (s *screen) header(sc app.Screen) {
 	}
 	sigDot := signalTone(sc.Link.SignalKnown, sc.Link.SignalDBm)
 	chips := []chipSpec{linkChip, {signal, colChip, colText, &sigDot}, estop}
+	logAt := -1 // the log chip's index, shortened to fit
+	if text, dot, ok := logChip(sc.Log); ok {
+		chips = append([]chipSpec{{text, colChip, colText, &dot}}, chips...)
+		logAt = 0
+	}
 	if !sc.SoundOn {
 		// Select + B switched the sound feedback off.
 		chips = append([]chipSpec{{"SOUND OFF", colChip, colMuted, nil}}, chips...)
+		if logAt >= 0 {
+			logAt++
+		}
 	}
 	if sc.Robot.Have && sc.Robot.Simulated {
 		// Bench simulation, on both pages: no servo moves.
 		chips = append([]chipSpec{{"SIM", colWarn, colOnStatus, nil}}, chips...)
+		if logAt >= 0 {
+			logAt++
+		}
+	}
+	if logAt >= 0 {
+		// A stopped log's reason is shortened to leave the title its room.
+		room := l.w - l.left - l.gap(margin) - s.titleWidth() - l.gap(24)
+		for i, c := range chips {
+			if i != logAt {
+				room -= s.chipWidth(c.text, c.dot != nil) + l.gap(10)
+			}
+		}
+		chips[logAt].text = s.fitChip(chips[logAt].text, true, room)
 	}
 	x := l.w - l.gap(margin)
 	for i := len(chips) - 1; i >= 0; i-- {
@@ -633,6 +655,46 @@ func (s *screen) header(sc app.Screen) {
 		x -= l.gap(10)
 	}
 }
+
+// logChip is the header's session log chip (openspec change
+// handheld-session-log): LOG while a log is recorded (its dot muted while
+// the file is made), LOG STOPPED and the reason when a problem stopped it or
+// kept it from starting, and none while logging is off (or closed).
+func logChip(st recorder.Status) (text string, dot sdl.Color, ok bool) {
+	switch st.State {
+	case recorder.Opening:
+		return "LOG", colMuted, true
+	case recorder.Recording:
+		return "LOG", colOk, true
+	case recorder.Stopped:
+		text = "LOG STOPPED"
+		if st.Reason != "" {
+			text += " · " + strings.ToUpper(st.Reason)
+		}
+		return text, colWarn, true
+	}
+	return "", sdl.Color{}, false
+}
+
+// fitChip shortens a chip's text with an ellipsis until the chip is at most
+// width wide.
+func (s *screen) fitChip(text string, dot bool, width int32) string {
+	if s.chipWidth(text, dot) <= width {
+		return text
+	}
+	r := []rune(text)
+	for len(r) > 0 {
+		r = r[:len(r)-1]
+		cut := strings.TrimRight(string(r), " ·:,") + "…"
+		if s.chipWidth(cut, dot) <= width {
+			return cut
+		}
+	}
+	return ""
+}
+
+// titleWidth is the width of "Spooder." in the header.
+func (s *screen) titleWidth() int32 { return textWidth(s.f.title, "Spooder.") }
 
 // title draws "Spooder." with the orange full stop at the header's left, on
 // the drive screen and the start screen alike.

@@ -11,7 +11,10 @@ import (
 	"github.com/veandco/go-sdl2/ttf"
 
 	"github.com/blackfyre/spooder/desktop/handheld/internal/app"
+	"github.com/blackfyre/spooder/desktop/handheld/internal/feedback"
 	"github.com/blackfyre/spooder/desktop/handheld/internal/padmap"
+	"github.com/blackfyre/spooder/desktop/handheld/internal/recorder"
+	"github.com/blackfyre/spooder/desktop/handheld/internal/settings"
 	"github.com/blackfyre/spooder/desktop/handheld/internal/supplyband"
 	"github.com/blackfyre/spooder/desktop/internal/legview"
 )
@@ -141,7 +144,7 @@ func TestLayoutFitsTheDevice(t *testing.T) {
 
 	// The header's chips and the title share the width, with the widest
 	// link chip.
-	chips := s.chipWidth("SOUND OFF", false) + s.chipWidth("SIM", false) + s.chipWidth("OFF NETWORK", true) + s.chipWidth("-100 DBM", true) + s.chipWidth("E-STOP OFF", false) + 4*l.gap(10)
+	chips := s.chipWidth("SOUND OFF", false) + s.chipWidth("SIM", false) + s.chipWidth("LOG", true) + s.chipWidth("OFF NETWORK", true) + s.chipWidth("-100 DBM", true) + s.chipWidth("E-STOP OFF", false) + 5*l.gap(10)
 	if title := textWidth(f.title, "Spooder."); l.left+title+l.gap(20) > l.w-l.gap(margin)-chips {
 		t.Errorf("the title (%d) and the chips (%d) overlap", title, chips)
 	}
@@ -152,6 +155,84 @@ func TestLayoutFitsTheDevice(t *testing.T) {
 	room := l.colW - 2*l.gap(panelPad) - trackedWidth(f.micro, "NOTICE  ", trackMicro)
 	if w := textWidth(f.micro, notice); w > room {
 		t.Errorf("the rejoin notice is %d wide, the line %d (from %d)", w, room, ix)
+	}
+}
+
+// The log chip: recording, stopped with its reason, none while logging is
+// off (openspec change handheld-session-log).
+func TestLogChip(t *testing.T) {
+	for _, c := range []struct {
+		st   recorder.Status
+		text string
+		dot  sdl.Color
+		ok   bool
+	}{
+		{recorder.Status{State: recorder.Closed}, "", sdl.Color{}, false},
+		{recorder.Status{State: recorder.Opening}, "LOG", colMuted, true},
+		{recorder.Status{State: recorder.Recording, Name: "handheld-000042.splog"}, "LOG", colOk, true},
+		{recorder.Status{State: recorder.Stopped, Reason: "card full"}, "LOG STOPPED · CARD FULL", colWarn, true},
+	} {
+		text, dot, ok := logChip(c.st)
+		if text != c.text || dot != c.dot || ok != c.ok {
+			t.Errorf("%+v: %q %v %v, want %q %v %v", c.st, text, dot, ok, c.text, c.dot, c.ok)
+		}
+	}
+}
+
+// With every other chip shown, a stopped log's chip still shows LOG
+// STOPPED, its reason shortened to leave the title its room.
+func TestStoppedLogChipFitsTheHeader(t *testing.T) {
+	f := testFonts(t)
+	l := newLayout(1280, 720, f)
+	s := &screen{f: f, l: l}
+	others := s.chipWidth("SOUND OFF", false) + s.chipWidth("SIM", false) + s.chipWidth("OFF NETWORK", true) + s.chipWidth("-100 DBM", true) + s.chipWidth("E-STOP OFF", false) + 5*l.gap(10)
+	room := l.w - l.left - l.gap(margin) - s.titleWidth() - l.gap(24) - others
+	text, _, _ := logChip(recorder.Status{State: recorder.Stopped, Reason: "create /mnt/SDCARD/Spooder/logs/handheld-000042.splog: input/output error"})
+	got := s.fitChip(text, true, room)
+	if !strings.HasPrefix(got, "LOG STOPPED") || !strings.HasSuffix(got, "…") {
+		t.Fatalf("shortened to %q in %d", got, room)
+	}
+	if w := s.chipWidth(got, true); w > room {
+		t.Fatalf("%q is %d wide, the room %d", got, w, room)
+	}
+	if short := s.fitChip("LOG STOPPED · CARD FULL", true, room); short != "LOG STOPPED · CARD FULL" {
+		t.Errorf("card full shortened to %q", short)
+	}
+}
+
+// The settings screen's rows, the log folder and a notice fit its panel,
+// and its keys and the start screen's fit across the screen.
+func TestSettingsScreenFits(t *testing.T) {
+	f := testFonts(t)
+	l := newLayout(1280, 720, f)
+	s := &screen{f: f, l: l}
+	_, y, _, h, iw := l.startPanel()
+	top := y + l.gap(panelPad) + l.microH + l.gap(kickerGap)
+	rows := top + 3*(l.settingsRowH()+l.gap(8))
+	if bottom := y + h - l.gap(panelPad) - 2*l.microH - l.gap(12); rows > bottom {
+		t.Errorf("the rows end at %d, the folder and notice lines start at %d", rows, bottom)
+	}
+	labelW, valueW := l.gap(260), iw-l.gap(24)-l.gap(260)-l.gap(16)
+	for _, label := range []string{"LOGGING", "SOUND", "DELETE LOGS"} {
+		if w := trackedWidth(f.micro, label, trackMicro); w > labelW-l.gap(16) {
+			t.Errorf("label %s is %d wide, room %d", label, w, labelW)
+		}
+	}
+	if v := "Press A again to delete 999 logs · 999 MB"; textWidth(f.value, v) > valueW {
+		t.Errorf("%q is wider than %d", v, valueW)
+	}
+	m := settings.New(recorder.SettingIn(t.TempDir()), feedback.SettingIn(t.TempDir()), "")
+	for _, keys := range [][]footKey{failedKeys, readyKeys, settingsKeys(m, time.Now())} {
+		x := l.left
+		for i, k := range keys {
+			if i > 0 {
+				x += l.gap(28)
+			}
+			x += s.keycapWidth(k.k.label) + l.gap(10) + trackedWidth(f.micro, k.does, trackLabel)
+		}
+		if x > l.w-l.gap(margin) {
+			t.Errorf("keys %v end at %d", keys, x)
+		}
 	}
 }
 

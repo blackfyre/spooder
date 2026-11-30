@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/blackfyre/spooder/desktop/handheld/internal/padmap"
+	"github.com/blackfyre/spooder/desktop/handheld/internal/recorder"
 	"github.com/blackfyre/spooder/desktop/handheld/internal/supplyband"
 	"github.com/blackfyre/spooder/desktop/internal/legview"
 	"github.com/blackfyre/spooder/desktop/internal/protocol"
@@ -97,6 +98,9 @@ type Screen struct {
 	DriveView bool
 	// SoundOn is the pak's sound feedback toggle (Select + B).
 	SoundOn bool
+	// Log is the session log's state (openspec change
+	// handheld-session-log): Closed while logging is off.
+	Log recorder.Status
 }
 
 func strideName(s padmap.StrideMode) string {
@@ -127,7 +131,9 @@ func (a *App) Screen(now time.Time) Screen {
 	}
 	signalKnown, signalDBm := a.signalKnown, a.signalDBm
 	offNetwork, network, nowOn := a.offNetwork, a.network, a.nowOn
+	rec := a.rec
 	a.mu.Unlock()
+	sc.Log = rec.Status()
 
 	sc.Requested = Requested{
 		Mode:       session.RequestedMode(d.Mode).String(),

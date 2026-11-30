@@ -28,6 +28,10 @@ import (
 	"github.com/veandco/go-sdl2/sdl"
 
 	"github.com/blackfyre/spooder/desktop/handheld/internal/app"
+	"github.com/blackfyre/spooder/desktop/handheld/internal/feedback"
+	"github.com/blackfyre/spooder/desktop/handheld/internal/padmap"
+	"github.com/blackfyre/spooder/desktop/handheld/internal/recorder"
+	"github.com/blackfyre/spooder/desktop/handheld/internal/settings"
 )
 
 // SDL wants its video and event calls on the thread that initialised it.
@@ -87,7 +91,7 @@ func run() int {
 	}
 	defer scr.close()
 
-	s, ok := join(ctx, cfg, scr)
+	s, held, ok := join(ctx, cfg, scr)
 	if !ok {
 		return 1
 	}
@@ -95,8 +99,7 @@ func run() int {
 	defer session.close()
 	current.Store(s.App)
 
-	runErr := make(chan error, 1)
-	go func() { runErr <- s.Run(ctx) }()
+	runErr := startDriving(ctx, s, held)
 	drive(s.App, runErr, scr)
 	// drive returns once the run has ended; Run's error was taken there.
 	if ctx.Err() != nil {
@@ -147,9 +150,15 @@ func (h *sessionHolder) close() {
 // powerButton is gabagool's power-button hook (the patched gabagool,
 // design D5). While the app drives, the press starts a leave, which runs
 // the suspend script or the power-off command once Sleep is confirmed.
-// Before driving starts (the join message) there is nothing to protect, so
-// the press acts at once, as unpatched gabagool would.
+// Before driving starts (the start and settings screens) nothing is held,
+// so the press acts at once, as unpatched gabagool would, and the screen
+// shows as it was after a resume.
 func powerButton(current *atomic.Pointer[app.App], long bool) {
+	pressPower(current, long, runCommand)
+}
+
+// pressPower is powerButton with the command runner given.
+func pressPower(current *atomic.Pointer[app.App], long bool, run func(string) error) {
 	act, command := app.ActionSuspend, app.SuspendScript
 	if long {
 		act, command = app.ActionPowerOff, app.PowerOffCommand
@@ -158,53 +167,77 @@ func powerButton(current *atomic.Pointer[app.App], long bool) {
 		a.Press(act, time.Now())
 		return
 	}
-	if err := exec.Command(command).Run(); err != nil {
+	if err := run(command); err != nil {
 		fmt.Fprintf(os.Stderr, "spooder-handheld: %s: %v\n", command, err)
 	}
 }
 
-// join starts the run on the start screen (handheld-start-screen): the
-// check under way, then the join message (or any other start-up error) with
-// retry and quit, until the start succeeds or the user quits.
-func join(ctx context.Context, cfg app.Config, scr *screen) (*app.Session, bool) {
-	pad := newPad()
-	defer pad.close()
-	for {
-		scr.start(checkingPage(cfg.Device, cfg.Addr), 0)
-		s, err := app.Start(ctx, cfg, app.OS())
-		if err == nil {
-			return s, true
-		}
-		if ctx.Err() != nil {
-			return nil, false
-		}
-		if !failed(ctx, scr, pad, failedPage(err)) {
-			return nil, false
-		}
-	}
+func runCommand(name string) error { return exec.Command(name).Run() }
+
+// startDriving starts the run on s with held, the controls held as driving
+// starts (the A that started it among them), set before the first step so
+// the mapping ignores them until released (padmap.Handheld.Begin). Run's
+// error arrives on the channel.
+func startDriving(ctx context.Context, s *app.Session, held padmap.Controls) <-chan error {
+	s.App.SetControls(held)
+	runErr := make(chan error, 1)
+	go func() { runErr <- s.Run(ctx) }()
+	return runErr
 }
 
-// failed shows a failed start until the user retries (true) or quits, or
-// the run's context ends (false).
-func failed(ctx context.Context, scr *screen, pad *pad, page startPage) bool {
+// join runs the start screen (handheld-start-screen, handheld-session-log
+// design D6): the check under way, then the join message, another start-up
+// error or the ready state, and the settings screen, until A in the ready
+// state passes the check again on the network it names (the session to
+// drive, with the controls held then) or the user quits or the run's
+// context ends (false).
+func join(ctx context.Context, cfg app.Config, scr *screen) (*app.Session, padmap.Controls, bool) {
+	pad := newPad()
+	defer pad.close()
+	sys := app.OS()
+	m := newStartModel(cfg.Device, cfg.Addr, func() *settings.Model { return openSettings(cfg, sys) })
+	flow := &startFlow{m: m, start: func(ctx context.Context) (*app.Session, error) { return app.Start(ctx, cfg, sys) }}
+	checking := func() { scr.start(m.view(), 0) }
+	checking()
+	s, done := flow.check(ctx)
 	var lastDraw time.Time
-	for ctx.Err() == nil {
-		for ev := sdl.PollEvent(); ev != nil; ev = sdl.PollEvent() {
+	for !done && ctx.Err() == nil {
+		for ev := sdl.PollEvent(); ev != nil && !done; ev = sdl.PollEvent() {
 			pad.event(ev) // reopens the controller when one is added or removed
-			switch startEvent(ev) {
-			case startRetry:
-				return true
-			case startQuit:
-				return false
+			if in := startEvent(ev); in != inNone {
+				s, done = flow.apply(ctx, startEv{in: in, now: time.Now()}, checking)
 			}
+		}
+		if done {
+			break
 		}
 		if now := time.Now(); now.Sub(lastDraw) >= drawPeriod {
 			lastDraw = now
-			scr.start(page, pad.controls().Buttons)
+			held := pad.controls().Buttons
+			if m.state == startSettings {
+				m.settings.Tick(now)
+				scr.settingsScreen(m.settings, now, held)
+			} else {
+				scr.start(m.view(), held)
+			}
 		}
 		sdl.Delay(uint32(pollPeriod / time.Millisecond))
 	}
-	return false
+	if s == nil || ctx.Err() != nil {
+		if s != nil {
+			_ = flow.close(s) // reported by close; launch.sh restores again
+		}
+		flow.release() // a session whose close failed: one more try
+		return nil, padmap.Controls{}, false
+	}
+	return s, pad.controls(), true
+}
+
+// openSettings is the settings screen's model: the kept logging and sound
+// settings beside the binary and the run's log folder.
+func openSettings(cfg app.Config, sys app.System) *settings.Model {
+	dir := sys.PakDir
+	return settings.New(recorder.SettingIn(dir), feedback.SettingIn(dir), app.LogFolder(cfg, sys.Getenv))
 }
 
 // drive is the main thread's loop while the app drives: it polls SDL for

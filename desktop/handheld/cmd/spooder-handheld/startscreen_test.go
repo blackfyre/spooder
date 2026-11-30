@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -52,18 +53,33 @@ func TestJoinMessageFitsTheStartPanel(t *testing.T) {
 }
 
 func TestFailedPageKicker(t *testing.T) {
-	if p := failedPage(&wlan.NotJoinedError{}); p.kicker != "JOIN" || p.checking {
+	if p := failedPage(&wlan.NotJoinedError{}); p.kicker != "JOIN" || p.checking || !slices.Equal(p.keys, failedKeys) {
 		t.Errorf("join message: %+v", p)
 	}
 	if p := failedPage(errors.New("dial udp: no route")); p.kicker != "START" || p.message != "dial udp: no route" {
 		t.Errorf("other error: %+v", p)
 	}
-	if p := checkingPage(true, ""); !p.checking || p.kicker != "JOIN" {
+	if p := checkingPage(true, ""); !p.checking || p.kicker != "JOIN" || len(p.keys) != 0 {
 		t.Errorf("checking on the device: %+v", p)
+	}
+	if p := readyPage(true, "spooder-drive-1a2b", "192.168.4.1:52040"); p.kicker != "READY" || !strings.Contains(p.message, "spooder-drive-1a2b") || !slices.Equal(p.keys, readyKeys) {
+		t.Errorf("ready on the device: %+v", p)
+	}
+	if p := readyPage(false, "", "127.0.0.1:52040"); !strings.Contains(p.message, "127.0.0.1:52040") {
+		t.Errorf("ready off the device: %+v", p)
+	}
+	// The keycaps: A DRIVE (or RETRY), X SETTINGS, B QUIT.
+	var does []string
+	for _, k := range readyKeys {
+		does = append(does, k.k.label+" "+k.does)
+	}
+	if got := strings.Join(does, ", "); got != "A DRIVE, X SETTINGS, B QUIT" {
+		t.Errorf("ready keys %s", got)
 	}
 }
 
-// Presses act, releases do not (design D3); the TrimUI's A is SDL's B.
+// Presses act, releases and repeats do not (design D6); the TrimUI's A is
+// SDL's B, its X SDL's Y.
 func TestStartEvent(t *testing.T) {
 	button := func(typ uint32, b sdl.GameControllerButton) sdl.Event {
 		return &sdl.ControllerButtonEvent{Type: typ, Button: uint8(b)}
@@ -74,17 +90,25 @@ func TestStartEvent(t *testing.T) {
 	for _, c := range []struct {
 		name string
 		ev   sdl.Event
-		want startAction
+		want startInput
 	}{
-		{"A pressed", button(sdl.CONTROLLERBUTTONDOWN, sdl.CONTROLLER_BUTTON_B), startRetry},
-		{"A released", button(sdl.CONTROLLERBUTTONUP, sdl.CONTROLLER_BUTTON_B), startNone},
-		{"B pressed", button(sdl.CONTROLLERBUTTONDOWN, sdl.CONTROLLER_BUTTON_A), startQuit},
-		{"Menu pressed", button(sdl.CONTROLLERBUTTONDOWN, menuButton), startQuit},
-		{"Y pressed", button(sdl.CONTROLLERBUTTONDOWN, sdl.CONTROLLER_BUTTON_X), startNone},
-		{"Enter", key(sdl.K_RETURN, 0), startRetry},
-		{"Enter repeating", key(sdl.K_RETURN, 1), startNone},
-		{"Escape", key(sdl.K_ESCAPE, 0), startQuit},
-		{"window closed", &sdl.QuitEvent{Type: sdl.QUIT}, startQuit},
+		{"A pressed", button(sdl.CONTROLLERBUTTONDOWN, sdl.CONTROLLER_BUTTON_B), inA},
+		{"A released", button(sdl.CONTROLLERBUTTONUP, sdl.CONTROLLER_BUTTON_B), inNone},
+		{"B pressed", button(sdl.CONTROLLERBUTTONDOWN, sdl.CONTROLLER_BUTTON_A), inB},
+		{"B released", button(sdl.CONTROLLERBUTTONUP, sdl.CONTROLLER_BUTTON_A), inNone},
+		{"X pressed", button(sdl.CONTROLLERBUTTONDOWN, sdl.CONTROLLER_BUTTON_Y), inX},
+		{"up pressed", button(sdl.CONTROLLERBUTTONDOWN, sdl.CONTROLLER_BUTTON_DPAD_UP), inUp},
+		{"down pressed", button(sdl.CONTROLLERBUTTONDOWN, sdl.CONTROLLER_BUTTON_DPAD_DOWN), inDown},
+		{"Menu pressed", button(sdl.CONTROLLERBUTTONDOWN, menuButton), inQuit},
+		{"Y pressed", button(sdl.CONTROLLERBUTTONDOWN, sdl.CONTROLLER_BUTTON_X), inNone},
+		{"Enter", key(sdl.K_RETURN, 0), inA},
+		{"Enter repeating", key(sdl.K_RETURN, 1), inNone},
+		{"Backspace", key(sdl.K_BACKSPACE, 0), inB},
+		{"Backspace repeating", key(sdl.K_BACKSPACE, 1), inNone},
+		{"x", key(sdl.K_x, 0), inX},
+		{"arrow down", key(sdl.K_DOWN, 0), inDown},
+		{"Escape", key(sdl.K_ESCAPE, 0), inQuit},
+		{"window closed", &sdl.QuitEvent{Type: sdl.QUIT}, inQuit},
 	} {
 		if got := startEvent(c.ev); got != c.want {
 			t.Errorf("%s: %v, want %v", c.name, got, c.want)

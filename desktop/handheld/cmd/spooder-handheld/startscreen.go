@@ -11,17 +11,31 @@ import (
 	"github.com/blackfyre/spooder/desktop/handheld/internal/wlan"
 )
 
-// The start screen (openspec change handheld-start-screen): before the pak
-// drives, the start check under way or its failure (the join message, or
-// any other start-up error) with the keys to retry or quit, in the drive
-// screen's Blackfyre look and drawn by its parts.
+// The start screen (openspec changes handheld-start-screen and
+// handheld-session-log): before the pak drives, the start check under way,
+// its failure (the join message, or any other start-up error) or the ready
+// state, each with its keys, and the settings screen, in the drive screen's
+// Blackfyre look and drawn by its parts.
 
-// startPage is what the start screen shows.
+// startPage is what the start screen shows outside the settings screen.
 type startPage struct {
-	kicker   string // the panel's kicker: JOIN or START
+	kicker   string // the panel's kicker: JOIN, START or READY
 	message  string
 	checking bool // a start check is under way: no keys
+	keys     []footKey
 }
+
+// footKey is a keycap along the bottom and what it does.
+type footKey struct {
+	k    key
+	does string
+}
+
+// The keys of a failed start and of the ready state.
+var (
+	failedKeys = []footKey{{key{"A", padmap.HandA}, "RETRY"}, {key{"X", padmap.HandX}, "SETTINGS"}, {key{"B", padmap.HandB}, "QUIT"}}
+	readyKeys  = []footKey{{key{"A", padmap.HandA}, "DRIVE"}, {key{"X", padmap.HandX}, "SETTINGS"}, {key{"B", padmap.HandB}, "QUIT"}}
+)
 
 // checkingPage is the start screen while app.Start runs: on the device the
 // WiFi check (whose lease renewal can take seconds), else opening the link.
@@ -37,60 +51,71 @@ func checkingPage(device bool, addr string) startPage {
 func failedPage(err error) startPage {
 	var nj *wlan.NotJoinedError
 	if errors.As(err, &nj) {
-		return startPage{kicker: "JOIN", message: err.Error()}
+		return startPage{kicker: "JOIN", message: err.Error(), keys: failedKeys}
 	}
-	return startPage{kicker: "START", message: err.Error()}
+	return startPage{kicker: "START", message: err.Error(), keys: failedKeys}
 }
 
-// startKeys are the start screen's keycaps and what they do.
-var startKeys = []struct {
-	k    key
-	does string
-}{
-	{key{"A", padmap.HandA}, "RETRY"},
-	{key{"B", padmap.HandB}, "QUIT"},
+// readyPage is the ready state: the bridge's network the check passed on
+// (off the device, the address it drives), and nothing sent until A.
+func readyPage(device bool, network, addr string) startPage {
+	on := "On " + network + "."
+	if !device {
+		on = "Ready to drive " + addr + "."
+	}
+	return startPage{kicker: "READY", message: on + " Nothing is sent until you press A to drive.", keys: readyKeys}
 }
 
-// startAction is what an event asks of the start screen.
-type startAction int
-
-const (
-	startNone startAction = iota
-	startRetry
-	startQuit
-)
-
-// startEvent reads one SDL event on the start screen (design D3): a press of
-// A, or Enter on a desktop keyboard, retries; a press of B or Menu, closing
-// the window or Escape quits. Only presses act, so a button still held from
-// launching the pak does nothing until pressed again.
-func startEvent(ev sdl.Event) startAction {
+// startEvent reads one SDL event on the start and settings screens (design
+// D6): presses of A, B, X and the D-pad, and Menu, closing the window or
+// Escape to quit; on a desktop keyboard Enter is A, Backspace B, X X and the
+// arrows the D-pad. Only presses act (key-down events without repeat), so a
+// button still held from launching the pak, or from the settings screen,
+// does nothing until pressed again.
+func startEvent(ev sdl.Event) startInput {
 	switch e := ev.(type) {
 	case *sdl.QuitEvent:
-		return startQuit
+		return inQuit
 	case *sdl.ControllerButtonEvent:
 		if e.Type != sdl.CONTROLLERBUTTONDOWN {
-			return startNone
+			return inNone
 		}
 		b := sdl.GameControllerButton(e.Button)
-		switch {
-		case b == menuButton || handButton(b) == padmap.HandB:
-			return startQuit
-		case handButton(b) == padmap.HandA:
-			return startRetry
+		if b == menuButton {
+			return inQuit
+		}
+		switch handButton(b) {
+		case padmap.HandA:
+			return inA
+		case padmap.HandB:
+			return inB
+		case padmap.HandX:
+			return inX
+		case padmap.HandUp:
+			return inUp
+		case padmap.HandDown:
+			return inDown
 		}
 	case *sdl.KeyboardEvent:
 		if e.Type != sdl.KEYDOWN || e.Repeat != 0 {
-			return startNone
+			return inNone
 		}
 		switch e.Keysym.Sym {
 		case sdl.K_ESCAPE:
-			return startQuit
+			return inQuit
 		case sdl.K_RETURN, sdl.K_KP_ENTER:
-			return startRetry
+			return inA
+		case sdl.K_BACKSPACE:
+			return inB
+		case sdl.K_x:
+			return inX
+		case sdl.K_UP:
+			return inUp
+		case sdl.K_DOWN:
+			return inDown
 		}
 	}
-	return startNone
+	return inNone
 }
 
 // handButton is the TrimUI control an SDL controller button is (pad.go's
@@ -155,7 +180,7 @@ func (s *screen) start(p startPage, held padmap.Buttons) {
 		ty += lh
 	}
 	if !p.checking {
-		s.startFooter(held)
+		s.startFooter(p.keys, held)
 	}
 	s.endFrame()
 	s.win.Present()
@@ -163,11 +188,11 @@ func (s *screen) start(p startPage, held padmap.Buttons) {
 
 // startFooter draws the start screen's keycaps and what they do, as the
 // drive screen's footer does.
-func (s *screen) startFooter(held padmap.Buttons) {
+func (s *screen) startFooter(keys []footKey, held padmap.Buttons) {
 	l := s.l
 	x, y := l.left, l.footerY
 	ty := y + (l.gap(keyHeight)-l.microH)/2
-	for i, sk := range startKeys {
+	for i, sk := range keys {
 		if i > 0 {
 			x += l.gap(28)
 		}

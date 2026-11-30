@@ -10,7 +10,10 @@ import (
 	"github.com/veandco/go-sdl2/sdl"
 
 	"github.com/blackfyre/spooder/desktop/handheld/internal/app"
+	"github.com/blackfyre/spooder/desktop/handheld/internal/feedback"
 	"github.com/blackfyre/spooder/desktop/handheld/internal/padmap"
+	"github.com/blackfyre/spooder/desktop/handheld/internal/recorder"
+	"github.com/blackfyre/spooder/desktop/handheld/internal/settings"
 	"github.com/blackfyre/spooder/desktop/handheld/internal/supplyband"
 	"github.com/blackfyre/spooder/desktop/handheld/internal/wlan"
 	"github.com/blackfyre/spooder/desktop/internal/legview"
@@ -122,6 +125,22 @@ var screenshotCases = []struct {
 		State:     app.Driving,
 		SoundOn:   true,
 	}, 0},
+	{"logging", app.Screen{
+		Robot:     app.Robot{Have: true, Body: "Walk", Gait: "Tripod", OutputsOn: true, VoltageMv: 6040, CurrentMa: 3420, Source: "bridge", SupplyLimits: exampleLimits},
+		Requested: app.Requested{Mode: "Walk", Height: 120, Speed: 44, Gait: "Tripod", Stride: "Dynamic", StickMode: "Steer"},
+		Link:      app.LinkView{Telemetry: 25, Pose: 25, Diagnostics: 25, HaveFrame: true, SinceLast: 40 * time.Millisecond, SignalKnown: true, SignalDBm: -33, Sent: 18250},
+		State:     app.Driving,
+		SoundOn:   true,
+		Log:       recorder.Status{State: recorder.Recording, Name: "handheld-000042.splog"},
+	}, 0},
+	{"log-stopped", app.Screen{
+		Robot:     app.Robot{Have: true, Body: "Walk", Gait: "Tripod", OutputsOn: true, VoltageMv: 6040, CurrentMa: 3420, Source: "bridge", Simulated: true, SupplyLimits: exampleLimits},
+		Requested: app.Requested{Mode: "Walk", Height: 120, Speed: 44, Gait: "Tripod", Stride: "Dynamic", StickMode: "Steer", EStop: true},
+		Link:      app.LinkView{Telemetry: 25, Pose: 25, Diagnostics: 25, HaveFrame: true, SinceLast: 40 * time.Millisecond, SignalKnown: true, SignalDBm: -100, Sent: 18250, OffNetwork: true, Network: "spooder-drive-1a2b"},
+		State:     app.Driving,
+		SoundOn:   false,
+		Log:       recorder.Status{State: recorder.Stopped, Reason: "write: input/output error on the card"},
+	}, 0},
 	{"gestures", app.Screen{
 		Robot:     app.Robot{Have: true, Body: "Perform", Gait: "Tripod", OutputsOn: true, Gesture: "wiggle", GestureID: 2, VoltageMv: 6010, CurrentMa: 2300, Source: "bridge", SupplyLimits: exampleLimits},
 		Requested: app.Requested{Mode: "Stand", Height: 0, Speed: 44, Gait: "Tripod", Stride: "Dynamic", StickMode: "Steer", Gesture: 2, GestureSeq: 3},
@@ -150,6 +169,35 @@ var startScreenshotCases = []struct {
 }{
 	{"join", failedPage(&wlan.NotJoinedError{Network: "HomeNetwork"}), padmap.HandA},
 	{"checking", checkingPage(true, ""), 0},
+	{"ready", readyPage(true, "spooder-drive-1a2b", ""), 0},
+}
+
+// settingsShots are the settings screen's states (handheld-session-log):
+// as opened, and with the delete asking and a notice.
+func settingsShots(t *testing.T) []struct {
+	name string
+	m    *settings.Model
+	now  time.Time
+} {
+	t.Helper()
+	pak, logs := t.TempDir(), t.TempDir()
+	for i, size := range []int{1_200_000, 800_000, 2_500_000} {
+		if err := os.WriteFile(filepath.Join(logs, recorder.LogName(uint32(40+i))), make([]byte, size), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	now := time.Unix(1000, 0)
+	opened := settings.New(recorder.SettingIn(pak), feedback.SettingIn(pak), logs)
+	asking := settings.New(recorder.SettingIn(pak), feedback.SettingIn(pak), logs)
+	asking.Down(now)
+	asking.A(now) // the sound off
+	asking.Down(now)
+	asking.A(now) // the delete asking
+	return []struct {
+		name string
+		m    *settings.Model
+		now  time.Time
+	}{{"settings", opened, now}, {"settings-delete", asking, now}}
 }
 
 // TestDrawsEveryState draws each state of the drive screen and the start
@@ -194,5 +242,8 @@ func TestDrawsEveryState(t *testing.T) {
 	}
 	for _, c := range startScreenshotCases {
 		render(c.name, func(s *screen, _ *time.Time) { s.start(c.page, c.held) })
+	}
+	for _, c := range settingsShots(t) {
+		render(c.name, func(s *screen, _ *time.Time) { s.settingsScreen(c.m, c.now, 0) })
 	}
 }
