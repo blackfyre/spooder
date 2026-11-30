@@ -6,7 +6,11 @@
 //
 // LEDs 0-4 carry the main indication, in priority order:
 //   latched fault      all six alternate the fault's colour with red (bright)
-//                      (emergency stop: steady red)
+//                      (emergency stop: steady red); the first in this order
+//                      wins: simulation supply (cyan), emergency stop, low
+//                      battery (violet), overcurrent (white), brown-out
+//                      (magenta), overvoltage (blue), sustained current
+//                      (orange), undervoltage (yellow)
 //   waiting for supply all six pulse amber
 //   body stopped       slow blue breathing (supply valid, waiting for a request)
 //   walking            load bar: supply current against the trip limit, in the

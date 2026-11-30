@@ -149,7 +149,7 @@ void setUp()
   bench = {};
   powerByTick.assign(1, protection::Reading{});
   battery = {};
-  init(state, InputMode::Links, LIMITS, now);
+  init(state, InputMode::Links, LIMITS, protection::NO_BATTERY_LIMITS, now);
 }
 void tearDown() {}
 
@@ -323,7 +323,7 @@ static int banners()
 void test_first_tick_logs_the_banner_then_the_profile()
 {
   state = RobotState();
-  init(state, InputMode::Links, LIMITS, now, "v1-3-gabcdef012345-dirty");
+  init(state, InputMode::Links, LIMITS, protection::NO_BATTERY_LIMITS, now, "v1-3-gabcdef012345-dirty");
   tick();
   TEST_ASSERT_TRUE(board.logs.size() >= 2);
   TEST_ASSERT_EQUAL_STRING("spooder robot: build v1-3-gabcdef012345-dirty\n", board.logs[0].c_str());
@@ -337,7 +337,7 @@ void test_banner_names_unknown_by_default_and_follows_its_rules()
   TEST_ASSERT_EQUAL_STRING("spooder robot: build unknown\n", board.logs[0].c_str());
   state = RobotState();
   board = FakeBoard();
-  init(state, InputMode::Links, LIMITS, now,
+  init(state, InputMode::Links, LIMITS, protection::NO_BATTERY_LIMITS, now,
        "a\xA5"
        "b\n0123456789012345678901234567890123456789");
   tick();
@@ -1458,7 +1458,7 @@ void test_text_and_frames_in_loop_order()
 void test_serial_input_mode()
 {
   state = RobotState();
-  init(state, InputMode::Serial, LIMITS, now);
+  init(state, InputMode::Serial, LIMITS, protection::NO_BATTERY_LIMITS, now);
   Inputs in = {};
   in.power = supply;
   in.serial.command.mode = RequestedMode::Stand;
@@ -1845,6 +1845,459 @@ void test_simulation_refusals_are_logged_once()
   TEST_ASSERT_FALSE(board.simulated());
 }
 
+// --- battery protection (low-battery-shutdown) ---------------------------------------
+
+// The default 2S battery limits (design D6).
+static const protection::BatteryLimits PACK = {true, 2, 3.60f, 3.50f, 3.80f, 5000};
+// The first tick's battery reading carries no time; the 51st completes the
+// 1 s window (50 readings of 20 ms).
+static const int WINDOW_TICK = 51;
+static const int DEBOUNCE_TICKS = 5000 / (int)LOOP_PERIOD_MS;
+
+// Restarts the robot with battery protection on and a pack at @p volts.
+static void initWithPack(float volts)
+{
+  state = RobotState();
+  init(state, InputMode::Links, LIMITS, PACK, now);
+  battery = {true, volts};
+}
+
+static bool lowBattery()
+{
+  return (state.protection.faults & protection::LOW_BATTERY) != 0;
+}
+
+static bool batteryLow(const protocol::Frame &f)
+{
+  return (f.telemetry.flags & protocol::TELEMETRY_BATTERY_LOW) != 0;
+}
+
+static protection::BatteryStatus packStatus()
+{
+  return protection::status(state.battery, lowBattery());
+}
+
+static int countLogs(const std::string &prefix)
+{
+  int n = 0;
+  for (const std::string &l : board.logs)
+    n += l.compare(0, prefix.size(), prefix) == 0;
+  return n;
+}
+
+static bool anyLogContains(const std::string &needle)
+{
+  for (const std::string &l : board.logs)
+    if (l.find(needle) != std::string::npos)
+      return true;
+  return false;
+}
+
+// USB holds Walk from the first tick: one mode request, repeated with the
+// same sequence number.
+static void holdWalkFromTheFirstTick()
+{
+  usb().active = true;
+  usb().connected = true;
+  usb().translateY = 100;
+  request(usb(), RequestedMode::Walk);
+}
+
+// Walk with the pack at @p volts until the body walks.
+static void walkWithPack(float volts)
+{
+  initWithPack(volts);
+  holdWalkFromTheFirstTick();
+  ticks(WINDOW_TICK);
+  TEST_ASSERT_TRUE(bodyRunning());
+  ticks(100);
+  TEST_ASSERT_EQUAL((int)body::Mode::Walk, (int)state.body.mode);
+  TEST_ASSERT_TRUE(board.on);
+}
+
+void test_battery_start_up_line_names_the_limits()
+{
+  initWithPack(8.2f);
+  tick();
+  TEST_ASSERT_EQUAL(1, countLogs("battery protection: 2 cells; warning 7.20 V, shutdown 7.00 V, restore 7.60 V\n"));
+}
+
+void test_battery_off_without_a_measurement()
+{
+  ticks(STATUS_PERIOD_MS / LOOP_PERIOD_MS + 1);
+  TEST_ASSERT_EQUAL(1, countLogs("battery protection off"));
+  std::vector<std::string> lines = statusLines();
+  TEST_ASSERT_TRUE(lines.size() >= 1);
+  for (const std::string &l : lines)
+  {
+    TEST_ASSERT_TRUE(l.find("; battery off") != std::string::npos);
+    TEST_ASSERT_TRUE(l.size() < (size_t)MAX_LOG_LINE - 1); // not truncated
+  }
+}
+
+// Spec power-protection "Shutdown under load", "Low-battery indication" and
+// controller-link "Shutdown in telemetry".
+void test_battery_flat_while_walking_sleeps_folds_and_switches_output_off()
+{
+  walkWithPack(8.2f);
+  battery = {true, 6.9f};
+  int latchedAt = -1;
+  for (int i = 0; i < 300 && latchedAt < 0; i++)
+  {
+    tick();
+    if (lowBattery())
+      latchedAt = i;
+  }
+  TEST_ASSERT_TRUE(latchedAt >= 0);              // within 6 s
+  TEST_ASSERT_TRUE(latchedAt >= DEBOUNCE_TICKS); // not before the debounce
+  TEST_ASSERT_EQUAL(1, countLogs("fault latched: low battery ("));
+  for (const std::string &l : board.logs)
+    if (l.compare(0, 27, "fault latched: low battery ") == 0)
+    {
+      TEST_ASSERT_TRUE(l.find(" V, ") != std::string::npos);
+      TEST_ASSERT_TRUE(l.find(" V/cell): unplug the battery\n") != std::string::npos);
+    }
+  TEST_ASSERT_EQUAL((int)body::Mode::Sleep, (int)state.body.mode);
+  for (int i = 0; i < 200 && board.on; i++)
+    tick();
+  TEST_ASSERT_FALSE(board.on); // folded, then output off
+  TEST_ASSERT_TRUE(state.supervisor.runState == protection::RunState::Running);
+  untilTelemetry();
+  for (int l = 0; l < LINK_COUNT; l++)
+  {
+    const protocol::Frame *t = lastOf((Link)l, protocol::FrameType::Telemetry);
+    TEST_ASSERT_EQUAL_HEX16(protection::LOW_BATTERY, t->telemetry.faults & protection::LOW_BATTERY);
+    TEST_ASSERT_TRUE(batteryLow(*t));
+    TEST_ASSERT_FALSE(bodyStopped(*t));
+    TEST_ASSERT_EQUAL_UINT16(6900, t->telemetry.batteryMv);
+  }
+  TEST_ASSERT_EQUAL_HEX16(protection::LOW_BATTERY, board.leds.faults & protection::LOW_BATTERY);
+
+  // Spec "Rested flat pack": recovered above the warning, below the restore.
+  battery = {true, 7.5f};
+  ticks(60);
+  usb().clearCounter++;
+  ticks(5);
+  TEST_ASSERT_TRUE(lowBattery());
+  TEST_ASSERT_TRUE(packStatus().warning);
+  // Spec "Charged pack while the robot stays powered".
+  battery = {true, 7.7f};
+  ticks(60);
+  TEST_ASSERT_TRUE(packStatus().warning); // until the clear
+  usb().clearCounter++;
+  tick();
+  TEST_ASSERT_FALSE(lowBattery());
+  TEST_ASSERT_FALSE(packStatus().warning);
+  ticks(60);
+  TEST_ASSERT_EQUAL((int)body::Mode::Sleep, (int)state.body.mode); // the held Walk is no new request
+  TEST_ASSERT_FALSE(board.on);
+  request(usb(), RequestedMode::Walk);
+  ticks(100);
+  TEST_ASSERT_TRUE(board.on);
+  TEST_ASSERT_TRUE(state.body.mode != body::Mode::Sleep);
+}
+
+// Spec "Pack unplugged while USB keeps the robot powered".
+void test_battery_fault_survives_a_clear_with_no_pack()
+{
+  walkWithPack(8.2f);
+  battery = {true, 6.9f};
+  ticks(300);
+  TEST_ASSERT_TRUE(lowBattery());
+  battery = {true, 0.02f}; // below 2.0 V per cell: no battery
+  ticks(60);
+  usb().clearCounter++;
+  ticks(5);
+  TEST_ASSERT_TRUE(lowBattery());
+  untilTelemetry();
+  const protocol::Frame *t = lastOf(Link::Usb, protocol::FrameType::Telemetry);
+  TEST_ASSERT_TRUE(batteryLow(*t));
+  TEST_ASSERT_EQUAL_HEX16(protection::LOW_BATTERY, t->telemetry.faults & protection::LOW_BATTERY);
+}
+
+// Runs @p n ticks with Walk held and checks the body never starts.
+static void tickHeldWithoutStart(int n, int firstTick, int *latchedTick, int *warnFrameTick)
+{
+  for (int i = 0; i < n; i++)
+  {
+    size_t framesBefore[LINK_COUNT];
+    for (int l = 0; l < LINK_COUNT; l++)
+      framesBefore[l] = board.frames[l].size();
+    tick();
+    int tickNo = firstTick + i;
+    TEST_ASSERT_TRUE(state.supervisor.runState == protection::RunState::NotStarted);
+    TEST_ASSERT_EQUAL(0, board.applies);
+    TEST_ASSERT_FALSE(board.on);
+    for (int l = 0; l < LINK_COUNT; l++)
+      for (size_t k = framesBefore[l]; k < board.frames[l].size(); k++)
+      {
+        const protocol::Frame &f = board.frames[l][k].frame;
+        if (f.type != protocol::FrameType::Telemetry)
+          continue;
+        TEST_ASSERT_TRUE(bodyStopped(f));
+        // The flag from the first frame after the window fills, not before.
+        TEST_ASSERT_EQUAL(tickNo > WINDOW_TICK, batteryLow(f));
+        if (batteryLow(f) && *warnFrameTick < 0)
+          *warnFrameTick = tickNo;
+      }
+    if (lowBattery() && *latchedTick < 0)
+      *latchedTick = tickNo;
+  }
+}
+
+// Spec "Flat battery at power-up".
+void test_battery_flat_at_power_up_never_starts_and_latches_after_the_debounce()
+{
+  initWithPack(6.9f);
+  holdWalkFromTheFirstTick();
+  int latched = -1, warnFrame = -1;
+  tickHeldWithoutStart(400, 1, &latched, &warnFrame);
+  TEST_ASSERT_EQUAL(WINDOW_TICK + DEBOUNCE_TICKS, latched);
+  TEST_ASSERT_EQUAL(WINDOW_TICK + 1, warnFrame);
+  TEST_ASSERT_TRUE(board.leds.supplyAccepted); // output allowed
+}
+
+// Spec "Low pack refused at power-up" and "Refused start needs a new request".
+void test_battery_low_pack_refused_at_power_up_needs_a_new_request()
+{
+  initWithPack(7.1f);
+  holdWalkFromTheFirstTick();
+  int latched = -1, warnFrame = -1;
+  int refusedAt = -1;
+  for (int i = 1; i <= 400; i++)
+  {
+    size_t before = board.logs.size();
+    tickHeldWithoutStart(1, i, &latched, &warnFrame);
+    for (size_t k = before; k < board.logs.size(); k++)
+      if (board.logs[k].compare(0, 14, "start refused:") == 0)
+      {
+        TEST_ASSERT_EQUAL(-1, refusedAt); // reported once
+        refusedAt = i;
+        TEST_ASSERT_TRUE(board.logs[k].find("7.10 V (3.55 V/cell)") != std::string::npos);
+        TEST_ASSERT_TRUE(board.logs[k].find("charge the battery") != std::string::npos);
+      }
+  }
+  TEST_ASSERT_EQUAL(-1, latched); // between the shutdown and the warning
+  TEST_ASSERT_EQUAL(WINDOW_TICK, refusedAt);
+  TEST_ASSERT_EQUAL(WINDOW_TICK + 1, warnFrame);
+  TEST_ASSERT_EQUAL(1, countLogs("battery low: 7.10 V (3.55 V/cell): charge the battery\n"));
+
+  // A charged pack with the same request held: no start.
+  battery = {true, 8.2f};
+  ticks(100);
+  TEST_ASSERT_FALSE(packStatus().warning);
+  TEST_ASSERT_EQUAL(1, countLogs("battery restored: "));
+  TEST_ASSERT_TRUE(state.supervisor.runState == protection::RunState::NotStarted);
+  TEST_ASSERT_EQUAL(0, board.applies);
+  request(usb(), RequestedMode::Walk);
+  tick();
+  TEST_ASSERT_TRUE(bodyRunning());
+}
+
+// Spec "Low-battery indication": new attempts faster than once a second are
+// reported once a second.
+void test_battery_refusals_are_reported_at_most_once_a_second()
+{
+  initWithPack(7.1f);
+  holdWalkFromTheFirstTick();
+  std::vector<uint32_t> reportedAt;
+  for (int i = 0; i < 400; i++)
+  {
+    request(usb(), RequestedMode::Walk); // a new request every tick
+    size_t before = board.logs.size();
+    tick();
+    TEST_ASSERT_FALSE(bodyRunning());
+    for (size_t k = before; k < board.logs.size(); k++)
+      if (board.logs[k].compare(0, 14, "start refused:") == 0)
+        reportedAt.push_back(now);
+  }
+  TEST_ASSERT_EQUAL(0, board.applies);
+  // From the window (tick 51) to tick 400: 7 seconds' worth, one a second.
+  TEST_ASSERT_EQUAL(7, (int)reportedAt.size());
+  for (size_t k = 1; k < reportedAt.size(); k++)
+    TEST_ASSERT_EQUAL_UINT32(BATTERY_REFUSAL_REPORT_MS, reportedAt[k] - reportedAt[k - 1]);
+}
+
+// Spec "Usable pack allowed".
+void test_battery_usable_pack_starts_once_the_window_fills()
+{
+  initWithPack(7.4f);
+  holdWalkFromTheFirstTick();
+  for (int i = 1; i < WINDOW_TICK; i++)
+  {
+    tick();
+    TEST_ASSERT_FALSE(bodyRunning());
+  }
+  tick();
+  TEST_ASSERT_TRUE(bodyRunning());
+  ticks(100);
+  TEST_ASSERT_EQUAL((int)body::Mode::Walk, (int)state.body.mode);
+  TEST_ASSERT_FALSE(anyLogContains("charge"));
+}
+
+// A flat pack at rest, then a charged one: one frame carrying the clear and a
+// new request starts the body on that tick.
+void test_battery_flat_at_rest_then_charged_starts_on_the_clear_and_request()
+{
+  initWithPack(6.9f);
+  holdWalkFromTheFirstTick();
+  ticks(WINDOW_TICK + DEBOUNCE_TICKS);
+  TEST_ASSERT_TRUE(lowBattery());
+  TEST_ASSERT_TRUE(state.supervisor.runState == protection::RunState::NotStarted);
+  TEST_ASSERT_TRUE(board.leds.supplyAccepted); // output allowed
+  battery = {true, 8.2f};
+  ticks(60);
+  TEST_ASSERT_TRUE(lowBattery());
+  board.logs.clear();
+  usb().clearCounter++;
+  request(usb(), RequestedMode::Walk);
+  tick();
+  TEST_ASSERT_FALSE(lowBattery());
+  TEST_ASSERT_TRUE(bodyRunning());
+  ticks(50);
+  TEST_ASSERT_FALSE(anyLogContains("charge"));
+}
+
+// Spec "Stop under load does not raise the warning", the rested half: an
+// emergency stop at a rested 7.45 V, cleared with a new request within
+// 0.5 s; the body starts on the tick the window has refilled.
+void test_battery_restart_after_a_stop_waits_for_the_window_to_refill()
+{
+  walkWithPack(7.45f);
+  usb().estop = true;
+  tick();
+  TEST_ASSERT_FALSE(bodyRunning());
+  int stopTick = board.tickNo;
+  ticks(5);
+  usb().estop = false;
+  usb().clearCounter++;
+  request(usb(), RequestedMode::Walk);
+  int startTick = -1;
+  for (int i = 0; i < 200 && startTick < 0; i++)
+  {
+    tick();
+    if (bodyRunning())
+      startTick = board.tickNo;
+  }
+  // The guard sees the stop on the next tick, which restarts the window;
+  // 50 readings then refill it.
+  TEST_ASSERT_EQUAL(stopTick + 1 + 50, startTick);
+  TEST_ASSERT_FALSE(packStatus().warning);
+  TEST_ASSERT_FALSE(lowBattery());
+}
+
+// Spec "No start loop after a warning".
+void test_battery_no_start_loop_after_a_warning()
+{
+  walkWithPack(7.25f);
+  battery = {true, 7.1f};
+  int belowAt = -1, warnAt = -1;
+  for (int i = 0; i < 300; i++)
+  {
+    tick();
+    protection::BatteryStatus b = packStatus();
+    if (belowAt < 0 && b.averageValid && b.averageV < 7.2f)
+      belowAt = board.tickNo;
+    if (warnAt < 0 && b.warning)
+      warnAt = board.tickNo;
+    TEST_ASSERT_TRUE(bodyRunning());
+  }
+  TEST_ASSERT_TRUE(belowAt > 0);
+  TEST_ASSERT_EQUAL(belowAt + DEBOUNCE_TICKS, warnAt); // about 5.33 s after the step
+  TEST_ASSERT_EQUAL((int)body::Mode::Walk, (int)state.body.mode);
+  untilTelemetry();
+  TEST_ASSERT_TRUE(batteryLow(*lastOf(Link::Bridge, protocol::FrameType::Telemetry)));
+  // An emergency stop, cleared; the pack rests at 7.3 V.
+  usb().estop = true;
+  tick();
+  usb().estop = false;
+  usb().clearCounter++;
+  battery = {true, 7.3f};
+  ticks(5);
+  TEST_ASSERT_EQUAL_HEX16(0, state.protection.faults);
+  request(usb(), RequestedMode::Walk);
+  for (int i = 0; i < 400; i++)
+  {
+    tick();
+    TEST_ASSERT_TRUE(state.supervisor.runState == protection::RunState::Stopped);
+  }
+  battery = {true, 7.7f};
+  ticks(60);
+  TEST_ASSERT_FALSE(packStatus().warning);
+  TEST_ASSERT_EQUAL(1, countLogs("battery restored: "));
+  TEST_ASSERT_FALSE(bodyRunning());
+  request(usb(), RequestedMode::Walk);
+  tick();
+  TEST_ASSERT_TRUE(bodyRunning());
+}
+
+// Spec "Warning does not stop a running body".
+void test_battery_warning_leaves_a_running_body_free_to_sleep_and_stand()
+{
+  walkWithPack(7.25f);
+  battery = {true, 7.1f};
+  ticks(300);
+  TEST_ASSERT_TRUE(packStatus().warning);
+  TEST_ASSERT_EQUAL(1, countLogs("battery low: "));
+  TEST_ASSERT_EQUAL((int)body::Mode::Walk, (int)state.body.mode);
+  request(usb(), RequestedMode::Sleep);
+  for (int i = 0; i < 200 && board.on; i++)
+    tick();
+  TEST_ASSERT_FALSE(board.on);
+  TEST_ASSERT_EQUAL((int)body::Mode::Sleep, (int)state.body.mode);
+  request(usb(), RequestedMode::Stand);
+  ticks(100);
+  TEST_ASSERT_TRUE(board.on);
+  TEST_ASSERT_EQUAL((int)body::Mode::Stand, (int)state.body.mode);
+  TEST_ASSERT_FALSE(lowBattery());
+}
+
+// Spec "USB power only": the status line reports no battery.
+void test_battery_status_line_reports_voltage_and_state()
+{
+  initWithPack(0.02f);
+  ticks(STATUS_PERIOD_MS / LOOP_PERIOD_MS + 1);
+  TEST_ASSERT_TRUE(statusLines().back().find("; battery 0.02 V, no battery") != std::string::npos);
+  battery = {true, 8.2f};
+  board.logs.clear();
+  ticks(STATUS_PERIOD_MS / LOOP_PERIOD_MS + 1);
+  std::string line = statusLines().back();
+  TEST_ASSERT_TRUE(line.find("; battery 8.20 V (avg 8.20 V), ok") != std::string::npos);
+  TEST_ASSERT_TRUE(line.size() < (size_t)MAX_LOG_LINE - 1);
+  TEST_ASSERT_FALSE(packStatus().warning);
+}
+
+// Spec bench-simulation "Simulation on USB alone".
+void test_battery_simulation_with_no_pack_is_idle()
+{
+  initWithPack(0.02f);
+  standInSimulation();
+  ticks(400);
+  TEST_ASSERT_FALSE(lowBattery());
+  TEST_ASSERT_FALSE(packStatus().warning);
+  TEST_ASSERT_TRUE(statusLines().back().find("battery 0.02 V, no battery; SIMULATION") != std::string::npos);
+}
+
+// Spec bench-simulation "Flat pack during simulation".
+void test_battery_flat_pack_in_simulation_sleeps_the_modelled_body()
+{
+  initWithPack(8.2f);
+  standInSimulation();
+  battery = {true, 6.9f};
+  ticks(300);
+  TEST_ASSERT_TRUE(lowBattery());
+  for (int i = 0; i < 200 && board.model().on; i++)
+    tick();
+  TEST_ASSERT_FALSE(board.model().on);
+  TEST_ASSERT_EQUAL((int)body::Mode::Sleep, (int)state.body.mode);
+  TEST_ASSERT_TRUE(board.simulated());
+  TEST_ASSERT_FALSE(board.on); // no real servo output
+  untilTelemetry();
+  const protocol::Frame *t = lastOf(Link::Usb, protocol::FrameType::Telemetry);
+  TEST_ASSERT_TRUE(t->telemetry.flags & protocol::TELEMETRY_SIMULATED);
+  TEST_ASSERT_EQUAL_HEX16(protection::LOW_BATTERY, t->telemetry.faults & protection::LOW_BATTERY);
+}
+
 int main()
 {
   UNITY_BEGIN();
@@ -1915,5 +2368,20 @@ int main()
   RUN_TEST(test_simulation_supply_fault_latches_stops_the_body_and_survives_a_clear);
   RUN_TEST(test_simulation_status_line_and_log_lines);
   RUN_TEST(test_simulation_refusals_are_logged_once);
+  RUN_TEST(test_battery_start_up_line_names_the_limits);
+  RUN_TEST(test_battery_off_without_a_measurement);
+  RUN_TEST(test_battery_flat_while_walking_sleeps_folds_and_switches_output_off);
+  RUN_TEST(test_battery_fault_survives_a_clear_with_no_pack);
+  RUN_TEST(test_battery_flat_at_power_up_never_starts_and_latches_after_the_debounce);
+  RUN_TEST(test_battery_low_pack_refused_at_power_up_needs_a_new_request);
+  RUN_TEST(test_battery_refusals_are_reported_at_most_once_a_second);
+  RUN_TEST(test_battery_usable_pack_starts_once_the_window_fills);
+  RUN_TEST(test_battery_flat_at_rest_then_charged_starts_on_the_clear_and_request);
+  RUN_TEST(test_battery_restart_after_a_stop_waits_for_the_window_to_refill);
+  RUN_TEST(test_battery_no_start_loop_after_a_warning);
+  RUN_TEST(test_battery_warning_leaves_a_running_body_free_to_sleep_and_stand);
+  RUN_TEST(test_battery_status_line_reports_voltage_and_state);
+  RUN_TEST(test_battery_simulation_with_no_pack_is_idle);
+  RUN_TEST(test_battery_flat_pack_in_simulation_sleeps_the_modelled_body);
   return UNITY_END();
 }

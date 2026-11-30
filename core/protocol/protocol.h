@@ -105,6 +105,9 @@ constexpr uint8_t TELEMETRY_SIMULATED = 1u << 5;
 // The body is not running: before its first start and after a fault stops it,
 // until it restarts. The body mode and gait are then its last ones, not live.
 constexpr uint8_t TELEMETRY_BODY_STOPPED = 1u << 6;
+// The low-battery warning is raised (also while the low-battery fault is
+// latched): the pack needs charging. The flags byte is full from here on.
+constexpr uint8_t TELEMETRY_BATTERY_LOW = 1u << 7;
 
 // Robot to every link, every 40 ms (every second control tick).
 struct Telemetry

@@ -61,9 +61,10 @@ void test_each_fault_has_a_distinct_colour()
 {
   const uint16_t faults[] = {protection::OVERCURRENT,       protection::BROWNOUT,     protection::OVERVOLTAGE,
                              protection::SUSTAINED_CURRENT, protection::UNDERVOLTAGE, protection::EMERGENCY_STOP,
-                             protection::SIMULATION_SUPPLY};
-  Rgb seen[7];
-  for (int i = 0; i < 7; i++)
+                             protection::SIMULATION_SUPPLY, protection::LOW_BATTERY};
+  constexpr int count = sizeof(faults) / sizeof(faults[0]);
+  Rgb seen[count];
+  for (int i = 0; i < count; i++)
   {
     State s = healthy(BodyMode::Stand);
     s.faults = faults[i];
@@ -84,6 +85,43 @@ void test_emergency_stop_is_steady_red_and_wins()
     compute(s, out);
     for (int i = 0; i < LED_COUNT; i++)
       TEST_ASSERT_TRUE(isRedOnly(out[i]));
+  }
+}
+
+// Low-battery-shutdown design D4: violet with red on all six.
+static bool isViolet(const Rgb &c)
+{
+  return c.r == (uint8_t)(160 * FAULT_BRIGHTNESS) && c.g == 0 && c.b == (uint8_t)(255 * FAULT_BRIGHTNESS);
+}
+
+void test_low_battery_alternates_violet_with_red_on_all_six()
+{
+  State s = healthy(BodyMode::Sleep);
+  s.faults = protection::LOW_BATTERY;
+  compute(s, out);
+  for (int i = 0; i < LED_COUNT; i++)
+    TEST_ASSERT_TRUE(isViolet(out[i]));
+  s.nowMs = 500;
+  compute(s, out);
+  for (int i = 0; i < LED_COUNT; i++)
+    TEST_ASSERT_TRUE(isRedOnly(out[i]));
+}
+
+void test_low_battery_below_the_emergency_stop_above_brownout_and_undervoltage()
+{
+  State s = healthy(BodyMode::Sleep);
+  s.faults = protection::LOW_BATTERY | protection::EMERGENCY_STOP;
+  compute(s, out);
+  for (int i = 0; i < LED_COUNT; i++)
+    TEST_ASSERT_TRUE(isRedOnly(out[i]));
+  const uint16_t beaten[] = {protection::BROWNOUT, protection::UNDERVOLTAGE,
+                             protection::BROWNOUT | protection::UNDERVOLTAGE};
+  for (uint16_t other : beaten)
+  {
+    s.faults = protection::LOW_BATTERY | other;
+    compute(s, out);
+    for (int i = 0; i < LED_COUNT; i++)
+      TEST_ASSERT_TRUE(isViolet(out[i]));
   }
 }
 
@@ -406,6 +444,8 @@ int main()
   UNITY_BEGIN();
   RUN_TEST(test_fault_overrides_everything_and_is_brighter);
   RUN_TEST(test_each_fault_has_a_distinct_colour);
+  RUN_TEST(test_low_battery_alternates_violet_with_red_on_all_six);
+  RUN_TEST(test_low_battery_below_the_emergency_stop_above_brownout_and_undervoltage);
   RUN_TEST(test_emergency_stop_is_steady_red_and_wins);
   RUN_TEST(test_waiting_for_supply_pulses_amber_on_all_leds);
   RUN_TEST(test_stopped_body_breathes_blue_with_input_indicator);

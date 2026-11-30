@@ -25,12 +25,18 @@ struct FaultIndication
 // The first matching entry wins when several faults latch. Emergency stop
 // alternates red with red: steady red.
 // The simulation supply fault comes first: a real supply on a robot whose
-// operator thinks nothing can move.
+// operator thinks nothing can move. The low-battery fault (violet) follows the
+// emergency stop and wins over the others: when a flat pack also causes a
+// brown-out or an undervoltage, the action is to unplug the battery.
 static const FaultIndication FAULT_COLOURS[] = {
-    {protection::SIMULATION_SUPPLY, CYAN},     {protection::EMERGENCY_STOP, RED},
-    {protection::OVERCURRENT, WHITE},          {protection::BROWNOUT, MAGENTA},
-    {protection::OVERVOLTAGE, BLUE},           {protection::SUSTAINED_CURRENT, {255, 96, 0}}, // orange
-    {protection::UNDERVOLTAGE, {255, 255, 0}},                                                // yellow
+    {protection::SIMULATION_SUPPLY, CYAN},
+    {protection::EMERGENCY_STOP, RED},
+    {protection::LOW_BATTERY, VIOLET},
+    {protection::OVERCURRENT, WHITE},
+    {protection::BROWNOUT, MAGENTA},
+    {protection::OVERVOLTAGE, BLUE},
+    {protection::SUSTAINED_CURRENT, {255, 96, 0}}, // orange
+    {protection::UNDERVOLTAGE, {255, 255, 0}},     // yellow
 };
 
 // One hue per gait: Tri, Wave, Ripple, Bi, Quad, Hop.

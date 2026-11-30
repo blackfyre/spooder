@@ -18,8 +18,19 @@
 #define SPOODER_BROWNOUT_V 4.8f // instant: output off
 #define SPOODER_MAX_V 6.8f      // instant: output off; keep within the servos' rating
 
+// Battery (pack) protection, judged only when the divider below is configured:
+// the robot warns, then sits down and switches servo output off, on the pack's
+// 1 s average under load. Defined in every build (the virtual robot simulates
+// a pack with them); per cell, shutdown < warning < restore, 3.0 to 4.2 V.
+#define SPOODER_BATTERY_CELLS 2               // 1 to 4, and 4.2 V per cell within the divider's full scale
+#define SPOODER_BATTERY_WARN_CELL_V 3.60f     // 1 s average below this for the debounce: warning
+#define SPOODER_BATTERY_SHUTDOWN_CELL_V 3.50f // likewise: low-battery fault, Sleep
+#define SPOODER_BATTERY_RESTORE_CELL_V 3.80f  // the warning ends and the fault may clear only at or above this
+#define SPOODER_BATTERY_DEBOUNCE_MS 5000u     // 1 s to 30 s
+
 // Battery (pack) voltage, optional: define both or neither. Without them the
-// battery is not measured and telemetry reports it unavailable.
+// battery is not measured, telemetry reports it unavailable and battery
+// protection is off. v1 hardware has no divider.
 //
 // The divider: 107 kOhm (top, 0.1 %) from the pack to J6 pin 8 (A2, GPIO28),
 // 33.2 kOhm (bottom, 0.1 %) and 100 nF from pin 8 to J6 pin 16 (GND). Ratio

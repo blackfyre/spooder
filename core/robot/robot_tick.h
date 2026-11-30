@@ -9,8 +9,13 @@
 //   decode the bytes each link received, arbitrate (or take the serial keys)
 //   the power reading folded into the supply window (restarted on entering
 //   bench simulation)
-//   protection step with the power reading; inhibit output unless allowed
-//   the stale rule, then the supervisor: stop or (re)start the body
+//   the battery guard step with the battery reading and the previous tick's
+//   run state
+//   protection step with the power reading and the guard's result; inhibit
+//   output unless allowed; the guard's warning, state and start gate read
+//   with this step's faults
+//   the stale rule, then the supervisor (with the battery start gate): stop
+//   or (re)start the body
 //   calibration sets from both links (only in Calibrate with output allowed)
 //   applied calibration follows the requested table at the rate limit
 //   body step with the applied offsets; servo output
@@ -18,6 +23,10 @@
 //   every second tick: telemetry and then the diagnostics, on both links; on
 //   the tick between, the pose, on both links; calibration reports when due
 //   once a second (or on request in --serial builds): the status line
+// Battery protection logs its configuration on the first tick, the low-battery
+// fault with the averaged pack voltage, the warning's start and end, and a
+// start the gate refuses (at most once a second); telemetry carries the
+// warning as TELEMETRY_BATTERY_LOW.
 // Bench simulation (Inputs::bench) sets the telemetry flag, feeds protection's
 // simulation supply fault, overlays LED 5, names itself on the status line and
 // logs its entry or refusal; on entry, the body waits for a new request.
@@ -32,6 +41,7 @@
 #include "movement/body.h"
 #include "movement/joint_calibration.h"
 #include "movement/movement_command.h"
+#include "protection/battery_guard.h"
 #include "protection/protection.h"
 #include "protection/supervisor.h"
 #include "protocol/link_receiver.h"
@@ -54,7 +64,9 @@ constexpr int TELEMETRY_EVERY_TICKS = 2; // 40 ms
 // start surges do not coincide: legs 1-2, then 3-4, then 5-6.
 constexpr int SWITCH_ON_LEGS_PER_TICK = 2;
 // Longest debug text line, including the newline.
-constexpr int MAX_LOG_LINE = 160;
+constexpr int MAX_LOG_LINE = 192;
+// A start the battery gate refuses is reported at most this often.
+constexpr uint32_t BATTERY_REFUSAL_REPORT_MS = 1000;
 
 enum class Link : uint8_t
 {
@@ -166,6 +178,11 @@ struct RobotState
   body::BodyState body = {};
   protection::State protection = {};
   protection::Supervisor supervisor;
+  // Battery (pack) protection; init() sets its limits.
+  protection::BatteryGuard battery = {};
+  bool batteryWarning = false;       // the warning as last reported (raised or ended)
+  bool batteryRefusalLogged = false; // a refused start has been reported since init
+  uint32_t batteryRefusalLogMs = 0;  // when the last refused start was reported
   // Requested: the latest accepted calibration (what reports show). Applied:
   // what the IK and servo output use, following requested at a bounded rate.
   // Both start from the compiled defaults; live changes last until restart.
@@ -226,13 +243,14 @@ struct RobotState
 
 /**
  * @brief Prepares a default-constructed @p s (call once): protection with
- * @p limits, both calibration tables from the compiled defaults, the joint
- * speed budget and backstop speed from the build's servo profile, @p nowMs
- * as the previous tick's time, and @p buildId as the identity the build
- * banner names (see core/identity/build_identity.h).
+ * @p limits, battery protection with @p batteryLimits (NO_BATTERY_LIMITS:
+ * off), both calibration tables from the compiled defaults, the joint speed
+ * budget and backstop speed from the build's servo profile, @p nowMs as the
+ * previous tick's time, and @p buildId as the identity the build banner
+ * names (see core/identity/build_identity.h).
  */
-void init(RobotState &s, InputMode mode, const protection::Limits &limits, uint32_t nowMs,
-          const char *buildId = "unknown");
+void init(RobotState &s, InputMode mode, const protection::Limits &limits,
+          const protection::BatteryLimits &batteryLimits, uint32_t nowMs, const char *buildId = "unknown");
 
 /**
  * @brief Whether the next tick(), given @p usbConnected, logs the build

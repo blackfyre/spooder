@@ -297,16 +297,98 @@ static const char *faultName(uint16_t fault)
     return "emergency stop";
   case protection::SIMULATION_SUPPLY:
     return "simulation supply";
+  case protection::LOW_BATTERY:
+    return "low battery";
   default:
     return "unknown";
   }
 }
 
-static void reportFaults(uint16_t faults, const protection::Reading &r, Hardware &hw)
+// The pack's 1 s average per cell (the guard's limits are enabled).
+static float perCell(const protection::BatteryGuard &g, float packV)
+{
+  return g.limits.cells ? packV / (float)g.limits.cells : packV;
+}
+
+static void reportFaults(uint16_t faults, const protection::Reading &r, const protection::BatteryGuard &g,
+                         const protection::BatteryStatus &battery, Hardware &hw)
 {
   for (uint16_t bit = 1; bit != 0; bit <<= 1)
-    if (faults & bit)
+  {
+    if (!(faults & bit))
+      continue;
+    // The low-battery fault concerns the pack, not the servo supply: its
+    // averaged voltage (the shutdown needs a full window) and what to do.
+    if (bit == protection::LOW_BATTERY)
+      logf(hw, "fault latched: low battery (%.2f V, %.2f V/cell): unplug the battery\n", battery.averageV,
+           perCell(g, battery.averageV));
+    else
       logf(hw, "fault latched: %s (%.2f A, %.2f V)\n", faultName(bit), r.currentA, r.voltageV);
+  }
+}
+
+static void reportBatteryLimits(const protection::BatteryLimits &l, Hardware &hw)
+{
+  if (!l.enabled)
+  {
+    hw.log("battery protection off: no battery measurement\n");
+    return;
+  }
+  float cells = (float)l.cells;
+  logf(hw, "battery protection: %d cells; warning %.2f V, shutdown %.2f V, restore %.2f V\n", (int)l.cells,
+       cells * l.warnCellV, cells * l.shutdownCellV, cells * l.restoreCellV);
+}
+
+// The averaged pack voltage, when the window holds one, for a log line.
+static void averageText(const RobotState &s, const protection::BatteryStatus &b, char *text, size_t size)
+{
+  text[0] = '\0';
+  if (b.averageValid)
+    snprintf(text, size, " %.2f V (%.2f V/cell)", b.averageV, perCell(s.battery, b.averageV));
+}
+
+// The warning's start and end, and a start the gate refused, with the
+// averaged pack voltage. Text is formatted only for a line being logged.
+static void reportBattery(RobotState &s, const protection::BatteryStatus &b, bool startRefused, uint32_t now,
+                          Hardware &hw)
+{
+  char volts[48];
+  if (b.warning != s.batteryWarning)
+  {
+    s.batteryWarning = b.warning;
+    averageText(s, b, volts, sizeof volts);
+    if (b.warning)
+      logf(hw, "battery low:%s: charge the battery\n", volts);
+    else
+      logf(hw, "battery restored:%s\n", volts);
+  }
+  // Each refusal is a new attempt (the supervisor arms the resume gate), so
+  // only the rate needs limiting.
+  if (startRefused && (!s.batteryRefusalLogged || now - s.batteryRefusalLogMs >= BATTERY_REFUSAL_REPORT_MS))
+  {
+    averageText(s, b, volts, sizeof volts);
+    logf(hw, "start refused: battery%s: charge the battery\n", volts);
+    s.batteryRefusalLogged = true;
+    s.batteryRefusalLogMs = now;
+  }
+}
+
+static const char *batteryStateName(protection::BatteryState state)
+{
+  switch (state)
+  {
+  case protection::BatteryState::Off:
+    return "off";
+  case protection::BatteryState::NoBattery:
+    return "no battery";
+  case protection::BatteryState::Ok:
+    return "ok";
+  case protection::BatteryState::Low:
+    return "low";
+  case protection::BatteryState::Flat:
+    return "flat";
+  }
+  return "?";
 }
 
 static const char *runStateName(protection::RunState state)
@@ -324,11 +406,22 @@ static const char *runStateName(protection::RunState state)
 }
 
 static void reportStatus(const RobotState &s, const protection::Reading &r, const protection::Result &p, bool outputsOn,
-                         bool simulated, Hardware &hw)
+                         const protection::BatteryReading &battery, const protection::BatteryStatus &b, bool simulated,
+                         Hardware &hw)
 {
-  logf(hw, "supply %.2f A (avg %.2f A), %.2f V%s; output %s; body %s, mode %d; faults 0x%02x%s\n", r.currentA,
+  // The battery: off, or its newest reading, the 1 s average once the window
+  // holds one, and the state.
+  char pack[48];
+  if (b.state == protection::BatteryState::Off || !battery.present)
+    snprintf(pack, sizeof pack, "battery %s", batteryStateName(b.state));
+  else if (b.averageValid)
+    snprintf(pack, sizeof pack, "battery %.2f V (avg %.2f V), %s", battery.voltageV, b.averageV,
+             batteryStateName(b.state));
+  else
+    snprintf(pack, sizeof pack, "battery %.2f V, %s", battery.voltageV, batteryStateName(b.state));
+  logf(hw, "supply %.2f A (avg %.2f A), %.2f V%s; output %s; body %s, mode %d; faults 0x%02x; %s%s\n", r.currentA,
        p.averageCurrentA, r.voltageV, p.supplyValid ? "" : " (out of range or absent)", outputsOn ? "on" : "off",
-       runStateName(s.supervisor.runState), (int)s.body.mode, p.faults, simulated ? "; SIMULATION" : "");
+       runStateName(s.supervisor.runState), (int)s.body.mode, p.faults, pack, simulated ? "; SIMULATION" : "");
 }
 
 static void reportBench(BenchEvent event, Hardware &hw)
@@ -449,7 +542,8 @@ static void reportRejections(const RobotState &s, Hardware &hw)
   }
 }
 
-void init(RobotState &s, InputMode mode, const protection::Limits &limits, uint32_t nowMs, const char *buildId)
+void init(RobotState &s, InputMode mode, const protection::Limits &limits,
+          const protection::BatteryLimits &batteryLimits, uint32_t nowMs, const char *buildId)
 {
   // No whole-state assignment: a RobotState temporary would not fit the
   // board's 2 KB main stack. The rest is as default-constructed.
@@ -457,6 +551,7 @@ void init(RobotState &s, InputMode mode, const protection::Limits &limits, uint3
   s.tripCurrentA = limits.tripCurrentA;
   s.sustainedCurrentA = limits.sustainedCurrentA;
   protection::init(s.protection, limits);
+  protection::init(s.battery, batteryLimits);
   joint_calibration::loadDefaults(s.requested);
   joint_calibration::loadDefaults(s.applied);
   s.jointBudgetDegPerS = servo_profile::SELECTED.budgetDegPerS();
@@ -490,6 +585,7 @@ void tick(RobotState &s, const Inputs &in, uint32_t now, Hardware &hw)
   {
     s.profileAnnounced = true;
     logf(hw, "servo profile %s: joint speed budget %.0f deg/s\n", servo_profile::SELECTED.name, s.jointBudgetDegPerS);
+    reportBatteryLimits(s.battery.limits, hw);
   }
   reportBench(in.bench.event, hw);
   if (s.previousMotionShare < s.windowMotionShare)
@@ -533,11 +629,17 @@ void tick(RobotState &s, const Inputs &in, uint32_t now, Hardware &hw)
     s.windowMinVoltageV = reading.voltageV;
   if (reading.currentA > s.windowMaxCurrentA)
     s.windowMaxCurrentA = reading.currentA;
+  // The battery guard judges the pack before protection, with the run state
+  // the previous tick left (a stop restarts its window); its warning, state
+  // and start gate are read with this step's LOW_BATTERY bit.
+  const bool wasRunning = s.supervisor.runState == protection::RunState::Running;
+  protection::BatteryStep packStep = protection::step(s.battery, in.battery, now, wasRunning);
   protection::Result prot = protection::step(s.protection, reading, now, input.clearFaults, input.emergencyStop,
-                                             in.bench.supplyFault);
+                                             in.bench.supplyFault, packStep.shutdown, packStep.belowRestore);
   hw.setInhibited(!prot.allowOutput);
+  const protection::BatteryStatus pack = protection::status(s.battery, (prot.faults & protection::LOW_BATTERY) != 0);
   if (prot.newlyLatched)
-    reportFaults(prot.newlyLatched, reading, hw);
+    reportFaults(prot.newlyLatched, reading, s.battery, pack, hw);
 
   // A stale command never starts the body; the body itself sleeps on it.
   RequestedMode requested = isFresh(input.command, now) ? input.command.mode : RequestedMode::Sleep;
@@ -545,7 +647,8 @@ void tick(RobotState &s, const Inputs &in, uint32_t now, Hardware &hw)
   // The supervisor decides whether the body runs: a fault that cuts output
   // stops it, and it restarts through the boot sequence only once output is
   // allowed and the operator has made a new request since the fault.
-  protection::Decision run = protection::supervise(s.supervisor, prot, requested, input.requestSeq);
+  // The battery start gate holds a start only, never a running body.
+  protection::Decision run = protection::supervise(s.supervisor, prot, requested, input.requestSeq, pack.gate);
   if (run.stopBody)
   {
     hw.stopServos();
@@ -556,6 +659,7 @@ void tick(RobotState &s, const Inputs &in, uint32_t now, Hardware &hw)
     body::init(s.body);
     logf(hw, "output allowed: starting movement\n");
   }
+  reportBattery(s, pack, run.startRefused, now, hw);
   // Calibration changes are guarded with this tick's output state and the
   // body's mode; applied values then move towards them at the rate limit.
   if (links)
@@ -608,7 +712,8 @@ void tick(RobotState &s, const Inputs &in, uint32_t now, Hardware &hw)
     {
       s.telemetryTick = 0;
       uint8_t flags = input.telemetryFlags | (in.bench.simulated ? protocol::TELEMETRY_SIMULATED : 0) |
-                      (running ? 0 : protocol::TELEMETRY_BODY_STOPPED);
+                      (running ? 0 : protocol::TELEMETRY_BODY_STOPPED) |
+                      (pack.warning ? protocol::TELEMETRY_BATTERY_LOW : 0);
       sendTelemetry(s, reading, in.battery, prot, hw.servosOn(), flags, running ? body::playingGesture(s.body) : 0, hw);
       sendDiagnostics(s, windowDiagnostics(s, prot), hw); // the window restarts once
     }
@@ -628,7 +733,7 @@ void tick(RobotState &s, const Inputs &in, uint32_t now, Hardware &hw)
 
   if (input.printReadings || now - s.lastStatusMs >= STATUS_PERIOD_MS)
   {
-    reportStatus(s, reading, prot, hw.servosOn(), in.bench.simulated, hw);
+    reportStatus(s, reading, prot, hw.servosOn(), in.battery, pack, in.bench.simulated, hw);
     reportBackstop(s, hw);
     s.lastStatusMs = now;
   }

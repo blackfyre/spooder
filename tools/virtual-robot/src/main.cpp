@@ -446,7 +446,8 @@ int main(int argc, char **argv)
 
   board.echo = opts.echo;
   supply.voltageV = opts.supplyV;
-  robot_tick::init(robot, robot_tick::InputMode::Links, config::POWER_LIMITS, nowMs, build_identity::ID);
+  robot_tick::init(robot, robot_tick::InputMode::Links, config::POWER_LIMITS, config::BATTERY_LIMITS, nowMs,
+                   build_identity::ID);
   lastApplied = robot.applied;
   if (!openUsb())
     return 1;

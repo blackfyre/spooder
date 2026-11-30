@@ -105,7 +105,7 @@ int main()
     }
   }
 
-  robot_tick::init(robot, INPUT_MODE, config::POWER_LIMITS, nowMs(), build_identity::ID);
+  robot_tick::init(robot, INPUT_MODE, config::POWER_LIMITS, config::BATTERY_LIMITS, nowMs(), build_identity::ID);
   absolute_time_t next = get_absolute_time();
   uint32_t previousTickUs = 0;
 

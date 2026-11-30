@@ -408,7 +408,7 @@ static void resetRobot()
   cmd.speed = 44;
   extra.clear();
   pendingEvent = BenchEvent::None;
-  robot_tick::init(robot, robot_tick::InputMode::Links, LIMITS, tickMs);
+  robot_tick::init(robot, robot_tick::InputMode::Links, LIMITS, protection::NO_BATTERY_LIMITS, tickMs);
 }
 
 // One tick with the USB link's command; @p power is the measured supply, or,
