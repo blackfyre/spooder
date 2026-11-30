@@ -38,7 +38,7 @@ See proposal.md for the motivation. The current state that shapes the approach:
   - The release was published on 2026-11-29.
 - **`electronics-mount-v2`** lands first (the delivery order is decided: that change, then this one). When it lands:
   - it adds `tools/mitcad.sh` with the same URL and checksum;
-  - it exports each distinct mount part once to `step/` in the frame top's coordinates, the part's solid followed by its inlay solids;
+  - it exports each distinct mount part once to `step/` in the frame top's coordinates, the part's solid first, then each `inlays` entry's solids in list order (an inlay group may export as many disconnected solids);
   - it writes `layout.json` (schema 1, its design's "`layout.json` schema") for the guide and the assembly;
   - it removes `layout.py`, which the FreeCAD `build.py` imports, and so retires the FreeCAD assembly build: the `cad-assembly` task leaves `mise.toml` and its gate entry leaves `CLAUDE.md`. The FreeCAD sources stay in `hardware/spooder-assembly/`, unbuilt, until this change replaces them.
 
@@ -158,25 +158,25 @@ Each tibia STL is imported as a mesh body, then `mesh_convert` with `"mode": "fa
   - materials `PETG Black` and `PETG Orange`: density 1.27 g/cm³ (solid PETG, as the FreeCAD cards had), the matching appearance, and `filament: {"filament_type": "PETG"}`.
 - **`finish.py`** keeps the per-part table: the same accent parts as today, keyed `black` and `orange`. It holds the materials' ids, names, density and sRGB colours, and the servo's colour (0.08, 0.08, 0.09) as an appearance without a material. MitCad then gives the servos no mass, which is right: their mass is not the PETG's.
 - **The robot's orange** is the one `electronics-mount-v2` fixes for both changes: the Blackfyre accent `#e2551d` (sRGB 0.886, 0.333, 0.114). `finish.py` holds it with that source.
-- **Mount parts** take their colours from `layout.json`: the part's own solid its `colour`, and each inlay solid its entry's `colour` in `inlays`. Each is mapped black → PETG Black and orange → PETG Orange. Any other colour fails the build, so a renamed colour cannot silently fall back to a default.
+- **Mount parts** take their colours from `layout.json`: the part's own solid takes `colour`, and each run of `solids` following solids takes the `colour` of its `inlays` entry, entry by entry in list order. Each is mapped black → PETG Black and orange → PETG Orange. Any other colour fails the build, so a renamed colour cannot silently fall back to a default.
 - **Alternative: appearances only, without materials.** Rejected: the spec keeps the material and its density, as the FreeCAD cards did. MitCad's Physical Properties then give an upper-bound mass for the printed parts, with no infill.
 
 ### The electronics mount: v2's outputs, not v1
 
 The assembly reads the mount through the outputs `electronics-mount-v2` publishes, as its design defines them ("Coordinate frame: the frame top's" and "`layout.json` schema"):
-- `hardware/spooder-electronics-mount/step/<part>.step`: each distinct part once, in the frame top's coordinates, exported with its inlay bodies, so the file's solids are the part's own followed by its inlays;
+- `hardware/spooder-electronics-mount/step/<part>.step`: each distinct part once, in the frame top's coordinates, exported with its inlay bodies, so the file's solids are the part's own first, then each inlay entry's `solids` solids in list order;
 - `hardware/spooder-electronics-mount/layout.json`, schema 1.
 
 From each entry of `layout.json`'s `parts`, the generator uses these fields:
 - `name`;
 - `step`, relative to the mount's folder;
 - `colour`, for the part's own solid;
-- `inlays`, each `{"body", "colour"}`, in the order of the STEP file's solids after the part's own;
+- `inlays`, each `{"body", "colour", "solids"}`: `solids` is how many solids the entry exported as (the cover's inlay group is many disconnected solids), and the entries' solids follow the part's own in the STEP file in list order;
 - `placements`: 3 × 4 row-major matrices, the identity first (the exported copy), then each further copy.
 
 The generator does not use `print`, `held`, `terminals` or `routes`, which are for the assembly guide.
 
-- **One schema.** This change does not define a schema of its own. The generator refuses a `schema` other than 1, a missing field, and a colour other than `black` or `orange`, naming the part and the field. `check.py` fails a mount part whose imported solids are not one plus the number of its `inlays`, so a STEP file exported without its inlays fails rather than coming in uncoloured.
+- **One schema.** This change does not define a schema of its own. The generator refuses a `schema` other than 1, a missing field, and a colour other than `black` or `orange`, naming the part and the field. `check.py` fails a mount part whose imported solid count is not 1 + the sum of its `inlays` entries' `solids`, so a STEP file exported without its inlays, or with a different split, fails rather than coming in miscoloured. A missing or non-positive `solids` is refused like any missing field.
 - Frame Top sits at the identity in the robot's Body, so each exported mount part is placed at the identity in `Electronics Mount`, and each further copy at its placement.
 - **Alternative: insert the mount's built design** (`insert_component` of `mount.mitcad`, linked or copied). Rejected:
   - it brings the mount's reference component (held parts, zones, terminals), which would have to be hidden and excluded from every check;

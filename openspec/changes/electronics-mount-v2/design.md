@@ -107,7 +107,7 @@ Mesh checks are approximate where v1's were exact on B-rep faces: a curved face 
 
 **Exports.**
 - Print files: `mitcad cli export build/.../mount.mitcad print/<part>.stl --bodies <part>` per single-colour part. The cover and the power panel each go to a 3MF with their body and inlay bodies (`--bodies cover,cover-inlays`): MitCad's 3MF holds the listed bodies as parts of one object, with names and colours, which is what v1 built by hand for the AMS.
-- CAD files: `export … step/<part>.step --bodies <part>[,<inlay bodies>] --schema ap242`, body names kept: a part with inlays (the cover, the power panel) is exported with its inlay bodies as separate solids after its own, in the order `layout.json` lists them, so `mitcad-assembly` can colour each body and inlay from its STEP file. `compare-step` checks every body of the file, in the frame top's coordinates (below).
+- CAD files: `export … step/<part>.step --bodies <part>[,<inlay bodies>] --schema ap242`, body names kept: a part with inlays (the cover, the power panel) is exported with its inlay bodies after its own. The STEP file holds the part's own solid first, then each inlay entry's solids, in the order of `layout.json`'s `inlays` list. One inlay entry usually exports as many disconnected solids (letters, the bezel line, the stripes), so each entry records how many (`solids`), and the file holds 1 + the sum of the entries' `solids`. `mitcad-assembly` colours each run of solids from its entry. `check.py` re-reads each STEP file and fails, naming the part, when its solid count differs from that sum. `compare-step` checks every body of the file, in the frame top's coordinates (below).
 - The build writes into a staging folder, re-reads and compares (`compare-step`, mesh re-read, one file per distinct part) and only then replaces `print/` and `step/`, as v1 did. Byte-for-byte repeatability is checked in task 1.0; if MitCad's exports carry timestamps or vary, the gate compares geometry instead of bytes.
 - `layout.json`: the wrapper also writes the mount's published description, the interface its consumers read instead of a Python layout (schema below).
 
@@ -137,7 +137,7 @@ Mesh checks are approximate where v1's were exact on B-rep faces: a curved face 
       "step": "step/cover.step",
       "print": "print/cover.3mf",
       "colour": "black",
-      "inlays": [{"body": "cover-inlays", "colour": "orange"}],
+      "inlays": [{"body": "cover-inlays", "colour": "orange", "solids": 23}],
       "placements": [[[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0]]]
     }
   ],
@@ -148,7 +148,7 @@ Mesh checks are approximate where v1's were exact on B-rep faces: a curved face 
 ```
 
 (The numbers are illustrative.)
-- **`parts`**: every printed part, each distinct part once. `name` is the body's name in the design and the file stem; `step` and `print` are paths relative to the mount's folder; `colour` is `black` or `orange` and nothing else; `inlays` lists each inlay body with its colour, in the order of the STEP file's solids after the part's own; `placements` are 3 × 4 row-major matrices (rotation and translation, mm) applied to the exported part's geometry, the identity first (the exported copy), then each further copy.
+- **`parts`**: every printed part, each distinct part once. `name` is the body's name in the design and the file stem; `step` and `print` are paths relative to the mount's folder; `colour` is `black` or `orange` and nothing else; `inlays` lists each inlay entry (a body or body group in the design) with its colour and `solids`, the number of STEP solids that entry exports, counted by the build from the exported design; the STEP file holds the part's own solid first, then each entry's solids in list order, so it holds 1 + the sum of `solids` (1 for a part without inlays); `placements` are 3 × 4 row-major matrices (rotation and translation, mm) applied to the exported part's geometry, the identity first (the exported copy), then each further copy.
 - **`held`**: each held part's box (min and max corners) by name, for the assembly page's wiring figure and extractor.
 - **`terminals`**: each terminal's point, the side its wires enter from, and the splitter block's polarity (`"+"`, `"−"`) where it is a splitter clamp.
 - **`routes`**: each reserved route's boxes, the terminals it ends at and the inline parts it carries.

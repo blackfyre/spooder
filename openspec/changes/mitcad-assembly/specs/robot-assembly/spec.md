@@ -50,15 +50,19 @@ Aecert's parts SHALL come from the parametric STEP files, except Tibia Left, Tib
 - **THEN** the assembly places an occurrence of that part at each copy's placement
 
 ### Requirement: Source parts as valid solids in their own coordinates
-Every Aecert part and the MG996R SHALL import as exactly one closed solid with a positive volume. An electronics mount part SHALL import as its solids, the part's own followed by each inlay the mount's layout lists for it, each closed with a positive volume. The number of solids SHALL be one plus the number of listed inlays. Where MitCad reports a body's validity, every body SHALL be valid. A STEP file SHALL be imported with any placement it stores kept in the part's geometry, so the part sits in its file's own coordinates. Each tibia STL SHALL be converted to a faceted solid. It SHALL be one closed solid with a volume within the conversion's tolerance of the mesh's. Each of Aecert's STEP parts, as imported, SHALL have a bounding box within 0.15 mm of its reference STL's on every face.
+Every Aecert part and the MG996R SHALL import as exactly one closed solid with a positive volume. An electronics mount part SHALL import as its solids: the part's own first, then the solids of each inlay entry the mount's layout lists for it, in list order, each entry giving how many solids it exported as. Each solid SHALL be closed with a positive volume. The number of solids SHALL be 1 + the sum of the entries' solid counts. The part's own solid SHALL take the part's colour, and each entry's run of solids that entry's colour. Where MitCad reports a body's validity, every body SHALL be valid. A STEP file SHALL be imported with any placement it stores kept in the part's geometry, so the part sits in its file's own coordinates. Each tibia STL SHALL be converted to a faceted solid. It SHALL be one closed solid with a volume within the conversion's tolerance of the mesh's. Each of Aecert's STEP parts, as imported, SHALL have a bounding box within 0.15 mm of its reference STL's on every face.
 
 #### Scenario: A part is not one solid
 - **WHEN** an Aecert part or the servo imports as more than one solid or as an open shell, a body MitCad reports as invalid, or a tibia mesh does not convert
 - **THEN** the build fails naming the part and what was found, and writes no design
 
 #### Scenario: A mount part without its inlays
-- **WHEN** a mount part's STEP file holds fewer or more solids than the part plus the inlays its layout lists
+- **WHEN** a mount part's STEP file holds a number of solids other than 1 + the sum of its inlay entries' solid counts (for example, a cover with one inlay entry of 12 solids whose STEP holds 2)
 - **THEN** the build fails naming the part, the solids found and the number expected, and writes no design
+
+#### Scenario: An inlay group of many solids
+- **WHEN** a cover's layout lists one orange inlay entry of 12 solids and its STEP file holds 13 solids
+- **THEN** the first solid takes the cover's colour, the next 12 take orange, and the solid check passes
 
 #### Scenario: A stored placement is dropped
 - **WHEN** an Aecert STEP part that stores its position as a placement (Coxa Horn Connector, Coxa Bearing Connector, Foot Right) imports without that placement

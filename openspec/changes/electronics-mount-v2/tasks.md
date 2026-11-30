@@ -16,7 +16,7 @@
 - [ ] 1.3 Port v1's mesh-based check code into `check.py` (ray casts, face sampling, the overhang and bridge rule on triangles, the keep-clear test, bed fit in the print orientation), working on the staged meshes and the `held/`, `zone/` and `terminal/` bodies by name. Add `test/` scripts that `run` builds as bad designs (a body in a route, a 50° overhang, a body outside the keep-clear region, a part over the bed) and tests that each makes `check.py` fail and its good twin pass. Verify with `uv run --locked --script check.py --test`.
 - [ ] 1.4 Add the measurements check to `check.py`: each entry of `measurements.json` equals the parameter of that name in `mount.json`, each parameter that sizes a bought part has an entry, and the README's "Measure before printing" table lists each nominal entry. Verify that changing a parameter without its entry fails, naming both values.
 - [ ] 1.5 Port the mount's other check-side tests from v1's catalogue that the general checks need (single solid, distinct names, export counts per distinct part, the 3MF as one object of two parts), and wire them into `check.py --test`. Verify that `mise run cad` runs them.
-- [ ] 1.6 Write `layout.json` from `check.py` to the schema in design.md (parts with name, files, colour, inlays and 3 × 4 placements, identity first; held boxes; terminals; routes), in the frame top's coordinates. Verify a `check.py --test` case that writes it for a small design and checks it against the schema, and that a colour other than black or orange fails the build.
+- [ ] 1.6 Write `layout.json` from `check.py` to the schema in design.md (parts with name, files, colour, inlays with their colour and `solids` count, and 3 × 4 placements, identity first; held boxes; terminals; routes), in the frame top's coordinates. `solids` is counted from the exported design, and each STEP file must hold the part's solid first, then each inlay entry's solids in list order: 1 + the sum of `solids`. Verify `check.py --test` cases: it writes the file for a small design with a multi-solid inlay entry and checks it against the schema; a colour other than black or orange fails the build; and a STEP file whose solid count differs from 1 + the sum of `solids` fails, naming the part.
 
 ## 2. Measurements and reference data
 
@@ -71,7 +71,7 @@
 ## 6. Power panel
 
 - [ ] 6.1 Model the power panel as a separate part printed face down. It has the KCD4 cut-out with a 1 mm pocket from the back, the XT60E-M cut-out and flange screw holes, the clamp bar and its screws, the 45° guard cheeks, and screws to the deck. Its face fills the cover's wall opening with a sliding fit and sits recessed for the keep-clear region. Verify that the panel checks, the overhang check in its print orientation and the screwdriver paths pass.
-- [ ] 6.2 Add the panel's black inlays (`+`, `−`, `2S LIPO`, `SERVO`, `ON`, `OFF`, the frames and the lightning triangle), and export the panel as a 3MF of two parts. Verify that the markings check passes, and that the 3MF re-reads as one object of two parts with flush inlays.
+- [ ] 6.2 Add the panel's black inlays (`+`, `−`, `2S LIPO`, `SERVO`, `ON`, `OFF`, the frames and the lightning triangle), and export the panel as a 3MF of two parts. Verify that the markings check passes, that the 3MF re-reads as one object of two parts with flush inlays, and that the panel's STEP file holds 1 + its inlay entry's `solids` solids.
 
 ## 7. Cover
 
@@ -79,7 +79,7 @@
 - [ ] 7.2 Add the recessed bezel over the bridge's screen and the BOOT plunger sliding through the wall over the board's button edge. Verify that the bezel and BOOT travel checks pass, and that the enclosure check exposes only the declared faces.
 - [ ] 7.3 Add the lid's four corner screws, each in a 45° conical recess with its head on a 1.5 mm seat ring. Verify that the overhang check passes the seat ring as a bridge, and that the screwdriver paths pass.
 - [ ] 7.4 Add the cooling: the inlet low on one side, the outlet high on the other, the servo converter between them, the fan holders, and no lid opening above the converter. Verify that the air channel, fan and cover checks pass.
-- [ ] 7.5 Add the orange inlays (the name, the model line, the bezel's outline and the hazard band by the panel) and the engraved panel lines, and export the cover as a 3MF of two parts. Verify that the markings check passes, and that the 3MF re-reads as one object of two parts.
+- [ ] 7.5 Add the orange inlays (the name, the model line, the bezel's outline and the hazard band by the panel) and the engraved panel lines, and export the cover as a 3MF of two parts. Verify that the markings check passes, that the 3MF re-reads as one object of two parts, and that the cover's STEP file holds 1 + its inlay entry's `solids` solids.
 
 ## 8. Bumpers
 

@@ -120,16 +120,18 @@
 - [ ] 5.1 Read the mount in `generate.py` from `hardware/spooder-electronics-mount/layout.json` (schema 1, as `electronics-mount-v2`'s design defines it) and the `step/` files it names:
   - each printed part's STEP is imported once;
   - it is placed by occurrences in `Electronics Mount` at each of its `placements`, the identity first;
-  - its own solid takes the material of `colour`, and each following solid the material of its `inlays` entry, in order.
+  - its own solid takes the material of `colour`, and each `inlays` entry, in list order, colours the next run of `solids` solids with the material of its `colour`.
 
-  Add the mount solid count to `check.py`: one plus the number of `inlays`. Add `test_generate.py` and `test_check.py` cases:
-  - an unknown `schema`, a missing `placements` or `inlays` field, or a colour other than black or orange is refused, naming the part and the field;
+  Add the mount solid count to `check.py`: 1 + the sum of the `inlays` entries' `solids`. Add `test_generate.py` and `test_check.py` cases:
+  - an unknown `schema`, a missing `placements` or `inlays` field, an inlay entry without a positive `solids`, or a colour other than black or orange is refused, naming the part and the field;
   - a part with two placements gives two occurrences;
-  - a cover with one inlay entry whose STEP holds only one solid fails the solid count.
+  - a cover with one inlay entry of `solids: 12` whose STEP holds 13 solids passes: solid 1 takes the cover's colour and solids 2–13 orange;
+  - the same cover whose STEP holds 2 solids fails the solid count, naming the part, 2 found and 13 expected;
+  - a part with two inlay entries of 3 and 2 solids colours solids 2–4 and 5–6 by their entries.
 
   Verify with `build.py --test`.
 - [ ] 5.2 Regenerate `spooder.json` with the v2 mount and run `mise run cad-assembly`. Verify:
-  - every mount part is placed, and its solids pass the solid check, the cover's and the power panel's inlays included;
+  - every mount part is placed, and its solids pass the solid check (1 + the sum of its entries' `solids`), the cover's and the power panel's inlay groups included;
   - the inlays show their layout colours (the cover's orange, the power panel's black);
   - the interference check passes with the mount, or each new clash is reported to the mount's owner rather than added to `EXPECTED_OVERLAPS`;
   - `preview.png` shows the mount on the frame in black and orange.

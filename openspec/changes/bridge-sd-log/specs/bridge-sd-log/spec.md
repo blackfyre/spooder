@@ -83,21 +83,21 @@ The bridge SHALL detect a card inserted while it runs, and start a new file with
 
 #### Scenario: Card pulled while logging
 - **WHEN** the card is pulled out while a file is being written
-- **THEN** within 5 seconds the screen shows the log as absent, and, unless the removal fell during a sync (see Flush policy), the file read on a computer holds every record committed by the last completed sync before the removal
+- **THEN** within 5 seconds the screen shows the log as absent, and, when the card's volume mounts on a computer and the file reads (a removal during a card or file system update in progress may damage either, see Flush policy), the file holds every record committed by the last completed sync before the removal
 
 #### Scenario: Card put back
 - **WHEN** the same card is put back after being pulled out
 - **THEN** a new file with the next session number is started, and the cut-short file is left as it was
 
 ### Requirement: Flush policy
-The bridge SHALL write the recorded data to the card at least once a second, and SHALL sync the file (its data and size committed to the file system) at least every 2 seconds. Every record that a completed sync committed SHALL read back after a sudden loss of power or a removal of the card, provided the cut did not fall while the card or the file system was updating its data or metadata; records after the last completed sync, at most the last 2 seconds, MAY be lost. A cut during a sync or a card's internal update MAY damage the file or the volume: the bridge SHALL NOT repair, reformat or rewrite a card at the next start, SHALL mount it as it does any card, SHALL show a card error if it does not mount, and SHALL otherwise start a new file and leave the earlier files as they are. When a file ends in order (its size limit reached), it SHALL be closed with an end record.
+The bridge SHALL write the recorded data to the card at least once a second, and SHALL sync the file (its data and size committed to the file system) at least every 2 seconds. After a sudden loss of power or a removal of the card, when the volume mounts and the file reads, every record that a completed sync committed SHALL read back; records after the last completed sync, at most the last 2 seconds, MAY be lost. A cut that falls during any card or file system update in progress (a data write, a sync, a FAT or directory update, or the card's own internal update) MAY damage the file or the volume, so that it no longer mounts or the file no longer reads, and this requirement promises nothing for such a file or volume. After any cut the bridge SHALL NOT repair, reformat or rewrite a card at the next start; it SHALL mount the card as it does any card, SHALL show a card error if it does not mount, and SHALL otherwise start a new file and leave the earlier files as they are. When a file ends in order (its size limit reached), it SHALL be closed with an end record.
 
-#### Scenario: Power cut between syncs
-- **WHEN** the bridge's power is cut while it logs, outside a sync
-- **THEN** the card's file reads back, with the same decoder, every record committed by the last completed sync, which was at most 2 seconds before the cut, and the reader reports the file as cut off
+#### Scenario: Power cut while logging
+- **WHEN** the bridge's power is cut while it logs, and afterwards the card's volume mounts and the file reads
+- **THEN** the file reads back, with the same decoder, every record committed by the last completed sync, which was at most 2 seconds before the cut, and the reader reports the file as cut off
 
 #### Scenario: Card damaged by a cut
-- **WHEN** a cut during a sync has left a card that no longer mounts
+- **WHEN** a cut during a card or file system update in progress has left a card that no longer mounts
 - **THEN** at the next start the bridge shows a card error and changes nothing on the card
 
 #### Scenario: Next start after a cut
