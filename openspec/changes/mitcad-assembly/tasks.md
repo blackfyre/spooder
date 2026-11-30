@@ -1,203 +1,41 @@
-## 1. Spike and pin
+## 1. Preconditions and spike
 
-- [ ] 1.1 Reuse the `tools/mitcad.sh` that `electronics-mount-v2` adds, which lands first, and extend it with this change's `--locate` mode. If the work starts before that change lands, write the script to the same contract (design.md, "MitCad pin, shared with the mount") and reconcile it with that change's version when rebasing. Its parts:
-  - the release URL;
-  - SHA-256 `086464a484ec87c5a4b5d31fc31b36765fc18183c7c3a24979f4fde55d27c9f5`;
-  - `build/tools/` as the cache;
-  - the `MITCAD` override;
-  - the `mitcad-cli 0.77.0` version check;
-  - this change's `--locate` mode (no download).
+- [ ] 1.1 Check the preconditions on `main`: `electronics-mount-v2` and `mitcad-reference-parts` are archived, `tools/mitcad.sh` resolves MitCad 0.77.0, `hardware/spooder-electronics-mount/layout.json` (schema 1) and `step/` are committed, and `mise run cad-reference` writes one design per part to `build/cad/parts/`. Verify `"$(tools/mitcad.sh)" cli --version` prints `mitcad-cli 0.77.0` and `ls build/cad/parts/*.mitcad | wc -l` gives 19 after `mise run cad-reference`; if either change has not landed, stop as blocked.
+- [ ] 1.2 Spike in `build/` (not committed): link Frame Top and one leg's parts from `build/cad/parts/` and a scratch servo design; build the `Fixed`, `Coxa`, `Femur` and `Tibia` group components with rigid joints between frames, ground Frame Top, and add the leg's three revolute joints driven by `leg0_coxa`, `leg0_femur` and `leg0_tibia`; try the link lengths as reference parameters of driven dimensions and the stance expressions; time the `interference` query (headless MCP) for that leg against the frame. Record in design.md ("MitCad capabilities"): the commands and fields that work, how `insert_component` paths resolve from the repository root, each joint's zero and sign, how the link lengths are parameters (or the numeric fallback), and the time. Verify: every occurrence's `world` (the `components` query) matches `geometry.leg_world(0, …)` to 10⁻⁶ mm on origins and 10⁻⁹ on axes at the default pose and with each of the three joints changed by 20°; `set_parameter` of `leg0_femur` moves only the femur and tibia groups. If the joints cannot meet the tolerance or will not follow the parameters, stop and surface it to the user with the measured deviations: no fixed placement is substituted.
 
-  Land the pin no earlier than 2026-12-06 (the seven-day rule) unless the user waives it. Verify each of these:
-  - a matching copy prints its path;
-  - a copy with one byte changed is refused, naming both checksums;
-  - `--locate` without a copy exits non-zero with the reason and downloads nothing.
-- [ ] 1.2 Spike, in `build/` (not committed). Write a script that:
-  - imports Frame Top, one Servo Mount, the MG996R and Tibia Left, the last converted with `mesh_convert` faceted;
-  - builds one leg component with Coxa, Femur and Tibia group components and three revolute joints from `frame_override` origins, each driven by a `Pose` parameter;
-  - sets materials and appearances, and a `Home` view.
+## 2. Servo, mate table and generator
 
-  Record in the change's design.md:
-  - the exact command and field names that work;
-  - how `import_file` resolves relative paths;
-  - the joints' `Rz` and `flip` convention against `geometry.leg_world`;
-  - where a body's material, appearance and validity are reported (`info --properties --json`, or the `bodies` query);
-  - whether `mitcad cli mcp --workspace … --read-only` answers `model_query` `interference` with explicit `{"body", "occurrence"}` bodies, and how long one leg against the frame takes.
-
-  Verify:
-  - the leg's occurrences' `world` transforms match `geometry.leg_world` to 10⁻⁶ mm at the default pose and at a pose with every joint changed by 20°;
-  - `render --view Home` writes an image.
-
-  If the joints cannot meet 10⁻⁶ mm or will not follow the parameters, stop and surface it (design.md, "The design's structure", fallback).
-
-## 2. Generator and script
-
-- [ ] 2.1 Rewrite `finish.py` for MitCad:
-  - the per-part table keyed `black` and `orange` (the same accent parts as today);
-  - the two materials' ids, names, density 1.27 g/cm³ and sRGB colours, the orange being `#e2551d`, the value `electronics-mount-v2` fixes for both changes, with that source;
-  - the servo's colour;
-  - the mount colour map black → PETG Black and orange → PETG Orange.
-
-  Rewrite `test_finish.py` to check:
-  - every source part the generator imports has a finish;
-  - the accent set is exactly Servo Mount, Femur Support, Tibia Support, Foot Left, Foot Right and Hubcap;
-  - every key names a material;
-  - an unknown mount colour is refused.
-
-  Verify with `build.py --test`.
-- [ ] 2.2 Write `generate.py` (plain Python 3.12 uv script, no dependencies, pinned inline and locked). It imports `geometry.py` and `finish.py` and writes `spooder.json` deterministically: fixed float formatting, stable order, repository-relative paths. The script holds:
-  - one import per source part, the tibia STLs followed by their faceted conversion;
-  - the two appearances and materials, and each source body's material or the servo's appearance;
-  - the `Body`, group and `Leg 0`–`Leg 5` components with their occurrences at `geometry.py`'s placements;
-  - the 18 `Pose` parameters at the default pose rounded to 0.01°, and the 18 revolute joints driven by them;
-  - the `Home` view;
-  - expectations: every feature `ok` and the body count.
-
-  `--write` updates the committed file. Write `test_generate.py` to check:
-  - two runs give identical output;
-  - every placed part of `geometry.py` has an occurrence;
-  - every joint names its parameter;
-  - the parameters hold the rounded default pose;
-  - the committed `spooder.json` equals the generated one (the freshness gate).
-
-  Verify with `build.py --test`.
-- [ ] 2.3 Generate and commit `spooder.json` for the frame and legs (the mount follows in group 5). Verify:
-  - `mitcad cli run hardware/spooder-assembly/spooder.json --save build/spooder-assembly/spooder.mitcad --json`, run from the repository root, exits 0;
-  - the report lists every feature `ok`;
-  - the design opens in the MitCad GUI with the robot in the Home view.
+- [ ] 2.1 Write `servo.json`: import `hardware/mg996r/MG996R.step`, rename its body `MG996R`, add the mount frames `cradle` and `horn` at the measured constants `geometry.servo_in_cradle` uses, give the body the servo colour (0.08, 0.08, 0.09) without a material, and save to `build/cad/parts/MG996R.mitcad`. Verify `mitcad cli run hardware/spooder-assembly/servo.json --save build/cad/parts/MG996R.mitcad` exits 0, its expectations (one solid body, two frames) pass, and the frames match `geometry.py`'s servo source frame to 10⁻⁶ mm (a `check.py` unit run on the `mount_frames` answer).
+- [ ] 2.2 Write `mates.json` (design.md, "The script: generated from a mate table"): the four groups' parts and frame pairs, Frame Bottom's and each `Fixed` group's mate to Frame Top, the 18 leg joints with their `Pose` parameter, zero and sign from the spike, the `Stance`, `Robot` and `Pose` parameters with their expressions, and the Home view. Verify it parses and that every part `geometry.py`'s tree places appears once per group (a `test_generate.py` case reading both).
+- [ ] 2.3 Write `generate.py` (stdlib-only uv script, pinned inline and locked): the first pass that links the parts and reads their frames' feature ids, then the deterministic `spooder.json`; `--write` updates the committed file. Write `test_generate.py` on recorded frame lists: two runs give identical output; a frame named in `mates.json` that a part lacks fails naming the part and the frame; every leg joint names its parameter; the script contains no `set_occurrence_transform` outside the `Electronics Mount` component; the committed `spooder.json` equals the generated one. Verify with `build.py --test`.
+- [ ] 2.4 Generate and commit `spooder.json` for the frame and legs (the mount follows in group 5). Verify `mitcad cli run hardware/spooder-assembly/spooder.json --save build/cad/spooder.mitcad --json`, run from the repository root, exits 0 with every feature `ok`.
 
 ## 3. Checks
 
-- [ ] 3.1 Write `check.py` (stdlib-only uv script) for the checks that read `info --json`:
-  - each Aecert part and the servo one closed `solid` with positive volume, and valid where MitCad reports validity;
-  - each Aecert STEP part's bounding box within 0.15 mm of its STL's on every face (STL boxes read with a small binary-STL reader);
-  - each tibia's faceted solid the only solid of its component, with the mesh body hidden;
-  - each occurrence's `world` origin and unit axes within 10⁻⁶ mm of `geometry.py`'s placement;
-  - each printed body's material, and every part's appearance;
-  - the `Home` view looking along (−1, 1, −1) with the whole robot's bounding box in frame.
+- [ ] 3.1 Write `check.py` (stdlib-only uv script) with the headless MCP transport and the checks in design.md's table except interference and the acceptance: joints hold and place every occurrence except Frame Top and the mount's copies, dof 18 each driven; source solids (mount parts by body name); the default pose's feet within 0.1 mm of 190 mm out and 120 mm below; the link lengths against their frames if they are numbers; finishes; the Home view. Write `test_check.py` on recorded answers, each check shown failing: a failed joint, an occurrence placed by a transform, a part with two solids, a foot 0.2 mm off, a link length 10⁻⁵ mm off, a printed body without a material, a view along another direction. Verify with `build.py --test`.
+- [ ] 3.2 Move `geometry.EXPECTED_OVERLAPS` unchanged into `overlaps.json` and add the interference check to `check.py`: bounding-box candidate pairs from `info --json` instances, volumes from the `interference` query in batches under 1 000 pairs, classification by kind and the same-joint rule from the occurrence paths, failures over 1 mm³ unless expected and within the bound, a pair whose volume cannot be computed failing, and the report by kind. Add `test_check.py` cases: an unexpected 5 mm³ clash fails; an expected Servo Mount fit at 180 mm³ fails against its 175 mm³ bound; a servo overlapping a part of another leg fails although the kind is expected; a computation error fails. Verify with `build.py --test`.
+- [ ] 3.3 Add `check.py --acceptance` (design.md, "Acceptance against `geometry.py`"): every occurrence's world transform against `geometry.py` at the default pose and at the 20° pose (a committed `pose-acceptance.json` of `set_parameter` steps run with `--open`), to 10⁻⁶ mm and 10⁻⁹. Add a `test_check.py` case: an occurrence moved 10⁻⁵ mm fails naming the part and the pose. Verify with `build.py --test`.
 
-  Write `test_check.py` on recorded JSON. It must show each check failing:
-  - a part with two solids;
-  - a box moved 0.2 mm;
-  - an occurrence moved 10⁻⁵ mm;
-  - a printed body without a material;
-  - a view along another direction.
+## 4. Build command and placement export
 
-  Verify with `build.py --test`.
-- [ ] 3.2 Add the interference check to `check.py`:
-  - candidate pairs are the pairs whose placed bounding boxes (from `info --json` instances) overlap;
-  - their common volumes come through the transport the spike chose (headless MCP `interference` query, else the fallbacks in design.md);
-  - each pair is classified with `geometry.EXPECTED_OVERLAPS` and the same-joint rule: the same leg and group, or the frame for a coxa servo;
-  - pairs over 1 mm³ fail unless expected and within their bound, and a pair whose volume cannot be computed fails;
-  - the report gives the pairs checked, the expected kinds with their counts and largest volumes, and each failure.
+- [ ] 4.1 Rewrite `build.py` as a dependency-free uv script running the flow in design.md ("Build flow and commands"), with `--check` (writes nothing) and `--test` (the unit tests). Add the placement export to `check.py` (design.md, "Placements for the assembly guide"), written only when every check passes, and the freshness check of the committed `placements.json` against the design, with `test_check.py` cases: the export is identical on two runs of the same answers; a part moved 10⁻⁵ mm makes `--check` fail naming the part. Delete `build.py.lock` and lock the new scripts. Add the `cad-assembly` task back to `mise.toml` (dir `hardware/spooder-assembly`, `build.py --test`, then `build.py`, described as building in MitCad) and remove `spooder.FCStd` from `.gitignore`. Verify: `mise run cad-assembly` passes and writes `build/cad/spooder.mitcad`, `build/cad/preview.png` and `placements.json`; with one joint's frame id in `spooder.json` edited by hand it fails at the freshness gate and leaves the previous design in place; `build.py --check` writes neither file; `git status --porcelain hardware/spooder-assembly/spooder.mitcad` is unchanged (the user's file is not touched).
 
-  Add `test_check.py` cases on recorded answers:
-  - an unexpected 5 mm³ clash fails;
-  - an expected Servo Mount fit at 180 mm³ fails against its 175 mm³ bound;
-  - a servo overlapping a part of another leg fails although the kind is expected;
-  - a computation error fails.
+## 5. Electronics mount
 
-  Verify with `build.py --test`.
+- [ ] 5.1 Read the mount in `generate.py` from `layout.json` and `step/` (design.md, "The electronics mount"): each part's STEP imported once into `Electronics Mount`, placed at each of its placements, the identity first, each solid's material by its body name, and the `Electronics Mount` occurrence joined rigidly to Frame Top's `body` frame. Add the mount solid count and names to `check.py`. Add `test_generate.py` and `test_check.py` cases: an unknown `schema`, a missing `placements` or `inlays` field, an inlay entry without a positive `solids`, or a colour other than black or orange is refused naming the part and the field; a part with two placements gives two occurrences; a cover with one inlay entry of `solids: 12` whose STEP holds 13 solids passes, the 12 named after the entry orange; the same cover whose STEP holds 2 solids fails naming the part, 2 found and 13 expected; a solid with an unknown body name fails naming it. Verify with `build.py --test`.
+- [ ] 5.2 Regenerate `spooder.json` with the mount and run `mise run cad-assembly`. Verify: every mount part is placed with its solids checked; the inlays show their layout colours; the interference check passes, or each new clash is reported to the mount's owner rather than added to `overlaps.json`; `preview.png` shows the mount on the frame in black and orange.
 
-## 4. Build command
+## 6. Acceptance, the guide's switch and retiring the old sources
 
-- [ ] 4.1 Rewrite `build.py` as a dependency-free uv script running the flow in design.md ("Build flow and commands"):
-  - `tools/mitcad.sh` and the version check;
-  - the freshness gate;
-  - `run --save` into `build/spooder-assembly/`;
-  - `check.py`;
-  - `render --view Home` to `build/spooder-assembly/preview.png`;
-  - publish `hardware/spooder-assembly/spooder.mitcad` only when every check passes;
-  - `--check` writes nothing; `--test` runs the unit tests.
+- [ ] 6.1 Run `check.py --acceptance` on the full robot and record the largest deviations and the date in the README. Verify both poses pass to 10⁻⁶ mm and 10⁻⁹; if not, stop and surface the deviations to the user (the spec's acceptance requirement).
+- [ ] 6.2 Switch `tools/assembly-page/extract.py` and `solve.py` from `geometry.py` to `placements.json` (the legs' transforms, pivots, angles, lengths, body and mount placements), with the check that its `script_sha256` equals the committed `spooder.json`'s; update their docstrings and `tools/CLAUDE.md`'s `extract.py` entry. Verify `mise run assembly-page` passes and `docs/assembly/index.html` is unchanged except, at most, in the last (sixth) decimal of transforms, since the placements agree with `geometry.py` to 10⁻⁶ mm and the export rounds there (the diff reviewed); and that with one byte of `spooder.json` changed, `uv run --locked --quiet --script tools/assembly-page/extract.py` fails naming both digests.
+- [ ] 6.3 Delete `assembly.py`, `geometry.py`, `test_geometry.py`, `finish.py`, `test_finish.py` and `materials/`. Verify: `mise run cad-assembly` and `mise run assembly-page` still pass; `grep -rIl -e 'import geometry' -e 'geometry\.py' --exclude-dir=archive --exclude-dir=.git --exclude-dir=build .` lists only historical records (`CHANGELOG.md`'s earlier entries, OpenSpec's archived changes and other changes' own text); `grep -rIl -i -e freecad -e fcstd -e FCMat --exclude-dir=archive --exclude-dir=.git --exclude-dir=build .` lists only historical records and `hardware/mg996r/README.md`'s note on the model's origin.
 
-  Delete `build.py.lock` and lock the new script. Add the `cad-assembly` task back to `mise.toml`, which `electronics-mount-v2` removed: dir `hardware/spooder-assembly`, run `build.py --test`, then `build.py`, described as building in MitCad. In `.gitignore`, replace `spooder.FCStd` with `spooder.mitcad`. Verify:
-  - `mise run cad-assembly` passes and writes `spooder.mitcad` and `preview.png`;
-  - with one placement in `spooder.json` edited by hand, it fails at the freshness gate and leaves the previous `spooder.mitcad` in place;
-  - `build.py --check` writes no design.
+## 7. Documentation
 
-## 5. Electronics mount (after `electronics-mount-v2` has landed)
-
-- [ ] 5.1 Read the mount in `generate.py` from `hardware/spooder-electronics-mount/layout.json` (schema 1, as `electronics-mount-v2`'s design defines it) and the `step/` files it names:
-  - each printed part's STEP is imported once;
-  - it is placed by occurrences in `Electronics Mount` at each of its `placements`, the identity first;
-  - each imported solid is matched by the body name the STEP file keeps (MitCad's export keeps body names): the solid named after the part takes the material of `colour`, and the solids named after an `inlays` entry's `body` take that entry's `colour`. A solid whose name matches neither, a part solid missing, or an entry whose named solids number other than its `solids` fails, naming the part and the body. Position in the file is never used for colour.
-
-  Add the mount solid count to `check.py`: 1 + the sum of the `inlays` entries' `solids`. Add `test_generate.py` and `test_check.py` cases:
-  - an unknown `schema`, a missing `placements` or `inlays` field, an inlay entry without a positive `solids`, or a colour other than black or orange is refused, naming the part and the field;
-  - a part with two placements gives two occurrences;
-  - a cover with one inlay entry of `solids: 12` whose STEP holds 13 solids passes: solid 1 takes the cover's colour and solids 2–13 orange;
-  - the same cover whose STEP holds 2 solids fails the solid count, naming the part, 2 found and 13 expected;
-  - a part with two inlay entries of 3 and 2 solids colours each solid by its kept body name, also when the STEP file lists them in another order (a test file with the inlay solids before the part's own solid colours them the same);
-  - a solid with an unknown body name fails, naming it.
-
-  Verify with `build.py --test`.
-- [ ] 5.2 Regenerate `spooder.json` with the v2 mount and run `mise run cad-assembly`. Verify:
-  - every mount part is placed, and its solids pass the solid check (1 + the sum of its entries' `solids`), the cover's and the power panel's inlay groups included;
-  - the inlays show their layout colours (the cover's orange, the power panel's black);
-  - the interference check passes with the mount, or each new clash is reported to the mount's owner rather than added to `EXPECTED_OVERLAPS`;
-  - `preview.png` shows the mount on the frame in black and orange.
-
-## 6. Reference parts' import check
-
-- [ ] 6.1 Replace the FreeCAD half of `hardware/parametric-reference-parts/import_check.py` with a MitCad half:
-  - MitCad located with `tools/mitcad.sh --locate`;
-  - `mitcad cli import <file.step> --json` per file;
-  - one body of kind `solid`, volume within 0.1 % of the built part's, validity where reported, and MitCad's version in each line;
-  - `SKIPPED` with the reason when MitCad is absent or not the pin.
-
-  Delete `freecad_import.py`. Rewrite `test_build.py`'s FreeCAD cases as MitCad cases on recorded JSON:
-  - a pass;
-  - two bodies;
-  - a mesh body;
-  - a volume 0.2 % off;
-  - an unreadable file;
-  - a non-zero exit;
-  - a missing or unpinned MitCad giving `SKIPPED`.
-
-  Keep the live test, now skipped unless MitCad and solidcraft-cli are both available. Verify with `mise run cad-reference`: every part passes the MitCad and solidcraft checks, and the summary counts both.
-- [ ] 6.2 Update `hardware/parametric-reference-parts/README.md`:
-  - the import checks: MitCad and solidcraft;
-  - how MitCad is found;
-  - the versions checked: MitCad 0.77.0 and solidcraft-cli as last run, with the date;
-  - the opening line's "open in FreeCAD and solidcraft".
-
-  Update the Purpose line of `openspec/specs/parametric-reference-parts/spec.md`, which names FreeCAD, when this change is archived. Verify with `grep -i freecad hardware/parametric-reference-parts` (no match).
-
-## 7. Retire FreeCAD and update the documents
-
-- [ ] 7.1 Delete `hardware/spooder-assembly/assembly.py` and `materials/` (both `.FCMat` cards). Verify:
-  - `grep -rIl -i 'freecad\|fcstd\|FCMat' --exclude-dir=archive --exclude-dir=.git --exclude-dir=build .` lists only historical records: `CHANGELOG.md`'s earlier entries, `hardware/mg996r/README.md`'s note that the model came from a FreeCAD export, OpenSpec's archived changes and other changes' own text;
-  - `mise run cad-assembly` still passes.
-- [ ] 7.2 Rewrite `hardware/spooder-assembly/README.md` to the spec's "Documentation of the assembly":
-  - building and opening (`mise run cad-assembly`, MitCad 0.77.0 through `tools/mitcad.sh`);
-  - the source-of-truth rule (edit `geometry.py` or `finish.py`, regenerate; MitCad edits do not last);
-  - the design's structure (as the Mermaid diagram in design.md);
-  - the `Pose` parameters and a pose script example;
-  - the materials (black and orange PETG) and which parts take each;
-  - the sources;
-  - the assembly reading, unchanged;
-  - the checks, including the validity gap if MitCad exposes no validity;
-  - what is not modelled.
-
-  Verify that the README names every file in the folder, and that every command in it runs as written.
-- [ ] 7.3 Update the other documents:
-  - `CLAUDE.md`: the `cad-assembly` command line and its entry in the verification gates, both put back for MitCad, and the `spooder-assembly/` and `parametric-reference-parts/` layout entries (MitCad, black and orange);
-  - `tools/CLAUDE.md`'s `extract.py` entry, which names `assembly.py`;
-  - the docstrings of `tools/assembly-page/extract.py` and `solve.py` that name the FreeCAD assembly or `assembly.py`;
-  - `CHANGELOG.md` under Unreleased: the assembly ported to MitCad, black and orange, the MitCad import check, FreeCAD removed.
-
-  Verify that `mise run assembly-page` passes and leaves `docs/assembly/index.html` unchanged (only docstrings changed).
+- [ ] 7.1 Rewrite `hardware/spooder-assembly/README.md` to the spec's "Documentation of the assembly": building and opening (`mise run cad-assembly`, `build/cad/spooder.mitcad`, MitCad 0.77.0 through `tools/mitcad.sh`); where changes go (the parts' scripts, `mates.json`, the mount; GUI edits do not last); the structure and the joint chain (the Mermaid diagrams in design.md); the `Pose` parameters, their default and a pose script example; `placements.json` and the guide; the materials; the sources; the assembly reading, unchanged; the checks with the acceptance result; what is not modelled. Verify that the README names every file in the folder and that every command in it runs as written.
+- [ ] 7.2 Update the other documents: `CLAUDE.md` (the `cad-assembly` command line and its verification-gate entry, back for MitCad, and the `spooder-assembly/` layout entry: linked MitCad parts, mates, live pose, black and orange, `placements.json`); `CHANGELOG.md` under Unreleased (the assembly in MitCad with native mates and live pose, black and orange, the guide reading the design's placements, FreeCAD and `geometry.py` removed). Verify `openspec validate --all --strict` passes and `grep -n 'cad-assembly' CLAUDE.md mise.toml` shows the MitCad task and gate.
 
 ## 8. Verification
 
-- [ ] 8.1 Run the gates this change touches:
-  - `mise run cad-assembly`;
-  - `mise run cad-reference`;
-  - `mise run assembly-page`;
-  - `mise run lint` and `mise run test` (unaffected, as a guard).
-
-  Verify:
-  - each passes;
-  - `git status` shows no `spooder.FCStd`, and `spooder.mitcad` stays ignored;
-  - opening `spooder.mitcad` in MitCad 0.77.0 shows the whole robot in black and orange in the Home view;
-  - changing `leg0_femur` in the GUI raises leg 0's femur and tibia.
+- [ ] 8.1 Run the gates this change touches: `mise run cad-reference`, `mise run cad-assembly`, `mise run assembly-page`, and `mise run lint` and `mise run test` as a guard. Verify each passes and `git status` is clean afterwards. On the desktop (a user check, reported): opening `build/cad/spooder.mitcad` in MitCad 0.77.0 shows the whole robot in black and orange in the Home view, and changing `leg0_femur` raises leg 0's femur and tibia only.

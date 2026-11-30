@@ -1,19 +1,19 @@
 ## Purpose
 
-The whole robot as one MitCad design: the frame, the six legs with all 18 servos and the electronics mount, each part placed from the features it mates by, posed from parameters, and checked for valid solids, placement and interference before the design is written.
+The whole robot as one MitCad design: the frame, the six legs with all 18 servos and the electronics mount, each part a linked native design mated to its neighbours by named frames, posed by parameters that drive the leg joints, and checked for valid solids, placement and interference before the design is written.
 
 ## ADDED Requirements
 
-### Requirement: Built in MitCad from a committed generated script
-The assembly SHALL be built by replaying a committed JSON command script with the pinned MitCad on an empty design. The script SHALL be generated from the assembly's placement module and finish table, with no placement written by hand. The build SHALL fail when the committed script differs from what the generator writes from the current sources, naming the first difference. The built design SHALL be written to `hardware/spooder-assembly/spooder.mitcad`, which is git-ignored and not committed. Edits made to the design in MitCad SHALL NOT feed back into the sources: the next build rebuilds the design from the script.
+### Requirement: Built in MitCad from a committed script
+The assembly SHALL be built by replaying a committed JSON command script with the pinned MitCad on an empty design. The script SHALL be generated from a committed mate table and the electronics mount's published layout, and SHALL contain no placement computed outside MitCad: every part's place SHALL follow from MitCad's joints, except the electronics mount's copy placements, which come unchanged from the mount's layout. The build SHALL fail when the committed script differs from what the generator writes from the current sources, naming the first difference. The built design SHALL be written to `build/cad/spooder.mitcad` and SHALL NOT be committed. Edits made to the design in MitCad SHALL NOT feed back into the sources: the next build rebuilds the design from the script.
 
 #### Scenario: Sources and script agree
 - **WHEN** `mise run cad-assembly` is run and the committed script is what the generator writes
-- **THEN** MitCad replays the script, the checks run, and on success the design is written to `hardware/spooder-assembly/spooder.mitcad`
+- **THEN** MitCad replays the script, the checks run, and on success the design is written to `build/cad/spooder.mitcad`
 
 #### Scenario: Stale script
-- **WHEN** a placement, a finish or a source part list changes and the script is not regenerated
-- **THEN** the build fails before running MitCad, naming the first line where the committed script and the generated one differ
+- **WHEN** the mate table, the mount's layout or a linked part's frames change and the script is not regenerated
+- **THEN** the build fails before writing a design, naming the first line where the committed script and the generated one differ
 
 #### Scenario: Design edited in MitCad
 - **WHEN** the built design is edited in MitCad and the build is run again
@@ -39,21 +39,82 @@ The assembly SHALL place the following parts:
 - the tibia group (the tibia plates, Tibia Support, the tibia servo, its mount, Bearing Axle Mount and Hubcap, and the foot);
 - the electronics mount's printed parts, each copy where the mount places it.
 
-Aecert's parts SHALL come from the parametric STEP files, except Tibia Left, Tibia Right and Tibia Support, which SHALL come from their STLs. The servos SHALL come from the MG996R model, and the mount's parts from the mount's own exported files. Each source part SHALL be loaded once and placed by occurrences. Screws, inserts, bearings, horns, cables and the electronics themselves SHALL NOT be placed.
+Aecert's parts SHALL be the parametric reference parts' MitCad designs, linked, not imported from STEP or STL. The servos SHALL come from one design that wraps the MG996R model, and the mount's parts from the mount's own exported files. Each source design SHALL be linked once and placed by occurrences. Screws, inserts, bearings, horns, cables and the electronics themselves SHALL NOT be placed.
 
 #### Scenario: Full robot
 - **WHEN** the design is built
-- **THEN** it holds the frame, six legs with three servos each, and the electronics mount's printed parts, each part an occurrence of one source component per part
+- **THEN** it holds the frame, six legs with three servos each, and the electronics mount's printed parts, each part an occurrence of one component per source
+
+#### Scenario: A part dimension changes
+- **WHEN** a reference part's parameter is changed, its designs are rebuilt and the assembly is built again
+- **THEN** the assembly shows the changed part, and the parts mated to its frames follow those frames
 
 #### Scenario: Mount copies
 - **WHEN** the electronics mount places a part more than once (a bumper, a spacer)
 - **THEN** the assembly places an occurrence of that part at each copy's placement
 
-### Requirement: Source parts as valid solids in their own coordinates
-Every Aecert part and the MG996R SHALL import as exactly one closed solid with a positive volume. An electronics mount part SHALL import as its solids: the part's own first, then the solids of each inlay entry the mount's layout lists for it, in list order, each entry giving how many solids it exported as. Each solid SHALL be closed with a positive volume. The number of solids SHALL be 1 + the sum of the entries' solid counts. The part's own solid SHALL take the part's colour, and each entry's run of solids that entry's colour. Where MitCad reports a body's validity, every body SHALL be valid. A STEP file SHALL be imported with any placement it stores kept in the part's geometry, so the part sits in its file's own coordinates. Each tibia STL SHALL be converted to a faceted solid. It SHALL be one closed solid with a volume within the conversion's tolerance of the mesh's. Each of Aecert's STEP parts, as imported, SHALL have a bounding box within 0.15 mm of its reference STL's on every face.
+### Requirement: Mates by named frames
+Every part except the electronics mount's copies SHALL be placed by MitCad joints between named mount frames of the parts, never by a topological face name and never by a transform written in the script. Each mate within a group, each group's mate to the frame and the electronics mount component's mate to Frame Top SHALL be a rigid joint with no offset and no angle of its own. Each leg SHALL have three revolute joints in a chain: the coxa link on the coxa servo's output, the femur on the femur servo's output, and the tibia on the tibia servo's output. When the joints cannot place every part, a joint fails, or a part is placed by anything other than a joint (other than the mount's copies), the build SHALL fail naming the part or the joint. The build SHALL NOT fall back to fixed placements.
+
+#### Scenario: Every part jointed
+- **WHEN** the design is built
+- **THEN** every joint holds, every occurrence except the frame's grounded one and the mount's copies is placed by a joint, and the design has one degree of freedom per leg joint, each driven
+
+#### Scenario: A frame is missing
+- **WHEN** a linked part lacks a frame the mate table names
+- **THEN** the generator fails naming the part and the frame, and no design is written
+
+#### Scenario: A joint fails
+- **WHEN** a joint does not hold or MitCad reports joints that work against each other
+- **THEN** the build fails naming the joint and MitCad's message, and writes no design
+
+### Requirement: Pose parameters drive the legs
+The design SHALL hold one parameter per joint, `legN_coxa`, `legN_femur` and `legN_tibia` for N from 0 to 5, in degrees, grouped as `Pose`. The angles SHALL be geometric, not the firmware's servo angles:
+- **coxa:** about the coxa axis (+z), 0 pointing out through the leg's pivot along its mount direction;
+- **femur:** the femur's elevation, 0 level and positive up;
+- **tibia:** the tibia's angle from the femur's line, 0 straight on and negative folding down.
+
+Each parameter SHALL be the driven position of the revolute joint it names, so that changing it in MitCad moves that leg's group and every group after it in the chain, and no other leg. The default values SHALL be the default pose, computed in the design from the stance (each foot 190 mm out from its pivot and 120 mm below it) and the link lengths, and rounded to 0.01°.
+
+#### Scenario: Default pose
+- **WHEN** the design is built
+- **THEN** all six legs hold the default pose, and every foot's tip is 190 mm out from and 120 mm below its pivot, within 0.1 mm
+
+#### Scenario: A parameter changes
+- **WHEN** `leg2_femur` is changed in MitCad and the design recomputes
+- **THEN** leg 2's femur and tibia groups turn about the hip axis by the change, and no other leg moves
+
+### Requirement: Acceptance against the former placements
+Before the former placement module (`hardware/spooder-assembly/geometry.py`) is removed, the MitCad design SHALL be shown to reproduce it: at the default pose, and at a pose with every joint of every leg changed by 20°, each placed part's origin SHALL lie within 10⁻⁶ mm of the module's placement and each of its unit axes within 10⁻⁹ in each component. If it does not, the port SHALL stop and the largest deviations SHALL be reported to the user; the module SHALL NOT be removed and no fixed placement SHALL be substituted.
+
+#### Scenario: Tree agrees
+- **WHEN** the acceptance check runs at both poses
+- **THEN** it reports the largest deviation of any part's origin and axes, each within its tolerance, and the module may be removed
+
+#### Scenario: Tree disagrees
+- **WHEN** a part's placement in the design differs from the module's beyond the tolerance
+- **THEN** the check fails naming the part, the pose and the deviation, and the port is blocked
+
+### Requirement: Placements exported for the assembly guide
+After every check passes, the build SHALL write `hardware/spooder-assembly/placements.json`: every placed part's transform in the design at the default pose, keyed by leg, group and part; the Pose values; the robot's named lengths; each leg's pivot frame; the electronics mount's placements; the MitCad version; and the SHA-256 of the committed script it was built from. The file SHALL be deterministic and committed. The build SHALL fail when the committed file differs from the one the design gives. The assembly guide SHALL read the robot's placements only from this file, and SHALL fail when its recorded digest differs from the committed script's, so that the guide never draws placements other than the design's.
+
+#### Scenario: Export in step
+- **WHEN** `mise run cad-assembly` passes and the committed export is what the design gives
+- **THEN** `git status` shows no change to `placements.json`
+
+#### Scenario: Script changed, export not rebuilt
+- **WHEN** `spooder.json` is changed and committed without rebuilding the export
+- **THEN** `mise run assembly-page` fails naming both digests, without MitCad
+
+#### Scenario: Export stale against the design
+- **WHEN** the design's placements differ from the committed export
+- **THEN** `build.py --check` fails naming the first differing part
+
+### Requirement: Source parts as valid solids
+Every linked reference part, the servo and every electronics mount part SHALL be valid closed solids with a positive volume. An electronics mount part SHALL import as its solids: the part's own, then the solids of each inlay entry the mount's layout lists for it, each entry giving how many solids it exported as; the number of solids SHALL be 1 + the sum of the entries' solid counts. The part's own solid SHALL take the part's colour, and each inlay entry's solids that entry's colour, matched by the body names the STEP file keeps. Where MitCad reports a body's validity, every body SHALL be valid.
 
 #### Scenario: A part is not one solid
-- **WHEN** an Aecert part or the servo imports as more than one solid or as an open shell, a body MitCad reports as invalid, or a tibia mesh does not convert
+- **WHEN** a linked part or the servo has more than one solid, an open shell or a body MitCad reports as invalid
 - **THEN** the build fails naming the part and what was found, and writes no design
 
 #### Scenario: A mount part without its inlays
@@ -62,41 +123,10 @@ Every Aecert part and the MG996R SHALL import as exactly one closed solid with a
 
 #### Scenario: An inlay group of many solids
 - **WHEN** a cover's layout lists one orange inlay entry of 12 solids and its STEP file holds 13 solids
-- **THEN** the first solid takes the cover's colour, the next 12 take orange, and the solid check passes
-
-#### Scenario: A stored placement is dropped
-- **WHEN** an Aecert STEP part that stores its position as a placement (Coxa Horn Connector, Coxa Bearing Connector, Foot Right) imports without that placement
-- **THEN** its bounding box differs from its STL's by more than 0.15 mm, and the build fails naming the part
-
-### Requirement: Pose parameters drive the legs
-The design SHALL hold one parameter per joint, `legN_coxa`, `legN_femur` and `legN_tibia` for N from 0 to 5, in degrees, grouped as `Pose`. The angles SHALL be geometric, not the firmware's servo angles:
-- **coxa:** about the coxa axis (+z), 0 pointing out through the leg's pivot along its mount direction;
-- **femur:** the femur's elevation, 0 level and positive up;
-- **tibia:** the tibia's angle from the femur's line, 0 straight on and negative folding down.
-
-Each parameter SHALL drive the joint it names, so that changing it in MitCad moves that leg's group and every group after it in the chain. The default values SHALL be the default pose, solved from the parts' link lengths and rounded to 0.01°, which puts every foot 190 mm out from its pivot and 120 mm below it.
-
-#### Scenario: Default pose
-- **WHEN** the design is built
-- **THEN** all six legs hold the default pose, and every foot is 190 mm out from and 120 mm below its pivot
-
-#### Scenario: A parameter changes
-- **WHEN** `leg2_femur` is changed in MitCad and the design recomputes
-- **THEN** leg 2's femur and tibia groups turn about the hip axis by the change, and no other leg moves
-
-### Requirement: Placements match the placement module
-In the default pose, the design SHALL put every placed part where the placement module puts it: each part's origin and unit axes SHALL lie within 10⁻⁶ mm of the module's placement. The check SHALL read the placements MitCad computes, including those the Pose joints set.
-
-#### Scenario: Tree agrees
-- **WHEN** the design is built in the default pose
-- **THEN** the largest deviation of any part's origin or axes from the module's placement is reported and is at most 10⁻⁶ mm
-
-#### Scenario: Tree disagrees
-- **WHEN** a joint, a group transform or an occurrence puts a part elsewhere than the module does
-- **THEN** the build fails naming the part and its deviation, and writes no design
+- **THEN** the cover's own solid takes the cover's colour, the 12 named after the entry take orange, and the solid check passes
 
 ### Requirement: No interference beyond the servo fits
-In the default pose, every pair of placed parts whose placed bounding boxes overlap SHALL be checked for a common volume. A pair overlapping by more than 1 mm³ SHALL fail the build, unless it is an expected overlap within its bound. An expected overlap is one between a servo and a part of its own joint (the same leg and group, or the frame for a coxa servo), of a kind listed with its bound in the placement module. A pair whose volume cannot be computed SHALL fail the build. The report SHALL give the number of pairs checked, each kind of expected overlap with its count and largest volume, and each failure.
+In the default pose, every pair of placed parts whose placed bounding boxes overlap SHALL be checked for a common volume. A pair overlapping by more than 1 mm³ SHALL fail the build, unless it is an expected overlap within its bound. An expected overlap is one between a servo and a part of its own joint (the same leg and group, or the frame for a coxa servo), of a kind listed with its bound in the assembly's committed overlap table. A pair whose volume cannot be computed SHALL fail the build. The report SHALL give the number of pairs checked, each kind of expected overlap with its count and largest volume, and each failure.
 
 #### Scenario: Clear assembly
 - **WHEN** no pair overlaps by more than 1 mm³ other than the expected overlaps within their bounds
@@ -111,37 +141,37 @@ In the default pose, every pair of placed parts whose placed bounding boxes over
 - **THEN** the build fails naming both parts, the volume and the bound
 
 ### Requirement: Black and orange PETG
-Every printed part SHALL be made of one of two design materials, PETG Black and PETG Orange. Each SHALL carry the density of solid PETG (1.27 g/cm³) and show its filament colour. The accent parts SHALL be PETG Orange: the Servo Mounts, the Femur Supports, the Tibia Supports, Foot Left, Foot Right and the Hubcaps. Every other Aecert part SHALL be PETG Black. Each electronics mount part, and each inlay of a multi-colour mount part, SHALL take the material of the colour the mount gives it, black or orange. A mount colour that maps to neither SHALL fail the build. The servos SHALL have no material and SHALL show a near-black servo colour.
+Every printed part SHALL be made of one of two materials, PETG Black and PETG Orange, each with the density of solid PETG (1.27 g/cm³) and its filament colour. The reference parts SHALL show the materials their own designs give them (the accent parts PETG Orange: the Servo Mounts, the Femur Supports, the Tibia Supports, Foot Left, Foot Right and the Hubcaps). Each electronics mount part, and each inlay of a multi-colour mount part, SHALL take the material of the colour the mount gives it, black or orange; a mount colour that maps to neither SHALL fail the build. The servos SHALL have no material and SHALL show a near-black servo colour.
 
 #### Scenario: Finish check
 - **WHEN** the design is built
 - **THEN** every printed part reports its material and every part shows a colour, and the report lists the parts in each material
 
 #### Scenario: Missing finish
-- **WHEN** a source part has no entry in the finish table, or a mount part has a colour other than black or orange
+- **WHEN** a placed printed part has no material, or a mount part has a colour other than black or orange
 - **THEN** the build fails naming the part
 
 ### Requirement: Opens on the whole robot
-The design SHALL have a Home view: isometric, looking along (−1, 1, −1), with the whole robot in frame. The build SHALL render that view to `build/spooder-assembly/preview.png`.
+The design SHALL have a Home view: isometric, looking along (−1, 1, −1), with the whole robot in frame. The build SHALL render that view to `build/cad/preview.png`.
 
 #### Scenario: Opening the design
-- **WHEN** `spooder.mitcad` is opened in MitCad
+- **WHEN** `build/cad/spooder.mitcad` is opened in MitCad
 - **THEN** it shows the whole robot in the isometric Home view
 
 ### Requirement: Publish only when checked
-The build SHALL write `spooder.mitcad` only when every check passes, and SHALL leave the previous file in place otherwise. `build.py --check` SHALL build and check without writing it. `build.py --test` SHALL run the unit tests of the placement module, the finish table, the generator and the checks' logic without MitCad. `mise run cad-assembly` SHALL run the unit tests and then the build. The build SHALL NOT be run on CI.
+The build SHALL write `build/cad/spooder.mitcad` and `placements.json` only when every check passes, and SHALL leave the previous files in place otherwise. `build.py --check` SHALL build and check without writing either. `build.py --test` SHALL run the unit tests of the generator and the checks' logic without MitCad. `mise run cad-assembly` SHALL run the unit tests and then the build. The build SHALL NOT be run on CI.
 
 #### Scenario: A check fails
 - **WHEN** any check fails
-- **THEN** the build prints every failure, exits non-zero and leaves `spooder.mitcad` as it was
+- **THEN** the build prints every failure, exits non-zero and leaves the design and the export as they were
 
 #### Scenario: Check only
 - **WHEN** `build.py --check` is run and every check passes
-- **THEN** it reports the results and writes no design
+- **THEN** it reports the results and writes no design and no export
 
 ### Requirement: Documentation of the assembly
-The assembly folder's README SHALL state how to build and open the design, the MitCad version needed and how it is pinned, the design's structure, the Pose parameters and their frames, the default pose, the materials and which parts take each, the sources of the parts, the assembly reading for the femur and the tibia, what the build checks, and what is not modelled.
+The assembly folder's README SHALL state how to build and open the design, the MitCad version needed and how it is pinned, the design's structure, the mate table and how to change a mate, the joint chain with its frames, the Pose parameters and their default, the placement export and who reads it, the materials and which parts take each, the sources of the parts, the assembly reading for the femur and the tibia, what the build checks, and what is not modelled.
 
 #### Scenario: Reading the README
 - **WHEN** someone opens the assembly folder's README
-- **THEN** it says to run `mise run cad-assembly`, to open `spooder.mitcad` in MitCad 0.77.0, and how to change the pose with the `Pose` parameters
+- **THEN** it says to run `mise run cad-assembly`, to open `build/cad/spooder.mitcad` in MitCad 0.77.0, how to change the pose with the `Pose` parameters, and that lasting changes go into the mate table or the parts' scripts
