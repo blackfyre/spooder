@@ -9,7 +9,7 @@
 // Measured: the outlines of the SZBK07, LM2596, Servo 2040, T-Display, XT60,
 // fuse holder and diode, and the Servo 2040's header, EXT and J6 positions.
 // Assumed, for the picture only: the battery's size (a typical 2S 5000 mAh
-// pack, 138 x 46 x 25 mm), the switch, and the parts drawn on each module
+// pack, 138 x 46 x 25 mm) and the parts drawn on each module
 // (heatsink fins, inductors, trimmers, standoffs). The T-Display's 5V end is
 // taken as its USB end.
 import * as k from "./kit/iso-kit.mjs";
@@ -29,7 +29,6 @@ const TD = { x: -110, y: -10, z: 9 }; // T-Display, turned 180°: PCB x -110..-8
 const BAT = { x: -168, y: -150, w: 138, d: 46, h: 25, r: 4 }; // behind the modules, its lead out of its front face
 const XT = { x: -62, y: -58, w: 16, d: 15.5, h: 8.2 }; // socket body; mating face at x0, cups beyond x1
 const FUSE = { x: -20, y: -36, w: 35, r: 5 }; // inline holder along x, axis at y, z = r
-const SW = { x: -74, y: -2, w: 12, d: 8, h: 7, r: 1 }; // drive mode switch
 const DIODE = { x: -8, y: 50, w: 5.2, r: 1.35 };
 const SERVO_AT = [56, 118, 0];
 
@@ -37,7 +36,7 @@ const s2 = (x, y, z = S2.z + PCB) => [S2.x + x, S2.y + y, z];
 const j6 = (n) => s2(34.81 + (9 - n) * PITCH, 1.5);
 // The T-Display is turned 180° on the bench: its STEP frame's (x, y) lands at
 // (TD.x - x, TD.y + 51.48 - y), so its row 0 (x -23.9, with 5V) faces +x.
-export const TD_PINS = { "5V": 1, GND: 2, GPIO27: 3, GPIO26: 4, GPIO32: 7 };
+export const TD_PINS = { "5V": 1, GND: 2, GPIO27: 3, GPIO26: 4 };
 
 /** The modules: items for the recorder, each a list of solids and lines. */
 function modules(P) {
@@ -126,11 +125,6 @@ function modules(P) {
     `<path class="sp-screen" d="${k.planOutline(glass, TD.z + 2.58, P, 3)}"/>` + dots(rows, 0.45, "hi"),
   );
 
-  // Drive mode switch: a latching toggle on a small base.
-  const swBase = slab(SW, 0, SW.h, "mid", { bevel: 0.4 });
-  const bush = cyl(SW.x + SW.w / 2, SW.y + SW.d / 2, 2.4, SW.h, 2.2, "hi");
-  const lever = slab({ x: SW.x + SW.w / 2 - 0.9, y: SW.y + SW.d / 2 - 0.9, w: 1.8, d: 1.8, r: 0.8 }, SW.h + 2.2, 7, "hi");
-  group("switch", { at: [SW.x + SW.w / 2, SW.y + SW.d / 2, SW.h], list: [swBase, bush, lever] });
   return out;
 }
 
@@ -159,8 +153,6 @@ function terminals() {
     diodeK: [DIODE.x + DIODE.w, DIODE.y, 3],
     td: (name) => [TD.x + 23.9, TD.y + 51.48 - (16.1 + (TD_PINS[name] - 1) * PITCH), TD.z + 1.01],
     j6,
-    swA: [SW.x + SW.w, SW.y + 2.5, 3.5],
-    swB: [SW.x + SW.w, SW.y + 5.5, 3.5],
     header: (col, row) => s2(7.25 + col * PITCH, [35.56, 38.1, 40.64][row], S2.z + PCB + 2.5),
   };
 }
@@ -197,9 +189,6 @@ function wires() {
     const b = t.j6(n);
     add("link", colour, 0.55, [a, [a[0] + 5 + i * 2, a[1], H + 6], [a[0] + 5 + i * 2, linkY - i * 2.4, H + 6], [b[0], linkY - i * 2.4, H + 6], [b[0], b[1] - 2, H], b]);
   });
-  // Drive mode switch between GPIO32 and GND.
-  add("switch", "white", 0.5, [t.swA, [t.swA[0] + 4, t.swA[1], 3.5], [t.td("GPIO32")[0] + 3, t.td("GPIO32")[1], 6], t.td("GPIO32")]);
-  add("switch", "black", 0.5, [t.swB, [t.swB[0] + 2, t.swB[1] + 6, 4], [t.td("GND")[0] + 3.5, t.td("GND")[1], 7], t.td("GND")]);
   // One servo's lead into output 1 (leg 1's coxa): signal, power, ground rows.
   [["orange", 0], ["red", 1], ["brown", 2]].forEach(([colour, row], i) => {
     const a = t.header(0, row);
@@ -227,7 +216,7 @@ export function wiringSpec(Gm) {
   };
   return {
     id: "wiring",
-    label: "Spooder's electronics laid out on a bench and wired: the 2S LiPo and its XT60, the 15 A fuse, the SZBK07 servo converter, the LM2596 logic converter with its Schottky diode, the Servo 2040, the T-Display bridge with its drive mode switch, and one MG996R on output 1.",
+    label: "Spooder's electronics laid out on a bench and wired: the 2S LiPo and its XT60, the 15 A fuse, the SZBK07 servo converter, the LM2596 logic converter with its Schottky diode, the Servo 2040, the T-Display bridge, and one MG996R on output 1.",
     width: 640,
     height: 480,
     azimuth: 118,
@@ -242,7 +231,6 @@ export function wiringSpec(Gm) {
       { id: "servo-rail", name: "Servo rail, 6 V", parts: [] },
       { id: "logic", name: "Logic supply, 5 V", parts: [] },
       { id: "link", name: "Bridge link", parts: [] },
-      { id: "switch", name: "Drive mode switch", parts: [] },
       { id: "leads", name: "Servo leads", parts: [] },
     ],
     extras,

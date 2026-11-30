@@ -1,6 +1,6 @@
 ---
 name: spooder-firmware-shape
-description: Structural rules for the Spooder firmwares (robot on the Pimoroni Servo 2040, gamepad bridge on the TTGO T-Display) — core/ versus firmware/ split, the core 0 control loop, the power-protection layer between commands, movement and servo output, the bridge link boundary, J6 pin allocation, PIO/DMA/UART usage, the bridge's boot paths (Bluetooth drive, WiFi drive, setup mode), task layout and WiFi drive UDP task, state machines, named constants and failure handling. Use before adding a module or sensor, moving code, using the second core, changing the link, or reviewing a change for structure.
+description: Structural rules for the Spooder firmwares (robot on the Pimoroni Servo 2040, bridge on the TTGO T-Display) — core/ versus firmware/ split, the core 0 control loop, the power-protection layer between commands, movement and servo output, the bridge link boundary, J6 pin allocation, PIO/DMA/UART usage, the bridge's boot paths (WiFi drive, setup mode) and its emergency-stop rule, task layout and WiFi drive UDP task, state machines, named constants and failure handling. Use before adding a module or sensor, moving code, using the second core, changing the link, or reviewing a change for structure.
 ---
 
 # Spooder firmware shape
@@ -79,7 +79,7 @@ J6 header (unpopulated; solder a header) allocation:
 
 | J6 pin | GPIO | Use |
 |---|---|---|
-| 14 / 13 | 20 / 21 | UART1 TX/RX to the gamepad bridge (`link`); RX pull-up enabled in `link::setup` |
+| 14 / 13 | 20 / 21 | UART1 TX/RX to the bridge (`link`); RX pull-up enabled in `link::setup` |
 | 10 / 9 | 26 / 27 | I²C1 SDA/SCL to the sensors (`add-body-sensing`); needs external pull-ups |
 | 8 | 28 | the battery divider (A2, ADC channel 2, read directly): 107 kΩ / 33.2 kΩ, both 0.1 %, 100 nF across the bottom; its ground to pin 16 |
 | 12 | 19 | the I²C sensors' interrupt (`I2C_INT`; planned, `add-body-sensing`) |
@@ -92,7 +92,7 @@ The board has no pull-ups on GPIO19–21 or 26–28. Check for clashes before cl
 ## The links
 
 - **Boundary:** `core/protocol` owns framing (versioned, CRC-16/CCITT-FALSE, fixed little-endian payloads, incremental decoder). `core/protocol/link_receiver` owns what a decoded frame means to the robot. The adapters (`link` on both boards, `usb_link` on the robot) only move bytes. Both firmwares compile the same protocol code; change it in one place, bump `protocol::VERSION` when the layout changes, regenerate `test/golden/protocol_v5.txt` (`SPOODER_WRITE_GOLDEN=1 mise run test`) and flash both boards together.
-- **Frames (version 5):** command (front-end to robot, 20 ms; bytes 11 and 12 the gesture request and its counter), telemetry (robot, 40 ms, 40-byte payload; byte 21 holds the source flags and, bits 3–4, the bridge link up and its gamepad, bit 5 bench simulation (`TELEMETRY_SIMULATED`); byte 22 the gesture playing; bytes 23–26 the bridge link's frame counts, on every link, so USB sees the bridge. Those fields went into reserved bytes without a version bump: an older robot sends zero. Bit 6 of byte 21, the body stopped (`TELEMETRY_BODY_STOPPED`: set while the supervisor's run state is not running, before the first start and after a fault stop, with the body mode and gait then the last ones; front-ends show `STOPPED`/`Stopped` in place of the mode), did bump the version, to 4, so that a front-end that does not know it discards the frames instead of showing a stale mode as live. Version 5 grew the payload from 32 to 40 bytes: bytes 27–28 the window's lowest supply voltage and 29–30 its highest current (mV, mA, clamped to 16 bits), over the ticks since the previous telemetry frame, its own tick's reading included, so they bracket the point values; bytes 31–32 the battery voltage (mV), meaningful only with `SENSOR_BATTERY` (bit 2 of the sensor-availability byte) set and zero without it, never 0 V for an absent battery; bytes 33–39 reserved, zero), calibration set (front-end, one joint), calibration report (robot, the whole table, 135 bytes) and pose (type 5, robot to every link, 117 bytes: per joint the commanded angle, the servo angle and the pulse). The pose was added without a version bump: it is additive, and the bridge decodes it as a valid frame, counts it as accepted and ignores it in Bluetooth drive and setup mode; in WiFi drive the bridge relays it to the handheld unchanged, with every other robot frame. Diagnostics (type 6, robot to every link, 31 bytes) followed the same rule; each window is built once per telemetry tick and sent with the same values on both links, each link's frame with that link's own sequence number, and a refusal on one link does not stop the other. On UART1 each tick's frames fit the robot's 256-byte transmit queue with a calibration report: report, telemetry and diagnostics (213 B), and report and pose (252 B), each a `static_assert` in `firmware/servo2040/src/link.cpp`. The steady stream is 195 B per 40 ms, about 42 % of the line. Twelve 16-bit fields cover the last two ticks and the configuration:
+- **Frames (version 5):** command (front-end to robot, 20 ms; bytes 11 and 12 the gesture request and its counter), telemetry (robot, 40 ms, 40-byte payload; byte 21 holds the source flags and, bits 3–4, the bridge link up and its gamepad, bit 5 bench simulation (`TELEMETRY_SIMULATED`); byte 22 the gesture playing; bytes 23–26 the bridge link's frame counts, on every link, so USB sees the bridge. Those fields went into reserved bytes without a version bump: an older robot sends zero. Bit 6 of byte 21, the body stopped (`TELEMETRY_BODY_STOPPED`: set while the supervisor's run state is not running, before the first start and after a fault stop, with the body mode and gait then the last ones; front-ends show `STOPPED`/`Stopped` in place of the mode), did bump the version, to 4, so that a front-end that does not know it discards the frames instead of showing a stale mode as live. Version 5 grew the payload from 32 to 40 bytes: bytes 27–28 the window's lowest supply voltage and 29–30 its highest current (mV, mA, clamped to 16 bits), over the ticks since the previous telemetry frame, its own tick's reading included, so they bracket the point values; bytes 31–32 the battery voltage (mV), meaningful only with `SENSOR_BATTERY` (bit 2 of the sensor-availability byte) set and zero without it, never 0 V for an absent battery; bytes 33–39 reserved, zero), calibration set (front-end, one joint), calibration report (robot, the whole table, 135 bytes) and pose (type 5, robot to every link, 117 bytes: per joint the commanded angle, the servo angle and the pulse). The pose was added without a version bump: it is additive, and the bridge decodes it as a valid frame, counts it as accepted and ignores it in setup mode; in WiFi drive the bridge relays it to the handheld unchanged, with every other robot frame. Diagnostics (type 6, robot to every link, 31 bytes) followed the same rule; each window is built once per telemetry tick and sent with the same values on both links, each link's frame with that link's own sequence number, and a refusal on one link does not stop the other. On UART1 each tick's frames fit the robot's 256-byte transmit queue with a calibration report: report, telemetry and diagnostics (213 B), and report and pose (252 B), each a `static_assert` in `firmware/servo2040/src/link.cpp`. The steady stream is 195 B per 40 ms, about 42 % of the line. Twelve 16-bit fields cover the last two ticks and the configuration:
   - the smallest motion share the joint speed budget allowed (‰);
   - the backstop tick count;
   - the tick's longest and mean working time (µs; `Inputs::previousTickUs`, measured by `main.cpp` and the virtual robot, so each tick reports the previous one's time together with its motion share);
@@ -109,47 +109,37 @@ The board has no pull-ups on GPIO19–21 or 26–28. Check for clashes before cl
 
 ## The bridge (TTGO T-Display, ESP32)
 
-Three boot paths, chosen once in `app_main` before either radio starts (`bridge_boot_mode_select`, the decision in `core/wifi_drive/drive_mode`). The bridge never runs WiFi and Bluetooth together, and leaves a path only by restarting.
+Two boot paths, chosen once in `app_main` before WiFi starts (`bridge_boot_mode_select`, the decision in `core/wifi_drive/drive_mode`): WiFi drive at every power-up, setup mode only after a restart that asked for it. The build has no Bluetooth (`CONFIG_BT_ENABLED=n`; Bluetooth drive, Bluepad32, BTstack, the GPIO32 drive mode switch and the GPIO35 e-stop button were removed after v1.0.0). The bridge leaves a path only by restarting.
 
-The boot mode has one representation, `drive_mode::Mode`, from the decision to every branch: `bridge_boot_mode_select` converts it with the exhaustive `toBootMode()` to the C mirror `bridge_boot_mode` (each value pinned by `static_assert`) for `app_main`'s exhaustive `switch`, and each path starts the link with `robot_link::start(drive_mode::Mode)`, whose branches are exhaustive `switch` statements without `default:`. The stop the command frames carry is one shared rule, `handheld_controller::commandStop(mode, controller, toggle)`: the GPIO35 toggle alone in Bluetooth drive and setup mode, and in WiFi drive also the handheld's flag, kept through a lapse. The link computes it only in `commandedStop()`, for the frames and for `robot_link::status()`, and the virtual robot's WiFi bridge calls the same rule.
+The boot mode has one representation, `drive_mode::Mode` (`Wifi`, `Setup`), from the decision to every branch: `bridge_boot_mode_select` converts it with the exhaustive `toBootMode()` to the C mirror `bridge_boot_mode` (each value pinned by `static_assert`) for `app_main`'s exhaustive `switch`, and each path starts the link with `robot_link::start(drive_mode::Mode)`, whose branches are exhaustive `switch` statements without `default:`, so a new boot mode fails the build (`-Werror=switch`) until every branch handles it.
+
+**The emergency stop:** the stop the command frames carry is one shared rule, `handheld_controller::commandStop(mode, controller)`: in WiFi drive the handheld's flag, kept through a lapse; in setup mode none. The bridge has no e-stop button of its own; never add a stop source to one path without the rule. The link computes the stop only in `commandedStop()`, for the frames and for `robot_link::status()`, and the virtual robot's WiFi bridge calls the same rule. In setup mode the portal's Sleep, the robot's USB link and the robot's protection stop the robot, and the portal and the setup screen show the robot's latched emergency-stop fault from fresh telemetry.
 
 ```mermaid
 flowchart TD
   A[app_main] --> B{RTC magic and software restart?}
   B -- yes --> S[setup mode: setup network, portal]
-  B -- no --> C{GPIO32 closed to ground?}
-  C -- no, open or unfitted --> BT[Bluetooth drive: BTstack, Bluepad32]
-  C -- yes --> W[WiFi drive: drive network, UDP task]
-  BT -- left button held during logo --> R[restart with RTC magic]
-  W -- left button held during logo --> R
+  B -- no --> W[WiFi drive: drive network, UDP task]
+  W -- left button held during logo --> R[restart with RTC magic]
+  S -- portal Exit or reset --> A
   R --> A
 ```
 
-- **Drive mode switch:** a latching switch from GPIO32 to ground, internal pull-up, read through ESP-IDF's GPIO driver about 1 ms after the pull-up is enabled (never Arduino's `digitalRead`, which reads 0 for a pin it did not configure). Setup mode ignores it. While running, both drive modes sample it only for the status strip's `SWITCH MOVED: RESTART` notice (100 ms debounce); it never changes the drive mode.
-
-### Bluetooth drive
-
-| Context | Core | Work |
-|---|---|---|
-| BTstack / Bluepad32 | 0 | Bluetooth; callbacks into `bridge.cpp` |
-| `robot_link` task, priority 5 | 1 | every 20 ms (`xTaskDelayUntil`): sample the GPIO35 e-stop button, send a command frame, decode telemetry (folding each frame's window extremes into the two accumulators under the `Status` lock) and calibration reports |
-| Arduino `loop()`, priority 1 | 1 | `BP32.update()`, `gamepad_mapping::update`, hand the desired state to the link task, take the link task's window-extremes accumulators (`core/status/window_extremes`, which it folds every telemetry frame into) for the power history and the held extremes, feed the link rates, redraw the screen (≤ 4 Hz, changed regions only) |
-
-- Shared state between `loop()` and the link task is copied under one spinlock (`portMUX`); nothing else is shared.
-- The screen must never delay command frames: keep drawing in `loop()`, never in the link task.
-- One controller slot (`CONFIG_BLUEPAD32_MAX_DEVICES=1`, plus a refusal in `onConnected`). WiFi is never started in Bluetooth drive.
-- Pins: link UART1 TX GPIO27, RX GPIO26; e-stop GPIO35 (input only, board pull-up); display SPI MOSI 19, SCLK 18, CS 5, DC 16, RST 23, backlight 4. drive mode switch GPIO32 (internal pull-up; GPIO33 stays spare). GPIO0 (left button) is a strapping pin: it is read while the logo is shown (setup mode) and once the status screen is up (`page_button`), never at reset.
+- Pins: link UART1 TX GPIO27, RX GPIO26; display SPI MOSI 19, SCLK 18, CS 5, DC 16, RST 23, backlight 4. GPIO0 (left button) is a strapping pin: it is read while the logo is shown (setup mode) and once the status screen is up (`page_button`), never at reset. GPIO32, GPIO33 and GPIO35 are unused (a v1 switch or button still wired there does nothing).
+- Shared state between a boot path's tasks and the link task is copied under the link's one spinlock (`portMUX`); nothing else is shared.
+- The screen must never delay command frames: keep drawing in the boot path's screen task, below the link task's priority, never in the link task.
+- Console output uses `printf` on UART0 (the USB bridge).
 
 ### WiFi drive
 
-One radio at a time: WiFi drive is a boot path of its own and never starts Bluetooth (`wifi_drive_start`, `main/wifi_drive.cpp`). A handheld (or `spooder-wifi-probe`) sends link-protocol command frames over UDP; the bridge builds its own command frames to the robot every 20 ms from them, and relays the robot's frames back while the session is live.
+WiFi drive is the bridge's only drive mode (`wifi_drive_start`, `main/wifi_drive.cpp`). A handheld (or `spooder-wifi-probe`) sends link-protocol command frames over UDP; the bridge builds its own command frames to the robot every 20 ms from them, and relays the robot's frames back while the session is live.
 
 | Context | Core | Work |
 |---|---|---|
 | WiFi, lwIP | 0 | the access point `spooder-drive-XXXX` (WPA2, channel 1, 192.168.4.1, one station; password in NVS `spooder`/`drive_pass`, separate from setup mode's) |
-| `robot_link` task, priority 5 | 1 | as in Bluetooth drive, but the desired state is `handheld_controller::desired(now)` judged every period, its stop `handheld_controller::commandStop` (the handheld's flag ORed with the GPIO35 toggle); the robot's raw frames go into `relay_queue` (8 frames, never waiting: a full ring drops and counts) |
+| `robot_link` task, priority 5 | 1 | every 20 ms (`xTaskDelayUntil`): a command frame whose desired state is `handheld_controller::desired(now)` judged every period, its stop `handheld_controller::commandStop` (the handheld's flag, kept through a lapse); telemetry (each frame's window extremes folded into the two accumulators under the `Status` lock) and calibration reports decoded; the robot's raw frames go into `relay_queue` (8 frames, never waiting: a full ring drops and counts) |
 | `udp` task, priority 2 | 1 | UDP port 52040: `recvfrom` with a one-window timeout, each datagram stamped on receipt inside the link lock and passed to `handheld_controller::accept`; at most 8 per 20 ms window, the rest left in lwIP's mailbox (`CONFIG_LWIP_UDP_RECVMBOX_SIZE=6`, below the budget); then the relay, `sendto(MSG_DONTWAIT)` to `relayTarget` |
-| `wifi-drive` task, priority 1 | 1 | the screen, the logo hold into setup mode, the page button, the switch notice, the outcome counts on the console |
+| `wifi-drive` task, priority 1 | 1 | the screen (≤ 4 Hz, changed regions only; it takes the link task's window-extremes accumulators, `core/status/window_extremes`, for the power history and the held extremes), the logo hold into setup mode, the page button, the outcome counts on the console |
 
 - **The handheld's datagrams are untrusted input**, validated in `core/wifi_drive/handheld_controller`: exactly one version 5 command frame of 21 bytes with a valid CRC, from the locked sender (the first valid one, until its 150 ms liveness lapses), with a sequence number 1–8 ahead of the last (0 or 128–255 behind is stale; 9–127 is a jump, which ends the session).
 - **The bridge owns the link's safety rules for the handheld:** the first frame of a session only sets the counter baselines; each later change of the handheld's fault-clear, mode-request or gesture-request counter advances the bridge's own by one; a session starts in Sleep until its first mode request; a lapse reports no controller.
@@ -157,29 +147,28 @@ One radio at a time: WiFi drive is a boot path of its own and never starts Bluet
 
 ### Setup mode
 
-One radio at a time: setup mode is a boot path of its own and never starts Bluetooth.
+Setup mode is a boot path of its own.
 
-- **Entry:** GPIO0 held 1 s while the logo is shown (`setup_entry::update`, in `loop()` in Bluetooth drive and in the `wifi-drive` task in WiFi drive; the logo stays up while the button is down). `setup_mode::restartIntoSetup()` writes `setup_entry::MAGIC` to an `RTC_NOINIT_ATTR` variable and calls `esp_restart()`.
-- **Boot:** `app_main` calls `setup_mode_requested()` first. Only the magic **and** `ESP_RST_SW` start setup mode, and the magic is cleared either way, so a power-up or reset always starts in the drive mode the switch selects. `setup_mode_start()` releases the Bluetooth controller's memory, calls `initArduino()` (never `BP32`), and starts the link, the access point, the DNS and HTTP servers and the setup task.
-- **Leaving:** the portal's Exit or RST; both restart into the drive mode the switch selects.
+- **Entry:** GPIO0 held 1 s while the logo is shown (`setup_entry::update`, in the `wifi-drive` task; the logo stays up while the button is down). `setup_mode::restartIntoSetup()` writes `setup_entry::MAGIC` to an `RTC_NOINIT_ATTR` variable and calls `esp_restart()`.
+- **Boot:** `app_main` calls `setup_mode_requested()` first. Only the magic **and** `ESP_RST_SW` start setup mode, and the magic is cleared either way, so a power-up or reset always starts WiFi drive. `setup_mode_start()` calls `initArduino()` and starts the link, the access point, the DNS and HTTP servers and the setup task.
+- **Leaving:** the portal's Exit or RST; both restart into WiFi drive.
 
 | Context | Core | Work |
 |---|---|---|
 | WiFi, lwIP (`CONFIG_LWIP_TCPIP_TASK_AFFINITY_CPU0`), DNS server (async UDP) | 0 | the access point (one station), every DNS name → 192.168.4.1 |
-| `robot_link` task, priority 5 | 1 | as in Bluetooth drive, but the desired state is `portal_controller::desired()` judged every period; at most one calibration set per period after the command frame; reports into `calibration_sync` |
+| `robot_link` task, priority 5 | 1 | as in WiFi drive, but the desired state is `portal_controller::desired()` judged every period and the stop none; at most one calibration set per period after the command frame; reports into `calibration_sync` |
 | `setup` task, priority 1 | 1 | `WebServer::handleClient()` and the setup screen (≤ 4 Hz) |
 
 - The HTTP handlers reach the portal controller and calibration sync only through `robot_link`'s portal functions, under the link's spinlock. `GET /api/state`, mode posts and joint posts count as polls; captive-portal probes do not.
 - The portal page (`main/portal_page.h`) is one hand-written HTML file with plain JavaScript and no external resources, under 16 KB (a `static_assert`). It shares no code with the desktop calibrator.
 - The password is made once with `bootloader_random_enable()` and `esp_random()` (WiFi is not running yet) and kept in NVS (`spooder`/`ap_pass`).
-- The Bluepad32 console owns UART0 (the USB bridge); use `Console`, not `Serial`.
 - **Safe methods change nothing**: `GET` handlers and captive-portal probes only read or redirect; every state change is a `POST`. Nothing changes on page load.
 - **Origin check on state-changing requests**: the portal has no cookies or sign-in (the WPA2 password is the authentication), but a `POST` should still be refused with `403` unless its `Origin` (or `Referer`) is `http://192.168.4.1`, failing closed when both are missing. *Not implemented yet*: today the `POST` handlers accept any origin. The risk is small (password-protected access point, no internet), the check is about ten lines.
 - **Polling, not push**: the page polls `GET /api/state`; keep it that way unless a measured freshness need says otherwise.
 
 ## Untrusted input and output
 
-Every byte that arrives from outside the board is untrusted: link and USB frames, serial keys, portal requests, gamepad reports, WiFi drive datagrams.
+Every byte that arrives from outside the board is untrusted: link and USB frames, serial keys, portal requests, WiFi drive datagrams.
 
 - **Decode, then validate in `core/`.** `core/protocol` checks framing (version, length, CRC) and discards what fails; the meaning is then checked against allow-lists in core before anything acts on it: enum and index ranges (mode, gait, gesture, joint), calibration guards (`link_receiver`, `joint_calibration::clampJoint`), command ranges (`body::clampCommand`).
 - **Reject, or clamp visibly; never repair silently.** A value outside a defined set (unknown mode, joint index, portal field) is rejected. Clamping is reserved for physical ranges where it is the safety rule (stick deflection, joint travel), and is reported: a clamped calibration set comes back as `CalibrationResult::Clamped`, so the front-end shows what was applied.

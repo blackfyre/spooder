@@ -2,11 +2,11 @@
 
 Spooder is firmware for a hexapod robot, derived from [Aecert's Hexapod V1](https://github.com/Ryan-Mirch/Aecerts_Hexapod_V1). There are two firmwares:
 - the robot, on a **Pimoroni Servo 2040** (RP2040), in C++ on the pico-sdk with pimoroni-pico;
-- the gamepad bridge, on a **LilyGO TTGO T-Display v1.1** (original ESP32), on ESP-IDF + Arduino + Bluepad32. It sends gamepad commands to the robot over a UART link and shows robot status on its screen. Its setup mode (left button held during the boot logo) replaces Bluetooth with a WiFi access point and captive portal, through which a phone calibrates the robot. A drive mode switch on GPIO32, read at boot, selects WiFi drive instead of Bluetooth drive: an access point through which one handheld (for now `spooder-wifi-probe` on a laptop) sends command frames over UDP, with the robot's frames relayed back.
+- the bridge, on a **LilyGO TTGO T-Display v1.1** (original ESP32), on ESP-IDF + Arduino, with no Bluetooth. It starts WiFi drive at every power-up: an access point through which one handheld sends command frames over UDP, passed to the robot over a UART link, with the robot's frames relayed back; it shows robot status on its screen. Its setup mode (left button held during the boot logo) replaces WiFi drive with a WiFi access point and captive portal, through which a phone calibrates the robot. (Bluetooth drive with a gamepad, the drive mode switch and the bridge's e-stop button were removed after v1.0.0.)
 
 A computer can speak the same link protocol on the robot's USB port, alongside the debug text, to calibrate, monitor, control and drive (from the keyboard) the robot without the bridge. Joint calibration can be changed live (in RAM) and exported as the compiled defaults. The desktop calibrator (`desktop/`, Go with a Gio UI) is that computer-side front-end.
 
-In the bridge's WiFi drive, a handheld drives the robot instead of a Bluetooth gamepad: a TrimUI Smart Pro running NextUI with the tool pak `Spooder.pak` (`desktop/handheld/`, a nested Go module with gabagool and SDL2), sending command frames over UDP and showing the robot's relayed frames and the link's quality.
+In the bridge's WiFi drive, the handheld drives the robot: a TrimUI Smart Pro running NextUI with the tool pak `Spooder.pak` (`desktop/handheld/`, a nested Go module with gabagool and SDL2), sending command frames over UDP and showing the robot's relayed frames and the link's quality. `spooder-wifi-probe` on a laptop stands in for it.
 
 Bench simulation (`core/robot/bench_sim`, spec `bench-simulation`) drives the real robot board end to end on USB alone, with no servo supply: a press of the USER button in the first 3 s after start-up enters it, servo output stays forced off until restart and protection, telemetry and the pose run on a modelled supply and servos (`core/robot/bench_model`, shared with the virtual robot). Telemetry flags it (`TELEMETRY_SIMULATED`), and the calibrator and the bridge screen show `SIM`.
 
@@ -18,7 +18,7 @@ Each area has its own `CLAUDE.md` with its layout and rules: `core/`, `firmware/
 
 mise (`mise.toml`) provides Python, PlatformIO, CMake, Ninja, the Arm GNU toolchain and Go. It also sets `PICO_SDK_PATH`, `PIMORONI_PICO_PATH` and `PICO_BOARD=pimoroni_servo2040`. The SDKs are pinned git submodules in `external/`:
 - pico-sdk 2.2.0 and pimoroni-pico v1.29.0-2 (robot);
-- the Bluepad32 ESP-IDF + Arduino template (5.0.0-beta0, with its Arduino core and BTstack submodules) and LovyanGFX 1.2.32 (bridge).
+- the Bluepad32 ESP-IDF + Arduino template (5.0.0-beta0, with its Arduino core and BTstack submodules; the bridge builds only its Arduino core) and LovyanGFX 1.2.32 (bridge).
 
 ```sh
 mise install          # toolchains
@@ -104,6 +104,6 @@ mise run clean
 - Project skills in `.claude/skills/`:
   - `spooder-firmware-shape`: layout, loop, J6 pins, the protection layer, the link and the bridge.
   - `spooder-leg-kinematics`: the movement reference.
-  - `spooder-hardware-check`: flashing both boards, wiring, power, bring-up, the gamepad controls, setup mode with the portal calibration workflow, and bench calibration with the desktop calibrator.
+  - `spooder-hardware-check`: flashing both boards, wiring, power, bring-up, WiFi drive with the handheld, setup mode with the portal calibration workflow, and bench calibration with the desktop calibrator.
   - `spooder-printed-parts`: printed parts as checked build123d code: the loop, print orientation, supportless rules, fits, wiring zones, the checks and build123d pitfalls.
 - A CodeGraph index lives in `.codegraph/` (git-ignored). Refresh it with `codegraph sync` after large changes.

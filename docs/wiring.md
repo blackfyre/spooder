@@ -65,10 +65,7 @@ flowchart LR
         TX["GPIO27 TX"]
         RX["GPIO26 RX"]
         TDGND["GND"]
-        G32["GPIO32<br/>internal pull-up"]
-        G35["GPIO35<br/>right button: e-stop"]
     end
-    SW["Latching switch<br/>drive mode"]
     subgraph j6["Servo 2040 J6"]
         P13["pin 13<br/>GPIO21 RX"]
         P14["pin 14<br/>GPIO20 TX"]
@@ -91,7 +88,6 @@ flowchart LR
     TX --> P13
     P14 --> RX
     TDGND --- P16
-    G32 --- SW --- TDGND
     IMU -- "SDA / SCL" --- P10
     IMU --- P9
     IMU -- "INT" --> P12
@@ -112,9 +108,7 @@ flowchart LR
 
 Cross TX to RX. With the bridge unplugged, the robot's RX pull-up keeps the line idle.
 
-### Drive mode switch
-
-A latching switch between the T-Display's GPIO32 and its GND, with no resistor: the bridge enables the internal pull-up. Open boots Bluetooth drive, closed boots WiFi drive. The bridge reads the switch once at boot. Before soldering, confirm that GPIO32 reaches the header on the fitted v1.1 board.
+The bridge has no other wires: it starts WiFi drive at every power-up and has no e-stop button. The drive mode switch on GPIO32 and the right button's e-stop on GPIO35 were removed after v1.0.0; if still wired, they do nothing.
 
 ### J6 header
 

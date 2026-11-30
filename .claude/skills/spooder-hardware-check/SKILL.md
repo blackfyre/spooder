@@ -1,6 +1,6 @@
 ---
 name: spooder-hardware-check
-description: Workflow for wiring, powering, flashing and bringing up the Spooder firmwares on the Pimoroni Servo 2040 and the TTGO T-Display gamepad bridge — power and ground rules, J6 header and link wiring, the staged bring-up order (USB only, bench supply, one servo, all servos, then the bridge), what the serial console, LEDs and bridge screen show, bench simulation on USB only (the USER button on GPIO23, its LED patterns, refusal reasons and the simulation supply fault), the gamepad controls, how to exercise and verify power protection and the emergency stop, the bridge's drive mode switch (GPIO32) and WiFi drive with the spooder-wifi-probe checks, the TrimUI handheld controller (installing Spooder.pak, joining the bridge, its controls, leaving, the on-device checks), the bridge's setup mode with the portal calibration workflow, and bench calibration with the desktop calibrator on USB (dialout, Linux packages, workflow). Use when a change must be confirmed on the robot or bridge, when flashing or boot fails, or when the user asks to flash, test on hardware or read a console.
+description: Workflow for wiring, powering, flashing and bringing up the Spooder firmwares on the Pimoroni Servo 2040 and the TTGO T-Display bridge — power and ground rules, J6 header and link wiring, the staged bring-up order (USB only, bench supply, one servo, all servos, then the bridge), what the serial console, LEDs and bridge screen show, bench simulation on USB only (the USER button on GPIO23, its LED patterns, refusal reasons and the simulation supply fault), how to exercise and verify power protection and the emergency stop, the bridge's WiFi drive at power-up with the spooder-wifi-probe checks, the TrimUI handheld controller (installing Spooder.pak, joining the bridge, its controls, leaving, the on-device checks), the bridge's setup mode with the portal calibration workflow, and bench calibration with the desktop calibrator on USB (dialout, Linux packages, workflow). Use when a change must be confirmed on the robot or bridge, when flashing or boot fails, or when the user asks to flash, test on hardware or read a console.
 ---
 
 # Spooder hardware check
@@ -35,15 +35,7 @@ J6 (unpopulated 17-pin header), pin → signal: 1 GND, 2 USER_SW (GPIO23, the BO
 - **Never connect the boards' 5 V rails together.** Power the bridge from its own USB or a separate 5 V supply.
 - Cross TX to RX. With the bridge unplugged, the robot's RX pull-up keeps the line idle.
 
-**Drive mode switch** (two wires, on the bridge only):
-
-| TTGO T-Display | Switch |
-|---|---|
-| GPIO32 (header) | one terminal of a latching switch |
-| GND (header) | the other terminal |
-
-- Before soldering, confirm on the fitted T-Display v1.1 that GPIO32 reaches the header and has nothing else on it (the schematic in `hardware/lilygo-t-display/` routes IO32 to the header, with the 32 kHz crystal not fitted). GPIO33 is the spare alternative; using it is a firmware change.
-- No resistor: the bridge enables GPIO32's internal pull-up. Open (or unfitted, or a broken wire) boots Bluetooth drive; closed to ground boots WiFi drive. The switch is read once at boot; moving it later only shows `SWITCH MOVED: RESTART` in the status strip.
+The bridge has nothing else wired: it has no drive mode switch and no e-stop button (both removed after v1.0.0). A v1 switch on GPIO32 or a button on GPIO35 left wired does nothing; the bridge starts WiFi drive at every power-up.
 
 **Battery wiring** (2S pack in the frame bottom's bay; the rest on the frame top, in the printed electronics mount, `hardware/spooder-electronics-mount/`, whose README gives the cable routes and the assembly order):
 
@@ -123,7 +115,7 @@ mise run monitor --keys   # the console for that build: typed keys go to the rob
 ```sh
 mise run build-bridge                         # first run downloads ESP-IDF and the toolchain
 BRIDGE_PORT=/dev/ttyUSB0 mise run upload-bridge
-mise run monitor-bridge                       # Bluepad32 console; type `help`
+mise run monitor-bridge                       # the bridge's console (output only)
 ```
 
 - Flashing overwrites whatever the TTGO runs (for example LilyGO's factory demo).
@@ -160,7 +152,7 @@ In the default build, a connected USB host also receives binary link frames (tel
 | Load bar on LEDs 1–5 in the gait's colour | Walking: lit segments = supply current against the trip limit (1.8 A each at a 9 A trip); segments past the sustained limit are red. Gait colours: Tri green, Wave sky blue, Ripple violet, Bi yellow, Quad mint, Hop pink |
 | LED 6 dim white | Commands from the USB serial hook |
 | All six steady red | Emergency stop latched (from the bridge) |
-| LED 6 cyan / blinking magenta / fast-blinking amber | Bridge link up with gamepad / without gamepad / link stale |
+| LED 6 cyan / blinking magenta / fast-blinking amber | Bridge link up with a controller / without one / link stale |
 | LED 6 blue | A USB host with a connected controller is in control |
 | LED 6 alternating magenta and cyan | Source conflict: the bridge and a USB host both claim control; the robot sleeps until one lets go |
 | LED 6 blinking amber slowly (on half of each second), first 3 s after start-up | Bench simulation window open, USB not ready yet (no host has enumerated the board, or it suspended it): wait for white; a press now is refused |
@@ -257,34 +249,35 @@ Bench simulation drives the real Servo 2040 end to end with no servo supply: gai
 
 Robot on the bench supply with **no servos** until step 4; default (link) robot build.
 
-The status screen has three pages: **drive** (the mode chip, voltage and current with bars, height and speed, stride and stick mode, `OUT ON`/`OUT OFF`, and the sensor line, `BAT 7.40V` first when the battery is measured; a white tick on the current bar holds the recent peak and on the voltage bar the recent low, for 3 s before easing back; a value turns amber for a second when it sets a new high or a deeper sag), **power** (the last 60 s of voltage and current, `100 MS EXTREMES · 60 S`: each 100 ms sample the lowest voltage and highest current of every telemetry window since the previous one, so peaks between frames show, with the lowest voltage and highest current; the drive bars' held peak and low take the same window extremes) and **link** (frames per second each side accepts and rejects, the telemetry's age, the source the robot follows, the pad and its battery). A short press of the left button (GPIO0) shows the next page; the dots at the bottom mark the page. The header (mode, `STOPPED` in its place while the body is not running, `PAD`, link state) and the status strip (`NO FAULTS`, or the e-stop, every latched fault, `LINK LOST`, `SOURCE CONFLICT`, `USB IN CONTROL`, `SIM` in bench simulation, filled orange or amber) are on every page.
+The status screen has three pages: **drive** (the mode chip, voltage and current with bars, height and speed, the stride mode, `OUT ON`/`OUT OFF`, and the sensor line, `BAT 7.40V` first when the battery is measured; a white tick on the current bar holds the recent peak and on the voltage bar the recent low, for 3 s before easing back; a value turns amber for a second when it sets a new high or a deeper sag), **power** (the last 60 s of voltage and current, `100 MS EXTREMES · 60 S`: each 100 ms sample the lowest voltage and highest current of every telemetry window since the previous one, so peaks between frames show, with the lowest voltage and highest current; the drive bars' held peak and low take the same window extremes) and **link** (frames per second each side accepts and rejects, the telemetry's age, the source the robot follows, the network, its password and the handheld's state). A short press of the left button (GPIO0) shows the next page; the dots at the bottom mark the page. The header (mode, `STOPPED` in its place while the body is not running, the handheld's `WF` state, link state) and the status strip (`NO FAULTS`, or the e-stop, every latched fault, `LINK LOST`, `SOURCE CONFLICT`, `USB IN CONTROL`, `SIM` in bench simulation, filled orange or amber) are on every page.
 
-1. **Bridge alone, on USB.** The header shows `NO PAD` and `LOST`, the strip `LINK LOST`. The console prints `spooder bridge: build <id>` (the same form and rules as the robot's banner), then the Bluepad32 banner. The start-up log on the screen, after the logo, begins with `Build <id>` (`Build ..` and the id's end when it is longer than 22 characters), then `Boot`.
+1. **Bridge alone, on USB.** The header shows `WF NONE` and `LOST`, the strip `LINK LOST`. The console prints `spooder bridge: build <id>` (the same form and rules as the robot's banner), then `spooder bridge: WiFi drive` and `WiFi drive: access point spooder-drive-XXXX, UDP port 52040`. The start-up log on the screen, after the logo, begins with `Build <id>` (`Build ..` and the id's end when it is longer than 22 characters), then `Boot`.
 2. **Link on a bench cable.** Wire the three link wires.
    - Within a second the header shows `LINK` and the robot's mode (`STOPPED` until the body first starts), the strip `NO FAULTS`, and the drive page the supply voltage and current and `OUT ON`/`OUT OFF`. `USB IN CONTROL` or `SOURCE CONFLICT` in the strip means a USB host claims control too.
    - The link page shows about 50 frames per second accepted by the robot and about 75 by the bridge (telemetry, pose and diagnostics at 25 Hz each), none rejected.
-   - LED 6 on the robot blinks magenta (link up, no gamepad).
+   - LED 6 on the robot blinks magenta (link up, no controller).
    - Pull the cable: the strip shows `LINK LOST` within about 1 s on whichever page is shown, the power traces stop (a gap), and the robot sleeps (LED 6 fast amber).
-3. **Gamepad.** Put the pad in pairing mode (see below).
-   - The header shows `PAD` (with its battery when the pad reports one); the robot stands (LED 6 cyan). The power page shows the stand's current and the sag it causes.
-   - Check every row of the controls table, including the left stick's forward direction (+Y must walk forward).
-   - Switch the pad off: the robot sleeps.
-4. **Emergency stop.** Press the bridge's right button (GPIO35).
+3. **Handheld.** Join the handheld (or the probe's laptop) to the bridge's network and start it (next sections).
+   - The header shows `WF CTRL`; `Y` on the handheld (or `--mode stand` on the probe) stands the robot (LED 6 cyan). The power page shows the stand's current and the sag it causes.
+   - Check every row of the handheld's controls table, including the left stick's forward direction (+Y must walk forward).
+   - Leave the pak or stop the probe: the robot sleeps.
+4. **Emergency stop.** `Select` + `Start` on the handheld (or a probe run with `--estop`). The bridge has no e-stop button.
    - Screen: `E-STOP` in the strip, on every page. Robot: all six LEDs steady red, output off within 20 ms (scope a servo pulse line against the bridge's TX line).
-   - Press again to release: output stays off. Hold both stick buttons for 1 s to clear: the header still shows `STOPPED`, with output off and no fault. Make a new mode request (`Home`) to move again; the header shows the mode again.
+   - Toggle it off: output stays off. Hold `Select` + `Y` for 1 s to clear: the header still shows `STOPPED`, with output off and no fault. Make a new mode request to move again (`Y` twice: Sleep, then back to Stand); the header shows the mode again.
+   - The e-stop is kept through a lapse: see the probe's step 6.
 5. **Timing under load.** With a logic analyser on the link TX, confirm a command frame at least every 20 ms while the screen changes many values.
 6. **All 18 servos,** robot on a stand: walk through the controls again.
 
-Record results in `openspec/changes/archive/2026-10-20-add-gamepad-bridge/tasks.md` (task 4.2).
+Record results in the OpenSpec change being verified.
 
 ## WiFi drive and the probe
 
-WiFi drive turns the bridge into a WiFi access point for one handheld instead of a Bluetooth gamepad; Bluetooth is off throughout. The handheld is the TrimUI Smart Pro with `Spooder.pak` (next section); `spooder-wifi-probe` on a laptop stands in for it in the checks below. The link, the 20 ms command frames and the bridge's e-stop button work as in Bluetooth drive.
+WiFi drive, the bridge's only drive mode, turns it into a WiFi access point for one handheld; the build has no Bluetooth. The handheld is the TrimUI Smart Pro with `Spooder.pak` (next section); `spooder-wifi-probe` on a laptop stands in for it in the checks below. The bridge sends the robot a command frame every 20 ms from the handheld's; the emergency stop is the handheld's alone.
 
-- **Boot:** close the drive mode switch and power up or reset the bridge. The console shows `spooder bridge: build <id>`, then `spooder bridge: WiFi drive (Bluetooth off)` and `WiFi drive: access point spooder-drive-XXXX, UDP port 52040`; the Bluepad32 banner does not appear. The start-up log begins with `Build <id>` and names WiFi drive, `Net spooder-drive-XXXX` and `Handheld: UDP 52040`.
-- **Screen:** the header's controller field shows `WF NONE` (no handheld), `WF IDLE` (a live handheld that clears its controller-connected flag) or `WF CTRL` (in control). The link page shows `NET spooder-drive-XXXX`, `PASS <password>` and `HANDHELD NONE`, `IDLE` or `IN CONTROL` in place of the pad line. The drive page shows no stick mode.
+- **Boot:** power up or reset the bridge. The console shows `spooder bridge: build <id>`, then `spooder bridge: WiFi drive` and `WiFi drive: access point spooder-drive-XXXX, UDP port 52040`. The start-up log begins with `Build <id>` and names WiFi drive, `Net spooder-drive-XXXX` and `Handheld: UDP 52040`.
+- **Screen:** the header's controller field shows `WF NONE` (no handheld), `WF IDLE` (a live handheld that clears its controller-connected flag) or `WF CTRL` (in control). The link page shows `NET spooder-drive-XXXX`, `PASS <password>` and `HANDHELD NONE`, `IDLE` or `IN CONTROL`. The drive page shows no stick mode.
 - **Join:** join the laptop (or handheld) to `spooder-drive-XXXX` with the password on the link page. The password is made once, kept by the bridge, and differs from setup mode's. One station at a time: the laptop joins instead of the handheld, not beside it.
-- **Setup mode** is still the left-button hold during the logo; leaving it returns to WiFi drive while the switch stays closed.
+- **Setup mode** is the left-button hold during the logo; leaving it returns to WiFi drive.
 - **Counts:** every 10 s, when they changed, the console prints the datagrams accepted, rate-limited, malformed, from another sender, stale and jumps, and the relay's drops and failed sends.
 
 **Probe checks** (robot on the bench supply; build it with `mise run desktop-build`, then run `build/desktop/spooder-wifi-probe`; `--help` lists the flags). It sends a connected controller at 50 Hz to `192.168.4.1:52040` (`--addr`), after a 150 ms wait, and prints each second the frames sent, the robot frames received per type, the errors (datagrams that are not exactly one robot frame, with command frames counted among them) and the telemetry's body mode (`Stopped` while the body is not running), outputs and faults.
@@ -293,8 +286,8 @@ WiFi drive turns the bridge into a WiFi access point for one handheld instead of
 2. **Mode request:** `--mode stand` makes the robot stand (at `--mode-after`, default 300 ms). Restarting the probe gives no fault clear and no mode change until its own mode request.
 3. **Lapse:** `--mode stand --pause-after 5s --pause-for 2s`. Within about 150 ms of the pause, plus the robot's own response, the robot sleeps and the screen shows `WF NONE`; after the pause the robot stays in Sleep (a new session requests Sleep until its first mode request).
 4. **Flood:** `--mode stand --flood 1000`. The robot stands, the link page still shows about 50 frames per second accepted by the robot, and the bridge console's counts of all outcomes together (rate-limited included) grow by at most 4,000 datagrams per 10 s report while its rate-limited count stays at zero: the UDP task reads only within the budget and lwIP drops the rest. Stopping the probe (Ctrl+C) still makes the robot sleep.
-5. **E-stop button:** with the robot standing from a `--mode stand` run, press GPIO35: `E-STOP` in the strip and `OUT OFF` within 20 ms. Press it again to release: output stays off (the emergency-stop fault stays latched). Stop the probe.
-6. **E-stop flag and recovery:** start a `--clear-after 1s --mode stand --mode-after 2s` run (the fault clear unlatches step 5's stop, the later request stands the robot), wait for the stand, stop it (the robot sleeps with output on), and at once start `--estop --estop-clear-after 5s --clear-after 8s --mode stand --mode-after 10s`. Output goes off at the first frame; at 5 s the flag clears and output stays off; at 8 s the fault clear unlatches it, and the robot still does not move; at 10 s the mode request makes it stand. A mode request made after the latch but before the clear would also count, so keep `--mode-after` after `--clear-after` to see the two apart.
+5. **E-stop flag and recovery:** start a `--mode stand` run, wait for the stand, stop it (the robot sleeps with output on), and at once start `--estop --estop-clear-after 5s --clear-after 8s --mode stand --mode-after 10s`. `E-STOP` in the strip and output off at the first frame (within 20 ms); at 5 s the flag clears and output stays off (the emergency-stop fault stays latched); at 8 s the fault clear unlatches it, and the robot still does not move; at 10 s the mode request makes it stand. A mode request made after the latch but before the clear would also count, so keep `--mode-after` after `--clear-after` to see the two apart.
+6. **Lapse with the e-stop on:** a `--estop --pause-after 3s --pause-for 2s` run. During the pause the screen shows `WF NONE` and still `E-STOP` (the flag is kept through a lapse), and output stays off. Stop the probe and clear the fault with a `--clear-after 1s` run.
 7. **Second sender:** a second probe on the same laptop (another terminal, so another source port) is ignored while the first runs: the bridge counts it as another sender, and the robot follows the first.
 
 Record results in `openspec/changes/add-wifi-drive/tasks.md` (tasks 6.1 and 6.2).
@@ -315,11 +308,11 @@ The pak's output goes to `Spooder.txt` in NextUI's logs folder (`$LOGS_PATH`) wh
 
 **Power saving:** the pak turns WiFi power saving off for its run (`iw dev wlan0 set power_save off`) and restores the previous setting however it exits: in the binary and in `launch.sh`'s trap, which also stops every process the binary started. It restores the setting before a suspend or power-off and turns it off again after a resume.
 
-**Controls** (by the TrimUI's labels; the mapping is the gamepad's, `core/gamepad_mapping`, ported to Go):
+**Controls** (by the TrimUI's labels; the mapping is `core/gamepad_mapping`'s, ported to Go and checked against the same golden steps, `test/golden/gamepad_mapping.txt`):
 
 | Input | Effect |
 |---|---|
-| Left stick | As the gamepad's: steer mode (Y walks, X steers) or crab mode |
+| Left stick | Steer mode (default): Y walks forward or back; X steers (right turns clockwise, mirrored when reversing more than 10 % back); 8 % dead zone. Crab mode: walk direction and speed, strafing too |
 | Right stick X | Turn |
 | `B` | Toggle steer / crab mode |
 | `Start` | Toggle Stand / Walk |
@@ -332,11 +325,12 @@ The pak's output goes to `Spooder.txt` in NextUI's logs folder (`$LOGS_PATH`) wh
 | `Select` + `Start` | Toggle the emergency stop (no mode change) |
 | `Select` + `Y` held 1 s | Clear faults (once per hold) |
 | `Select` + `X` | Switch the drive screen between its panels and the driving view (nothing sent changes) |
+| `Select` + `B` | Switch the pak's sound feedback off or on, kept for the next run (nothing sent changes) |
 | `Menu` | Leave the pak |
 | `Power` short / held 2 s | Suspend / power off, after the Sleep request and wait below |
 
-- `Select` alone does nothing. A `Start`, `X` or `Y` pressed with `Select` does nothing more until it is released, whichever button is released first. There is no Calibrate.
-- The e-stop toggles like the bridge's GPIO35 button: releasing it leaves the emergency-stop fault latched; hold `Select` + `Y` for 1 s to clear it, then make a new mode request.
+- `Select` alone does nothing. A `Start`, `X`, `Y` or `B` pressed with `Select` does nothing more until it is released, whichever button is released first. There is no Calibrate.
+- The e-stop toggles, and it is the bridge's only e-stop in WiFi drive: releasing it leaves the emergency-stop fault latched; hold `Select` + `Y` for 1 s to clear it, then make a new mode request.
 
 **Leaving:** `Menu`, a short `Power` press or a 2 s hold first request Sleep, keep sending, and show `Leaving (...)` on the drive screen until two newer telemetry frames in a row report Sleep, output off or the body stopped, or 3 s pass; only then does the pak exit, suspend or power off. While it waits, only `Select` + `Start` changes what it sends, and a second press is ignored. After a resume it is back on the drive screen with Sleep requested. If the pak dies without leaving, the bridge's 150 ms lapse makes the robot sleep.
 
@@ -347,12 +341,12 @@ The pak's output goes to `Spooder.txt` in NextUI's logs folder (`$LOGS_PATH`) wh
 1. **Libraries:** over a shell on the device (SSH or ADB), in `Tools/tg5040/Spooder.pak`, `LD_LIBRARY_PATH=/usr/trimui/lib:/usr/lib:$PWD/lib ldd ./spooder-handheld` lists no library as not found.
 2. **Joining:** joined to another network, and to the bridge's setup network (`spooder-XXXX`), start the pak: its start screen, in the drive screen's Blackfyre look with the `A` RETRY and `B` QUIT keycaps, names that network and `spooder-drive-XXXX` without running `udhcpc`; `Menu` quits as `B` does. Join the bridge's network and retry: the drive screen appears, and the bridge's link page shows `HANDHELD IN CONTROL` (`WF CTRL` in the header). Then switch NextUI's WiFi to another network while driving: within about a second the link chip reads `OFF NETWORK`, the bridge's link page shows `HANDHELD NONE` and the robot sleeps; switch back: the pak requests Sleep and `Y` stands the robot again (task 3.3 of `handheld-network-check`).
 3. **Frames:** telemetry, pose and diagnostics at about 25 a second each; invalid, lost and late stay at zero over a minute.
-4. **Controls:** the screen's REQUESTED block shows the mode, height and speed, gait, stride, stick mode and e-stop, so `Y`, `Start`, `B`, `X`, `L1`/`R1`, the D-pad and `Select` + `Start` each change it as the table says; `Select` released before `Start` or `Y` changes nothing. The pak shows no stick or trigger values, and the gestures and the fault clear only through the robot, which on USB power alone stays stopped: with the bench supply on its terminals (still no servos), watch its telemetry on the drive screen's ROBOT block (body mode Walk under the left stick after `Start`, the gesture playing after `L2` + `A` from Stand, the emergency-stop fault gone after `Select` + `Y` held 1 s), and judge full stick travel by the robot's stride against the gamepad's (step 8.1, or the desktop calibrator's legs pane observing on USB).
+4. **Controls:** the screen's REQUESTED block shows the mode, height and speed, gait, stride, stick mode and e-stop, so `Y`, `Start`, `B`, `X`, `L1`/`R1`, the D-pad and `Select` + `Start` each change it as the table says; `Select` released before `Start` or `Y` changes nothing. The pak shows no stick or trigger values, and the gestures and the fault clear only through the robot, which on USB power alone stays stopped: with the bench supply on its terminals (still no servos), watch its telemetry on the drive screen's ROBOT block (body mode Walk under the left stick after `Start`, the gesture playing after `L2` + `A` from Stand, the emergency-stop fault gone after `Select` + `Y` held 1 s), and judge full stick travel by the robot's stride (step 8.1, or the desktop calibrator's legs pane observing on USB).
 5. **Power saving:** `iw dev wlan0 get power_save` reads `off` while the pak runs; the previous value after `Menu`, and after `kill` of the binary; and `off` again after a suspend through `Power` and the resume.
 6. **Leaving:** `Menu`, a short `Power` press and a 2 s `Power` hold each request Sleep and act only once telemetry reports it.
 7. Confirm also what the design leaves to the device: the SDL controller table (the TrimUI's `A` is SDL's B, its `Y` SDL's X), `setsid` in NextUI's BusyBox with the binary still getting the display and the controls, and the press that wakes the device from suspend not reaching the pak as a fresh press.
 
-**On the robot** (task 8.1), assembled, on the bench supply, on a stand first: `Y` stands it and `Start` walks it; the sticks steer and crab as with the gamepad; gestures play from the `L2` layer; `Select` + `Start` stops the servos at once, and `Select` + `Y` held 1 s clears the fault once the e-stop is released; `Menu` while walking sits the robot down before the pak exits; `kill` of the binary makes the robot sleep within about 200 ms; the signal level and link counts stay plausible across the room.
+**On the robot** (task 8.1), assembled, on the bench supply, on a stand first: `Y` stands it and `Start` walks it; the sticks steer and crab as the controls table says; gestures play from the `L2` layer; `Select` + `Start` stops the servos at once, and `Select` + `Y` held 1 s clears the fault once the e-stop is released; `Menu` while walking sits the robot down before the pak exits; `kill` of the binary makes the robot sleep within about 200 ms; the signal level and link counts stay plausible across the room.
 
 **Gesture overlay** (task 6.1 of `add-handheld-gesture-overlay`), bridge in WiFi drive, robot board in bench simulation: holding `L2` opens the overlay on both pages and releasing it closes it; say hi and wiggle animate with all six legs readable, the others read `NOT YET`; with the overlay open and `SPOODER_DRAW_TIMING=1`, the screen redraws at least 10 times a second and the longest sampling gap stays at most 25 ms; `STAND FIRST` shows in Sleep and goes after `Y` stands the robot; `L2` + `A` lights the say-hi tile, which stays lit while telemetry reports say hi playing.
 
@@ -360,19 +354,19 @@ Record results in `openspec/changes/add-handheld-controller/tasks.md` (tasks 7.1
 
 ## Setup mode and portal calibration
 
-Setup mode turns the bridge into a WiFi access point with a captive portal; Bluetooth is off throughout, so no gamepad can connect. The link and the bridge's e-stop button work as in Bluetooth drive.
+Setup mode turns the bridge into a WiFi access point with a captive portal in place of WiFi drive. The link works as in WiFi drive; the bridge carries no e-stop of its own here (the portal's Sleep, the robot's USB link and the robot's protection stop it).
 
 - **Enter:** power up or reset the bridge, and once the logo is up, hold the left button (GPIO0) for 1 s. Never hold it while pressing RST or plugging in: that enters the ROM download mode instead. The bridge restarts and shows `SETUP MODE`, the network name (`spooder-` and four hex digits), the password, `192.168.4.1`, `Portal: yes/no`, the link state, the e-stop and the body mode (`Stopped` while the body is not running), with a joining QR code on the right.
-- **Enter from WiFi drive:** the same hold, with the drive mode switch closed; setup mode shows the setup network (`spooder-XXXX`), not the WiFi drive one.
-- **Leave:** Exit on the portal, or RST. Both restart into the drive mode the switch selects; a power-up always starts in that mode.
+- Setup mode shows the setup network (`spooder-XXXX`), not the WiFi drive one.
+- **Leave:** Exit on the portal, or RST. Both restart into WiFi drive; a power-up always starts in it.
 - **Join:** scan the QR code with the phone's camera, or type the password. The password is made once and kept by the bridge. The phone's sign-in page opens the portal by itself (on Android, tap the "sign in to network" notification if it does not); otherwise browse to `http://192.168.4.1/`. One phone at a time.
-- **Console:** `mise run monitor-bridge` shows `spooder bridge: build <id>`, then `spooder bridge: setup mode (Bluetooth off)` and the access point line; the Bluepad32 console is not running.
+- **Console:** `mise run monitor-bridge` shows `spooder bridge: build <id>`, then `spooder bridge: setup mode` and the access point line.
 
 **Calibration workflow** (robot on a stand, one servo, then one leg, then all):
 
 1. Press **Calibrate** on the portal. The robot reports its table, and the joint editor and table fill in. Edits are refused until the first report, and the robot rejects them outside Calibrate.
 2. Pick a leg and joint. Nudge the offset (±0.5°, ±1°, ±5°; a coxa's is shown from the servo centre, stored minus 90°), the 0° and 180° pulses (±10, ±50 µs) or the direction. `Waiting for the robot...` shows until a report confirms the change; the shown values are always the robot's, and `Last change: clamped` or `rejected` says the robot changed or refused it. The joint follows at 60°/s at most.
-3. **E-stop:** the bridge's right button stops output as in normal operation, and the portal shows `EMERGENCY STOP`. The button toggles: press it again to release the stop, then press **Clear faults** (the portal shows `Body Stopped` until a new request) and a mode button to move again.
+3. **E-stop:** the bridge has no e-stop button. An e-stop from the desktop calibrator on the robot's USB (Space) stops output and latches the robot's emergency-stop fault: the portal shows `EMERGENCY STOP` and the setup screen `E-STOP` from the next telemetry (`E-stop: --` while the link is down). Release it in the calibrator, then press **Clear faults** (the portal shows `Body Stopped` until a new request; the banner and `E-STOP` go) and a mode button to move again.
 4. **Phone away:** close or lock the phone, or walk out of range. Within about 1 s the portal stops counting as a controller, and the robot sleeps. The portal's mode stays Sleep when it comes back, until a mode button is pressed.
 5. **Export:** press Export, then Copy (or select the text by hand). Paste it over `core/movement/calibration_defaults.cpp` whole (leave `test/golden/` alone: its files are format fixtures), and run `mise run test`. Rebuild and flash the robot, then check in Calibrate that the robot reports the same table.
 
@@ -392,8 +386,8 @@ The desktop app in `desktop/` speaks the link protocol on the robot's USB port. 
 1. **Connect.** The Servo 2040 (USB ID 2e8a:000a) is preselected; press Connect.
    - The debug log shows the robot's text lines and the telemetry strip its mode, supply and faults. Frames go to the frames pane, never into the log.
    - A `Stray 0xA5` banner means a text line held a byte 0xA5 outside a frame: debug text must stay ASCII.
-2. **Observe.** The **Bridge** cell shows the bridge link from the robot's side: `down`, or `up · no pad` / `up · pad` with its frame counts (`mise run monitor --frames` prints the same as `bridge up (...)`). With the bridge running, `up` and rising counts confirm the UART link both ways without pairing a gamepad. The app reports no controller: with the gamepad driving, nothing changes on the robot (LED 6 stays cyan). Space (or E-stop) still stops it: all six LEDs steady red, output off. Press Space again to release the app's e-stop; the fault stays latched.
-3. **Take control** with the bridge's gamepad off and the app's e-stop released. Clear fault (`F`; the fault cannot clear while any e-stop is still signalled), then Calibrate (`2`; `1` Stand, `3` Sleep). From Stand, keys `4`–`8` (or the gesture buttons) play say hi, wiggle, dance, attack and ball; rehearse them on the virtual robot first (`mise run desktop-sim`). The keys are listed under the mode buttons while in control. LED 6 shows blue (USB in control) once the fault is cleared, and the source shows `USB (this app)`.
+2. **Observe.** The **Bridge** cell shows the bridge link from the robot's side: `down`, or `up · no pad` / `up · pad` with its frame counts (`mise run monitor --frames` prints the same as `bridge up (...)`). With the bridge running, `up` and rising counts confirm the UART link both ways without a handheld. The app reports no controller: with the handheld driving, nothing changes on the robot (LED 6 stays cyan). Space (or E-stop) still stops it: all six LEDs steady red, output off. Press Space again to release the app's e-stop; the fault stays latched.
+3. **Take control** with the handheld off and the app's e-stop released. Clear fault (`F`; the fault cannot clear while any e-stop is still signalled), then Calibrate (`2`; `1` Stand, `3` Sleep). From Stand, keys `4`–`8` (or the gesture buttons) play say hi, wiggle, dance, attack and ball; rehearse them on the virtual robot first (`mise run desktop-sim`). The keys are listed under the mode buttons while in control. LED 6 shows blue (USB in control) once the fault is cleared, and the source shows `USB (this app)`.
 4. **Drive.** In control, from Stand (`1`):
    - **Drive keys:** hold `W`/`S` to walk forward and back, `A`/`D` to steer (turning on the spot without `W`/`S`, mirrored when reversing), and `Q`/`E` to step sideways. The first press requests Walk. Releasing every key holds the feet, and `1` stands again.
    - **Settings:** `Z`/`X` set the speed dial, `C`/`V` the height (steps of 10), `G` the next gait (starting in Wave) and `T` the stride mode. The line under the mode buttons shows what is sent.
@@ -411,39 +405,12 @@ The desktop app in `desktop/` speaks the link protocol on the robot's USB port. 
      Hover reads every chart at one moment; Save CSV writes the kept history to the downloads folder. Use it to see supply sag under load, links dropping frames, or the servos being asked for more than they can do.
    - The **legs** pane draws the selected leg as the robot commands it (calibration pose: coxa straight out, femur straight up, tibia horizontal outward), each joint's pulse, and all six legs from above. Compare the real leg with the drawing: a joint that differs needs its offset changed. Rings mark joints near or at the 0°/180° servo limits. The top view's leg placement (legs 1–3 left; legs 1 and 6 the front pair, 3 and 4 the rear) matches the gait code and is confirmed on the robot. The body outline is a simple schematic.
 6. **Release control.** The robot sleeps (LED 6 fast amber without a bridge). Closing the window or pulling the cable does the same within about 1 s.
-7. **Conflict.** Take control while the gamepad is connected: the app and the bridge screen show the conflict, LED 6 alternates magenta and cyan, and the robot sleeps until one side lets go.
+7. **Conflict.** Take control while the handheld drives: the app and the bridge screen show the conflict, LED 6 alternates magenta and cyan, and the robot sleeps until one side lets go.
 8. **Export.** Show difference, check it, Write file: only `core/movement/calibration_defaults.cpp` changes. Or Copy text. Run `mise run test` (it checks the file's format and round trip, not its values), rebuild and flash, then confirm the robot reports the same table in Calibrate. Leave `test/golden/` alone: its files are format fixtures.
 
 Record results in `openspec/changes/archive/2026-10-20-add-desktop-calibrator/tasks.md` (task 4.2).
 
-**Rehearse without the board first.** The virtual robot (`tools/virtual-robot`) runs the robot's own control tick (`core/robot/robot_tick`) behind a pseudo-terminal: `mise run desktop-sim` (debug text echoed in this terminal, the calibrator opened on the robot's USB port; closing either ends both). Type commands into the robot's terminal: `supply 7.5` (overvoltage), `estop` / `estop off` (the bridge's e-stop), `bridge gamepad` (a conflict), `load 5` (overcurrent), `unplug` / `plug`, `status`. Steps 1–6 behave as on the board, minus the LEDs and the servos; `mise run e2e` checks them automatically. It proves the logic and the protocol, not timing, wiring or power: the steps above still need the board.
-
-## Gamepad controls
-
-Button names are Bluepad32's (Xbox layout: `a` bottom, `b` right, `x` left, `y` top). `core/gamepad_mapping` implements this table.
-
-| Input | Effect |
-|---|---|
-| Left stick, steer mode (default) | Y walks forward or back; X steers: right turns clockwise, mirrored when reversing (more than 10 % back). 8 % dead zone |
-| Left stick, crab mode | Walk direction and speed, strafing too |
-| `b` | Toggle steer / crab mode (kept across reconnects; the drive page shows `STEER` or `CRAB`) |
-| Right stick X | Turn (right: clockwise), added in both modes |
-| `Home` (system) | Toggle Stand / Walk |
-| `y` | Toggle Sleep (returns to the previous mode) |
-| `Back` + `Home` held 1 s | Toggle Calibrate (leaving returns to Stand) |
-| `r1` / `l1` | Next / previous gait (starts in Wave) |
-| D-pad up / down | Body height ±10 |
-| D-pad right / left | Speed ±10 |
-| `x` | Toggle stride: dynamic / fixed |
-| Both stick buttons held 1 s | Clear faults |
-| `l2` held + `a` / `b` / `x` / `y` / `r2` | Gesture: say hi / wiggle / dance / attack / ball, from a settled Stand (the buttons' own functions are off while `l2` is held; dance, attack and ball are not scripted yet and do nothing) |
-| Bridge right button (GPIO35) | Toggle emergency stop |
-
-- One gamepad at a time; a second is refused.
-- Rumble (`core/gamepad_mapping/rumble`), on pads that have it (the SF30 Pro in its Switch and Windows modes): a long strong rumble when a protection fault latches; a short strong one when the bridge's e-stop goes on, a light tap when it goes off; a medium one when the robot link is lost, a light tap when it returns; a light tap when a gesture request did not play within 0.6 s (walking, a transition, or a gesture not scripted yet). Faults already latched when the pad connects do not rumble.
-- Disconnecting requests Sleep with zero input. Reconnecting starts in Stand with height, speed, gait and stride kept.
-- After any fault: clear it, then make a new mode request; clearing alone never restarts motion.
-- Pairing: DualShock 4 and DualSense hold Share + PS; Switch Pro holds the sync button; 8BitDo pads use their pairing combination. Bluepad32 remembers paired pads; `del_bluetooth_keys` in the bridge console forgets them.
+**Rehearse without the board first.** The virtual robot (`tools/virtual-robot`) runs the robot's own control tick (`core/robot/robot_tick`) behind a pseudo-terminal: `mise run desktop-sim` (debug text echoed in this terminal, the calibrator opened on the robot's USB port; closing either ends both). Type commands into the robot's terminal: `supply 7.5` (overvoltage), `estop` / `estop off` (the simulated bridge's e-stop, a generic bridge for these checks), `bridge gamepad` (a bridge controller, for a conflict), `load 5` (overcurrent), `unplug` / `plug`, `status`. Steps 1–6 behave as on the board, minus the LEDs and the servos; `mise run e2e` checks them automatically. It proves the logic and the protocol, not timing, wiring or power: the steps above still need the board.
 
 ## Report
 

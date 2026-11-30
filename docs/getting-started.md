@@ -55,4 +55,4 @@ Telemetry flags the simulation, and the calibrator, the bridge screen and the ha
 | GPIO26 (RX) | J6 pin 14, GPIO20 (TX) |
 | GND | J6 pin 16 (logic GND) |
 
-3.3 V logic only, and no 5 V on these pins. The bridge's right button (GPIO35) toggles the emergency stop. For WiFi drive, wire a latching switch between the bridge's GPIO32 and GND (no resistor: the bridge enables the pull-up); the [hardware check](../.claude/skills/spooder-hardware-check/SKILL.md) covers joining the network and the probe's checks.
+3.3 V logic only, and no 5 V on these pins. Nothing else is wired to the bridge: it starts WiFi drive at every power-up, and the [handheld](handheld.md) is its only controller and its e-stop (the drive mode switch and the e-stop button on GPIO35 were removed after v1.0.0). The [hardware check](../.claude/skills/spooder-hardware-check/SKILL.md) covers joining the network and the probe's checks.

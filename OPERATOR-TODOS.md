@@ -31,7 +31,7 @@ Work only you can do: decisions, measurements, and checks at the bench. Each che
 
 ## 4. Bridge in WiFi drive
 
-- [ ] Fit the GPIO32 drive mode switch and check both boot paths (`add-wifi-drive` 6.1).
+- [ ] Optional: flash the stage 1 bridge (no switch, no Bluetooth drive) and check that it starts WiFi drive at every power-up (`waveshare-bridge` 3.4). The GPIO32 switch check (`add-wifi-drive` 6.1) no longer applies.
 - [ ] Drive with `spooder-wifi-probe` from a laptop (`add-wifi-drive` 6.2).
 - [x] Install the pak and check the libraries and joining (`add-handheld-controller` 7.1).
 - [x] Gesture overlay on the TrimUI (`add-handheld-gesture-overlay` 6.1).

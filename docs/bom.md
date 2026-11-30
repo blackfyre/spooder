@@ -10,9 +10,8 @@ Everything needed to build Spooder: the electronics, the power train, the contro
 |---|---|---|---|
 | Pimoroni Servo 2040 (RP2040) | 1 | the robot board; cut its "Separate USB and Ext. Power" trace (the servo rail is above 5 V) | fitted |
 | 2.54 mm pin header for J6 | 1 | J6 has 17 pins and is unpopulated; solder a header | fitted |
-| LilyGO TTGO T-Display v1.1 (ESP32) | 1 | the gamepad bridge, on the deck under the cover | fitted |
+| LilyGO TTGO T-Display v1.1 (ESP32) | 1 | the bridge (WiFi drive and setup mode), on the deck under the cover | fitted |
 | MG996R servo, 180° | 18 | 4.8–7.2 V; check each clone's pulse end points before fitting horns | fitted |
-| Latching switch, two terminals | 1 | the bridge's drive mode switch (GPIO32 to GND): open is Bluetooth drive, closed is WiFi drive | fitted |
 | 3010 fan, 5 V, 2-pin | up to 2 | exhaust (blowing out) and intake (blowing in) positions in the mount | optional |
 | LSM6DSO IMU breakout, with I²C pull-ups | 1 | on its pad under the Servo 2040 | planned |
 | VL6180X distance sensor breakout, with I²C pull-ups | 1 | under the frame, wired through the deck's pass-through | planned |
@@ -31,7 +30,7 @@ Everything needed to build Spooder: the electronics, the power train, the contro
 | 2S BMS, 30–40 A | 1 | in the battery bay, a hard cut-off backstop | optional |
 | Resistors 107 kΩ and 33.2 kΩ, both 0.1 %, and a 100 nF capacitor | 1 each | the battery sense divider, from the fused pack to J6 pin 8 (A2), the capacitor across the 33.2 kΩ; the firmware reads it once `power_limits.h` configures it | planned |
 | Wire, 14–16 AWG silicone | about 0.5 m red and black | pack to the fuse, the SZBK07 and the Servo 2040's screw terminals | fitted |
-| Wire, 22–24 AWG | about 1 m in several colours | the logic rail, the bridge link, the switch, the fans | fitted |
+| Wire, 22–24 AWG | about 1 m in several colours | the logic rail, the bridge link, the fans | fitted |
 | Cable ties, at most 3 mm wide and 1.8 mm thick | 4 | the diode, the XT60 and the fuse holder (two), through the deck's tie holes | fitted |
 
 For bring-up, a current-limited bench supply replaces the pack (the `spooder-hardware-check` skill).
@@ -40,8 +39,7 @@ For bring-up, a current-limited bench supply replaces the pack (the `spooder-har
 
 | Item | Qty | Notes | Status |
 |---|---|---|---|
-| 8BitDo SF30 Pro, or another Bluepad32 gamepad | 1 | Bluetooth drive, through the bridge | fitted |
-| TrimUI Smart Pro running NextUI | 1 | WiFi drive, with `Spooder.pak` ([the handheld controller](handheld.md)) | optional |
+| TrimUI Smart Pro running NextUI | 1 | the controller, through the bridge's WiFi drive, with `Spooder.pak` ([the handheld controller](handheld.md)); the Bluetooth gamepad and the bridge's drive mode switch were removed after v1.0.0 | fitted |
 | USB-C cable | 1 | the robot's USB port: flashing, the console and the desktop calibrator | fitted |
 | USB-C cable | 1 | flashing the bridge | fitted |
 

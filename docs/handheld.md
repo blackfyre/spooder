@@ -1,6 +1,6 @@
 # The handheld controller
 
-`Spooder.pak` is a NextUI tool pak for the TrimUI Smart Pro (Go, gabagool and SDL2, in `desktop/handheld/`). It drives the robot through the bridge's WiFi drive with the gamepad's mapping, and shows the robot's state and the WiFi link's quality on its 1280×720 screen.
+`Spooder.pak` is a NextUI tool pak for the TrimUI Smart Pro (Go, gabagool and SDL2, in `desktop/handheld/`). It drives the robot through the bridge's WiFi drive with the shared gamepad mapping (`core/gamepad_mapping`, ported to Go), and shows the robot's state and the WiFi link's quality on its 1280×720 screen.
 
 ## Install
 
@@ -10,7 +10,7 @@
 
 ## Join and drive
 
-1. Close the bridge's drive mode switch (GPIO32) and start the bridge in WiFi drive.
+1. Power up the bridge: it starts in WiFi drive.
 2. Join the bridge's `spooder-drive-XXXX` network in NextUI's WiFi settings. The password is on the bridge's link page.
 3. Start **Spooder** from Tools.
 4. Press `Y` to stand the robot, then `Start` to walk it.
@@ -41,7 +41,7 @@ Faults are named chips, the emergency stop in orange. Holding `Select` + `Y` fil
 
 ## Sound
 
-The pak plays short generated tones, at about -12 dBFS, so the driver hears what happens without looking at the screen. They are the bridge's rumble events, and two more:
+The pak plays short generated tones, at about -12 dBFS, so the driver hears what happens without looking at the screen. The fault, link and gesture tones follow the robot's telemetry; the e-stop and leaving tones follow the pak's own e-stop flag and leave, so they sound even when no frame reaches the robot (off the bridge's network, for example):
 
 | Event | Tone |
 |---|---|
