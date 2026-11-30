@@ -32,7 +32,7 @@ Apply after `telemetry-v5` is merged (design: Sequencing). Settle the open quest
 
 ## 6. Gates
 
-- [ ] 6.1 Run every gate, one at a time: `mise run lint`, `mise run test`, `mise run build` (with and without `--serial`), `mise run build-bridge`, `mise run desktop-test`, `mise run desktop-build`, `mise run e2e`, `mise run handheld-test`, `mise run handheld-build` and `mise run handheld-package`. Verify all pass.
+- [x] 6.1 Run every gate, one at a time: `mise run lint`, `mise run test`, `mise run build` (with and without `--serial`), `mise run build-bridge`, `mise run desktop-test`, `mise run desktop-build`, `mise run e2e`, `mise run handheld-test`, `mise run handheld-build` and `mise run handheld-package`. Verify all pass.
 
 ## 7. On the devices
 
