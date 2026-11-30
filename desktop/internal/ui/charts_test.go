@@ -596,6 +596,10 @@ func TestSampleGapAt25Hz(t *testing.T) {
 	if n := gaps([]point{{-0.6, 1}, {-0.4, 1}, {-0.2, 1}, {0, 1}}); n != 3 {
 		t.Fatalf("200 ms apart: %d gaps", n)
 	}
+	// Three missed frames, with 15 ms of arrival jitter, are not a gap yet.
+	if n := gaps([]point{{-0.175, 1}, {0, 1}}); n != 0 {
+		t.Fatalf("175 ms apart: %d gaps", n)
+	}
 }
 
 // Frame and backstop rates are taken over about a second: with telemetry
@@ -646,5 +650,27 @@ func TestRatesOverASecond(t *testing.T) {
 	}
 	if !shown {
 		t.Fatal("the rejected frame never shows as about 1 per second")
+	}
+}
+
+// At 25 Hz a new frame rebuilds the 10 minute charts at most every 100 ms
+// (and the 30 s ones every 5 ms), while a new window or leg, or time moving
+// on 250 ms, rebuilds at once.
+func TestChartsRebuildThrottled(t *testing.T) {
+	ten := 10 * time.Minute
+	if chartsRebuildDue(true, false, 40*time.Millisecond, ten) {
+		t.Fatal("10 min window rebuilt 40 ms after the last build")
+	}
+	if !chartsRebuildDue(true, false, 100*time.Millisecond, ten) {
+		t.Fatal("10 min window not rebuilt 100 ms after the last build")
+	}
+	if !chartsRebuildDue(true, false, 5*time.Millisecond, 30*time.Second) {
+		t.Fatal("30 s window not rebuilt 5 ms after the last build")
+	}
+	if !chartsRebuildDue(false, true, 0, ten) {
+		t.Fatal("a new window or leg not rebuilt at once")
+	}
+	if chartsRebuildDue(false, false, 249*time.Millisecond, ten) || !chartsRebuildDue(false, false, chartsRefresh, ten) {
+		t.Fatal("time moving on: rebuilt early or not at chartsRefresh")
 	}
 }

@@ -75,6 +75,11 @@ func TestCountRateAcrossAWrap(t *testing.T) {
 	if r := CountRate(40000, 0, 40*time.Millisecond); !math.IsNaN(r) {
 		t.Fatalf("rate across a restart %v", r)
 	}
+	// A flood of start markers on USB: one rejected candidate per byte,
+	// 256 bytes per 20 ms tick, is a rate, not a restart.
+	if r := CountRate(1000, 1000+12800, time.Second); r != 12800 {
+		t.Fatalf("rejects at the USB byte intake: %v", r)
+	}
 }
 
 // A rate is taken against the oldest sample at most a second back, or the
@@ -97,10 +102,10 @@ func TestRateBase(t *testing.T) {
 func TestJointSpeedFromConsecutivePoses(t *testing.T) {
 	s, c := connected(t)
 	s.Frame(poseFrame(9000), link.Stats{})
-	c.advance(100 * time.Millisecond)
+	c.advance(40 * time.Millisecond)
 	f := poseFrame(9000)
-	f.Pose.Joints[4].ServoCentideg = 9000 + 2000 // leg 2 femur: 20 deg in 100 ms
-	f.Pose.Joints[2].ServoCentideg = 9000 - 500  // leg 1 tibia: 5 deg
+	f.Pose.Joints[4].ServoCentideg = 9000 + 800 // leg 2 femur: 8 deg in 40 ms
+	f.Pose.Joints[2].ServoCentideg = 9000 - 200 // leg 1 tibia: 2 deg
 	s.Frame(f, link.Stats{})
 	h, _ := s.HistorySince(time.Time{})
 	if !math.IsNaN(h.Poses[0].FastestDeg[Femur]) {
@@ -110,8 +115,31 @@ func TestJointSpeedFromConsecutivePoses(t *testing.T) {
 	if math.Abs(got[Coxa]) > 1e-9 || math.Abs(got[Femur]-200) > 1e-6 || math.Abs(got[Tibia]-50) > 1e-6 {
 		t.Fatalf("speeds %v", got)
 	}
-	if h.Poses[1].ServoDeg[4] != 110 {
+	if h.Poses[1].ServoDeg[4] != 98 {
 		t.Fatalf("servo angle %v", h.Poses[1].ServoDeg[4])
+	}
+}
+
+// Arrival jitter does not show as joint speed: a joint turning 8 deg per
+// 40 ms pose reads 200 deg/s whether two frames arrive 50 us apart (read in
+// one chunk) or 55 ms apart, and a lost frame (90 ms) counts two periods.
+func TestJointSpeedIgnoresArrivalJitter(t *testing.T) {
+	s, c := connected(t)
+	s.Frame(poseFrame(9000), link.Stats{})
+	deg := int16(9000)
+	for _, gap := range []time.Duration{50 * time.Microsecond, 55 * time.Millisecond, 25 * time.Millisecond} {
+		c.advance(gap)
+		deg += 800
+		s.Frame(poseFrame(deg), link.Stats{})
+	}
+	c.advance(90 * time.Millisecond)
+	deg += 1600
+	s.Frame(poseFrame(deg), link.Stats{})
+	h, _ := s.HistorySince(time.Time{})
+	for i := 1; i < len(h.Poses); i++ {
+		if got := h.Poses[i].FastestDeg[Femur]; math.Abs(got-200) > 1e-6 {
+			t.Fatalf("pose %d: femur speed %v deg/s, want 200", i, got)
+		}
 	}
 }
 

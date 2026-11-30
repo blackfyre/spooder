@@ -40,7 +40,10 @@ const (
 // PoseSample is a pose frame: every joint's servo angle, and the fastest
 // servo angle change of each joint kind over all legs since the previous
 // pose frame (NaN for the first, or when a joint was not set in both).
-// Pose frames come every 40 ms, so the speed is that interval's average.
+// Pose frames come every PosePeriod, so the speed is that interval's
+// average: the change is divided by the whole periods between the frames'
+// arrivals, not by the arrival gap itself, so that the host's arrival jitter
+// (two frames read in one chunk) does not show as speed.
 type PoseSample struct {
 	At         time.Time
 	OutputsOn  bool
@@ -93,6 +96,20 @@ func (h *History) addDiagnostics(s DiagnosticsSample) {
 	h.prune(s.At)
 }
 
+// PosePeriod is the robot's pose frame interval (25 Hz).
+const PosePeriod = 40 * time.Millisecond
+
+// posePeriods is the time, in seconds, of the whole pose periods that an
+// arrival gap of dt spans: at least one, so that frames read together still
+// count one period apart.
+func posePeriods(dt time.Duration) float64 {
+	n := math.Round(float64(dt) / float64(PosePeriod))
+	if n < 1 {
+		n = 1
+	}
+	return n * PosePeriod.Seconds()
+}
+
 func (h *History) addPose(at time.Time, p protocol.Pose) {
 	s := PoseSample{At: at, OutputsOn: p.Flags&protocol.PoseOutputsOn != 0}
 	for i, j := range p.Joints {
@@ -106,7 +123,8 @@ func (h *History) addPose(at time.Time, p protocol.Pose) {
 	}
 	if n := len(h.Poses); n > 0 {
 		prev := h.Poses[n-1]
-		if dt := at.Sub(prev.At).Seconds(); dt > 0 {
+		if gap := at.Sub(prev.At); gap >= 0 {
+			dt := posePeriods(gap)
 			for i := range s.ServoDeg {
 				d := math.Abs(s.ServoDeg[i]-prev.ServoDeg[i]) / dt
 				if math.IsNaN(d) {
@@ -163,11 +181,13 @@ func RateBase(at func(int) time.Time, i int) int {
 	return j
 }
 
-// MaxCountRate is the highest per-second rate a robot count can have: far
-// above what the 115200-baud UART link can carry (about 1,600 of the
-// smallest frames a second) or a front-end sends, so a higher one is a
-// counter that restarted (a rebooted bridge), not counting.
-const MaxCountRate = 10000
+// MaxCountRate is the highest per-second rate a robot count can have, so a
+// higher one is a counter that restarted (a rebooted bridge), not counting.
+// A rejected-frame count can rise by one per byte received (each start
+// marker is a candidate), so it is above the robot's byte intake: 256 bytes
+// per 20 ms tick on USB (12,800 a second) and 11,520 a second on the
+// 115200-baud UART.
+const MaxCountRate = 20000
 
 // CountRate is the per-second rate of a wrapping 16-bit counter between two
 // samples dt apart (NaN for no interval, or for a counter that restarted in

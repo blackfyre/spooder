@@ -201,11 +201,12 @@ flowchart LR
 ### D8. Desktop calibrator
 
 - `HistorySamples` becomes 15000: 10 minutes at 25 Hz, per kind.
-- `sampleGap` becomes 0.15 s, "more than three missed frames" at 25 Hz. A host that reads the USB port in bursts can stall delivery longer than that, which would show false gaps. The end-to-end test against the virtual robot and the on-board task check that a healthy link shows none. If they do, the gap rule moves to a multiple of the median interval rather than back to 0.35 s.
+- `sampleGap` becomes 0.18 s, "more than three missed frames" at 25 Hz: three missed frames make a 160 ms interval, and 20 ms more allows for the host's arrival jitter (0.15 s, first chosen, broke the line at three missed frames, against this rule; changed in the verification review). A host that reads the USB port in bursts can stall delivery longer than that, which would show false gaps. The end-to-end test against the virtual robot and the on-board task check that a healthy link shows none. If they do, the gap rule moves to a multiple of the median interval rather than back to 0.35 s.
 - The voltage chart draws `windowMinVoltageMv` and the current chart `windowMaxCurrentMa`, so a peak between ticks shows. The held lines follow the same values. A battery chart draws `batteryMv` while `SENSOR_BATTERY` is set, and otherwise says that no battery is measured.
 - The telemetry view shows the battery voltage, or "no battery measurement".
 - The CSV export gains three columns: the window's lowest voltage, its highest current, and the battery voltage (empty when unavailable).
-- The joint speeds become averages over 40 ms instead of 100 ms, so the fastest-speed chart is noisier. No smoothing is added; see Open Questions.
+- The joint speeds become averages over 40 ms instead of 100 ms, so the fastest-speed chart is noisier. No smoothing is added; see Open Questions. Each angle change is divided by the whole 40 ms periods between the frames' arrivals (at least one), not by the arrival gap: at 40 ms the host's arrival jitter is a large share of the interval, and two frames read in one chunk would otherwise read as thousands of degrees per second (verification review).
+- A new frame rebuilds the charts model at most every 6000th of the window (100 ms in the 10 minute window, under a pixel), so 75 frames a second do not each copy the whole 15000-sample history under the session's lock (verification review).
 - **Implementation assumptions (task group 5).**
   - The voltage chart's series is named "lowest voltage" and the current chart's "highest current", since they draw the window extremes, not the point values. The point values stay in the header and the CSV.
   - The battery chart is third, after current, as the Charts requirement lists it. It says "no battery measurement on this robot" when no telemetry frame in the window has `SENSOR_BATTERY` set; a frame with the bit clear is a break in its line, not 0 V.
@@ -341,3 +342,16 @@ Round 3 (the `code-review` skill, the last round) reviewed the round 2 fixes; it
 | 17 | Nit | In the 10 min window the history holds no second before the left edge. | Fixed in the comment: the exception is stated; the history keeps ten minutes as the spec says. |
 | 18 | Nit | No test covers `chartsModelFor` fetching `RateWindow` more. | Didn't matter: a one-line fetch whose effect is the left edge's first second; `buildCharts`' use of it is tested. |
 | 19 | Nit | `fromIndex` duplicates the unexported `session.firstAt`. | Didn't matter: four lines on `sort.Search`; exporting the session helper would be a refactor the change does not need. |
+
+## Verification review
+
+The whole change (`f3aa423..HEAD`, with the spec deltas) was reviewed again in the delivery workflow's verification stage. Codex had reached its usage limit, so the round ran with the `code-review` skill at high effort, given the same instructions and `REVIEW.md`.
+
+| # | Severity | Finding | Outcome |
+|---|---|---|---|
+| V1 | Important | The calibrator's joint speed divided each angle change by the host arrival gap: at 40 ms frames, two poses read in one chunk (about 50 µs apart) gave speeds like 160,000 deg/s. | Fixed: divided by the whole `PosePeriod`s the gap spans, at least one (`posePeriods`), with `TestJointSpeedIgnoresArrivalJitter`. |
+| V2 | Important | Every frame (75 per second) rebuilt the charts model, copying up to 15000 samples per kind under the session's lock in the 10 minute window. | Fixed: a newer history rebuilds at most every 6000th of the window (`chartsRebuildDue`), a new window or leg at once, with `TestChartsRebuildThrottled`. |
+| V3 | Nit | `sampleGap` = 0.15 s broke lines at three missed frames (160 ms), against its comment and D8's "more than three". | Fixed: 0.18 s, D8 and the test updated. |
+| V4 | Nit | `MaxCountRate` = 10,000 read a flood of start markers (one rejected candidate per byte: 12,800 a second on USB, 11,520 on the UART) as a restart. | Fixed: 20,000, above the robot's byte intake, the comment corrected, tested. |
+| V5 | Nit | `power_history::newest()` has no shipped caller since the power page shows the point values, and its comment could read as a point value. | Fixed in the comment (each sample is its 100 ms extremes); kept, as the tests read `record`'s output through it. |
+

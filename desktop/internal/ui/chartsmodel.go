@@ -23,9 +23,10 @@ var chartWindows = [...]struct {
 const defaultChartWindow = 1 // 2 min
 
 // sampleGap is how long a sample stands for: the robot sends every kind at
-// 25 Hz, so a longer silence (over three missed frames) is a gap, where
+// 25 Hz, so a longer silence (more than three missed frames: an interval
+// over 160 ms, with 20 ms for the host's arrival jitter) is a gap, where
 // values are unknown and lines break.
-const sampleGap = 0.15
+const sampleGap = 0.18
 
 // withGaps inserts a NaN point wherever consecutive points are more than
 // sampleGap apart, and after the last one when it is older than that, so

@@ -61,7 +61,9 @@ void record(History &h, uint32_t nowMs, bool fresh, const window_extremes::Take 
             uint16_t newestMaxCurrentMa);
 
 /**
- * @brief The newest sample; false when there is none or it is a gap.
+ * @brief The newest sample (the extremes of its SAMPLE_MS, not a point
+ * reading: the power page shows the telemetry's point values instead);
+ * false when there is none or it is a gap.
  */
 bool newest(const History &h, Sample &out);
 

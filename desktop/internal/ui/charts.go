@@ -62,13 +62,26 @@ type chartsState struct {
 // arrives (a stalled stream, a disconnect), so old samples scroll away.
 const chartsRefresh = 250 * time.Millisecond
 
+// chartsRebuildAfter is how long a new frame waits to be drawn into a chart
+// window of length d: a 6000th of it (100 ms in the 10 minute window, well
+// under a pixel there), so that 75 frames a second do not copy and rebuild
+// the whole window each.
+func chartsRebuildAfter(d time.Duration) time.Duration { return d / 6000 }
+
+// chartsRebuildDue says whether the charts model is rebuilt: always for a
+// new window or leg, or when time has moved on chartsRefresh; for a newer
+// history, once chartsRebuildAfter has passed since the last build.
+func chartsRebuildDue(newHistory, newView bool, sinceBuilt, d time.Duration) bool {
+	return newView || sinceBuilt >= chartsRefresh || (newHistory && sinceBuilt >= chartsRebuildAfter(d))
+}
+
 // chartsModelFor returns the model for the current history, window and leg,
-// rebuilt when any changes or time has moved on.
+// rebuilt when any changes or time has moved on (chartsRebuildDue).
 func (w *window) chartsModelFor() chartsModel {
 	cs := &w.charts
 	leg := w.sel.joint / session.JointKinds
-	if v := w.env.Session.HistoryVersion(); !cs.built || v != cs.version || cs.builtW != cs.window || cs.builtL != leg ||
-		w.snap.Now.Sub(cs.builtAt) >= chartsRefresh {
+	if v := w.env.Session.HistoryVersion(); chartsRebuildDue(v != cs.version, !cs.built || cs.builtW != cs.window || cs.builtL != leg,
+		w.snap.Now.Sub(cs.builtAt), chartWindows[cs.window].d) {
 		d := chartWindows[cs.window].d
 		// A rate's second before the window's left edge too (buildCharts).
 		h, v := w.env.Session.HistorySince(w.snap.Now.Add(-d - session.RateWindow))
