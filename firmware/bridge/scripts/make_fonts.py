@@ -26,14 +26,15 @@ ROOT = Path(__file__).resolve().parents[3]
 FONT_DIR = ROOT / "desktop/internal/ui/fonts/files"
 OUT_DIR = ROOT / "firmware/bridge/main/fonts"
 
+# The sizes of the 480x320 layout (firmware/bridge/main/screen_draw.h).
 # Printable ASCII and the middle dot.
 CODE_POINTS = list(range(0x20, 0x7F)) + [0xB7]
 
 FONTS = [
-    ("MONO_10", "JetBrainsMono-Regular.ttf", 10),
-    ("MONO_12", "JetBrainsMono-Regular.ttf", 12),
-    ("SANS_14", "Archivo-SemiBold.ttf", 14),
-    ("SANS_22", "Archivo-SemiBold.ttf", 22),
+    ("MONO_20", "JetBrainsMono-Regular.ttf", 20),
+    ("MONO_24", "JetBrainsMono-Regular.ttf", 24),
+    ("SANS_28", "Archivo-SemiBold.ttf", 28),
+    ("SANS_44", "Archivo-SemiBold.ttf", 44),
 ]
 LICENCES = ["JetBrainsMono-OFL.txt", "Archivo-OFL.txt"]
 

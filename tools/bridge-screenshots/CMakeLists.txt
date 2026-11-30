@@ -43,5 +43,6 @@ add_executable(bridge-screenshots
   ${SPOODER_CORE}/status/window_extremes.cpp
 )
 target_include_directories(bridge-screenshots PRIVATE ${SPOODER_CORE} ${BRIDGE_MAIN})
-target_compile_options(bridge-screenshots PRIVATE -Wall)
+# Spooder's own sources: warnings are errors, as in the bridge build.
+target_compile_options(bridge-screenshots PRIVATE -Wall -Wextra -Werror)
 target_link_libraries(bridge-screenshots PRIVATE lgfx_host pthread)

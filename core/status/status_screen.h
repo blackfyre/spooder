@@ -18,7 +18,9 @@ namespace status_screen
 {
 
 constexpr int LINE_COUNT = 8;
-constexpr int LINE_CHARS = 28; // a start-up log or setup line
+// A start-up log or setup line: the log's 38 characters of 12 px (mono20)
+// fill the 480 px panel less its margins (firmware/bridge/main/screen_draw).
+constexpr int LINE_CHARS = 38;
 
 enum class Tone : uint8_t
 {
@@ -35,11 +37,12 @@ struct Line
   Tone tone;
 };
 
-constexpr int TEXT_CHARS = 28; // one field of a page
-// The drive page's sensor line: 228 px at its 6 px font, the widest line
-// "BAT 65.53V TOF 65535MM P-327.6 R-327.6".
+constexpr int TEXT_CHARS = 28; // one field of a page: 336 px at 12 px (mono20)
+// The drive page's sensor line: 456 px at 12 px (mono20), the page's width
+// inside its padding, for the widest line "BAT 65.53V TOF 65535MM P-327.6 R-327.6".
 constexpr int SENSOR_LINE_CHARS = 38;
-constexpr int STRIP_LINE_CHARS = 37; // the status strip: 222 px at its 6 px font
+// The status strip: 444 px at its 12 px font (mono20), the strip's text field.
+constexpr int STRIP_LINE_CHARS = 37;
 constexpr int STRIP_LINES = 2;
 // The header's controller field (the handheld's state) holds at most this
 // many characters, so the mode chip keeps its room.
@@ -183,11 +186,11 @@ struct View
  */
 void composePage(const Inputs &in, page_button::Page page, View &out);
 
-// The setup-mode screen: text on the left, the joining QR code (135 px) on
+// The setup-mode screen: text on the left, the joining QR code (222 px) on
 // the right. Lines hold at most SETUP_LINE_CHARS characters and must fit
-// SETUP_TEXT_WIDTH_PX at the screen font.
-constexpr int SETUP_LINE_CHARS = 14;
-constexpr int SETUP_TEXT_WIDTH_PX = 100; // left of the 135 px QR code
+// SETUP_TEXT_WIDTH_PX at the screen font (mono24, 14 px a character).
+constexpr int SETUP_LINE_CHARS = 17;
+constexpr int SETUP_TEXT_WIDTH_PX = 242; // left of the 222 px QR code
 
 struct SetupInputs
 {

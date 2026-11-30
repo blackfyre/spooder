@@ -165,7 +165,7 @@ run = "rm -rf build .pio/build firmware/bridge/.pio/build"
 
 [tasks.test]
 description = "Run host-side unit tests"
-run = ["mise run test-sources", "pio test -e native", "mise run test-sanitizers", "mise run test-bridge-build", "mise run test-robot-build"]
+run = ["mise run test-sources", "pio test -e native", "mise run test-sanitizers", "mise run test-bridge-build", "mise run test-bridge-screen", "mise run test-robot-build"]
 
 [tasks.test-sources]
 description = "Check that the native test env compiles every core/ source, and test the sanitiser policy (host Python)"
@@ -181,6 +181,14 @@ run = "python -m unittest -v test_sanitizers"
 description = "Test the bridge build's configuration check, image-size check and port choice (host Python, no ESP-IDF)"
 dir = "firmware/bridge/scripts"
 run = "python -m unittest -v test_build_config test_image_size test_bridge_port"
+
+[tasks.test-bridge-screen]
+description = "Text-fit check of the bridge screen: every page and the setup screen with the longest texts, on the host (tools/bridge-screenshots --check)"
+run = [
+  "cmake -S tools/bridge-screenshots -B build/bridge-screenshots -G Ninja -DCMAKE_BUILD_TYPE=Release",
+  "cmake --build build/bridge-screenshots",
+  "build/bridge-screenshots/bridge-screenshots --check",
+]
 
 [tasks.test-robot-build]
 description = "Test the robot build's image-budget check and config.h's battery divider checks (host Python and C++ compiler, no Arm toolchain)"

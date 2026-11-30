@@ -2,6 +2,7 @@
 
 #include <stdio.h>
 #include <string.h>
+#include "esp_heap_caps.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "lovyangfx_include.h"
@@ -98,9 +99,9 @@ static uint32_t phaseSinceMs;
 static bool logoHeld;
 
 // The boot path's lines (eight in WiFi drive) and up to one per failed
-// board bring-up step (board_power), LINE_HEIGHT apart: 14 lines fill 227 px
-// of the 320 px panel.
-constexpr int BOOT_LINES = 14;
+// board bring-up step (board_power), LOG_LINE_HEIGHT apart: 14 lines fill
+// the 320 px panel.
+constexpr int BOOT_LINES = LOG_LINES;
 static status_screen::Line bootLines[BOOT_LINES];
 static int bootLineCount;
 
@@ -113,18 +114,10 @@ static uint32_t rgb(uint32_t c)
   return lcd.color888(c >> 16, (c >> 8) & 0xff, c & 0xff);
 }
 
-// A start-up log line, in the status screen's palette and label font.
-static void drawLine(int i, const status_screen::Line &l)
-{
-  int y = MARGIN_Y + i * LINE_HEIGHT;
-  lcd.fillRect(0, y, lcd.width(), LINE_HEIGHT, rgb(bf::INK));
-  useFont(lcd, mono12);
-  lcd.setTextDatum(lgfx::top_left);
-  lcd.setTextColor(rgb(toneColour(l.tone)), rgb(bf::INK));
-  lcd.drawString(l.text, MARGIN_X, y);
-}
-
-// The logo's drawn area, at 2x, centred: it fills the 135 px height.
+// The logo's drawn area, centred, at the largest whole scale that keeps it
+// within 90 % of the panel's width and height (5x on the 480x320 panel: the
+// 51x56 px drawing becomes 255x280 px). The bitmap is the original robot's,
+// with no larger source, so it is scaled here rather than regenerated.
 static void drawLogo()
 {
   int minX = logo::WIDTH, maxX = -1, minY = logo::HEIGHT, maxY = -1;
@@ -144,14 +137,19 @@ static void drawLogo()
   lcd.fillScreen(TFT_BLACK);
   if (maxX < 0)
     return;
-  constexpr int SCALE = 2;
-  int ox = (lcd.width() - (maxX - minX + 1) * SCALE) / 2;
-  int oy = (lcd.height() - (maxY - minY + 1) * SCALE) / 2;
+  int w = maxX - minX + 1, h = maxY - minY + 1;
+  int scale = lcd.width() * 9 / 10 / w;
+  if (lcd.height() * 9 / 10 / h < scale)
+    scale = lcd.height() * 9 / 10 / h;
+  if (scale < 1)
+    scale = 1;
+  int ox = (lcd.width() - w * scale) / 2;
+  int oy = (lcd.height() - h * scale) / 2;
   lcd.startWrite();
   for (int y = minY; y <= maxY; y++)
     for (int x = minX; x <= maxX; x++)
       if (logo::pixel(x, y))
-        lcd.fillRect(ox + (x - minX) * SCALE, oy + (y - minY) * SCALE, SCALE, SCALE, TFT_WHITE);
+        lcd.fillRect(ox + (x - minX) * scale, oy + (y - minY) * scale, scale, scale, TFT_WHITE);
   lcd.endWrite();
 }
 
@@ -159,7 +157,7 @@ static void drawBootLog()
 {
   lcd.fillScreen(rgb(bf::INK));
   for (int i = 0; i < bootLineCount; i++)
-    drawLine(i, bootLines[i]);
+    drawLogLine(lcd, i, bootLines[i]);
 }
 
 // Once per boot (setup mode may show its start-up log before the setup screen).
@@ -176,15 +174,43 @@ static void initPanel()
   lcd.setTextWrap(false);
 }
 
+// The region sprite holds the largest region (the body: 480x200 at 16 bits,
+// 192000 bytes). Internal RAM while it fits with INTERNAL_RESERVE left for
+// WiFi, which starts later; otherwise PSRAM; otherwise none (regions are
+// drawn straight to the panel). Called before WiFi starts.
+constexpr size_t CANVAS_BYTES = (size_t)WIDTH * BODY.h * 2;
+constexpr size_t INTERNAL_RESERVE = 128 * 1024;
+
+static void createCanvas()
+{
+  canvas.setColorDepth(16);
+  const char *where = "internal RAM";
+  size_t internalFree = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+  size_t largestDma = heap_caps_get_largest_free_block(MALLOC_CAP_DMA);
+  haveCanvas = false;
+  if (internalFree >= CANVAS_BYTES + INTERNAL_RESERVE && largestDma >= CANVAS_BYTES)
+  {
+    canvas.setPsram(false);
+    haveCanvas = canvas.createSprite(WIDTH, BODY.h) != nullptr;
+  }
+  if (!haveCanvas)
+  {
+    where = "PSRAM";
+    canvas.setPsram(true);
+    haveCanvas = canvas.createSprite(WIDTH, BODY.h) != nullptr;
+  }
+  if (haveCanvas)
+    printf("display: region sprite in %s (%u bytes; internal RAM free %u)\n", where, (unsigned)CANVAS_BYTES,
+           (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+  else
+    printf("display: no memory for the region sprite; drawing straight to the panel\n");
+}
+
 void setup(const char *buildId)
 {
   initPanel();
   loadFonts();
-  // Before WiFi starts and takes its share of the heap.
-  canvas.setColorDepth(16);
-  haveCanvas = canvas.createSprite(WIDTH, BODY.h) != nullptr;
-  if (!haveCanvas)
-    printf("display: no memory for the region sprite; drawing straight to the panel\n");
+  createCanvas();
   drawLogo();
   phase = Phase::Logo;
   phaseSinceMs = millis();
@@ -404,7 +430,8 @@ void setupShowStartupLog()
 void setupStart(const char *joinCode)
 {
   initPanel();
-  lcd.fillScreen(TFT_BLACK);
+  loadFonts();
+  lcd.fillScreen(rgb(bf::INK));
   drawSetupQr(lcd, joinCode);
   phase = Phase::Status;
   firstDraw = true;

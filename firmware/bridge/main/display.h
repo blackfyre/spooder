@@ -2,7 +2,7 @@
 #define BRIDGE_DISPLAY_H
 
 // Status screen on the Waveshare board's ST7796 (320×480, used landscape at
-// 480×320; the layout is still the 240×135 one until it is set for the panel).
+// 480×320, the layout of screen_draw.h).
 // The panel's reset is the TCA9554's EXIO1, pulsed by board_power::start(),
 // which the boot path runs before setup() or setupStart().
 // At power-up: the Spooder logo, then a start-up log, then the status screen

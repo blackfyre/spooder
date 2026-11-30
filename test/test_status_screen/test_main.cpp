@@ -454,23 +454,13 @@ void test_robot_rates_need_fresh_telemetry_at_both_ends()
 
 // --- setup screen --------------------------------------------------------------
 
-// Glyph widths of the screen font (LovyanGFX fonts::Font2, widtbl_f16) for
-// characters 32..127.
-static const uint8_t FONT2_WIDTHS[96] = {
-    6, 3, 4, 9, 8, 9, 9, 3, 7, 7, 8, 6, 3, 6,  5, 7, 8, 8, 8, 8, 8, 8, 8, 8,  8, 8, 3, 3, 6, 6, 6, 8,
-    9, 8, 8, 8, 8, 8, 8, 8, 8, 4, 8, 8, 7, 10, 8, 8, 8, 8, 8, 8, 8, 8, 8, 10, 8, 8, 8, 4, 7, 4, 7, 9,
-    4, 7, 7, 7, 7, 7, 6, 7, 7, 4, 5, 6, 4, 8,  7, 8, 7, 8, 6, 6, 5, 7, 8, 8,  6, 7, 7, 5, 3, 5, 8, 6,
-};
+// The setup screen's font, JetBrains Mono at 24 px (firmware/bridge/main
+// screen_draw, scripts/make_fonts.py), advances 14 px for every glyph.
+constexpr int SETUP_ADVANCE_PX = 14;
 
 static int textWidthPx(const char *text)
 {
-  int w = 0;
-  for (const char *c = text; *c; c++)
-  {
-    const unsigned char ch = static_cast<unsigned char>(*c);
-    w += (ch >= 32 && ch < 128) ? FONT2_WIDTHS[ch - 32] : 10;
-  }
-  return w;
+  return (int)strlen(text) * SETUP_ADVANCE_PX;
 }
 
 static SetupInputs setupHealthy()
@@ -697,6 +687,61 @@ void test_every_wifi_drive_line_fits_its_field()
     for (const Text *t : {&view.link.network, &view.link.password, &view.link.handheld})
       TEST_ASSERT_LESS_THAN_INT(TEXT_CHARS, (int)strlen(t->text));
   }
+}
+
+// The 480x320 layout's limits (design D9 of waveshare-bridge): the longest
+// strip, header and link texts reach them whole, or cut exactly at them.
+void test_longest_texts_reach_their_limits()
+{
+  // Every fault bit, the source conflict and the simulation: more words than
+  // two strip lines hold, so the last line is cut at the strip's limit.
+  Inputs in = wifi(State::InControl);
+  in.emergencyStop = true;
+  in.telemetry.faults = 0xFFFF;
+  in.telemetry.flags = protocol::TELEMETRY_SOURCE_CONFLICT | protocol::TELEMETRY_SIMULATED;
+  composePage(in, Page::Drive, view);
+  TEST_ASSERT_LESS_OR_EQUAL_INT(STRIP_LINE_CHARS, (int)strlen(view.strip.lines[0]));
+  TEST_ASSERT_EQUAL_INT(STRIP_LINE_CHARS, (int)strlen(view.strip.lines[1]));
+  TEST_ASSERT_EQUAL_STRING("CONFLICT", view.header.link.text);
+
+  // The widest link page: every rate at its 16-bit limit, the oldest
+  // telemetry age, the conflict, and the longest network name.
+  in = wifi(State::InControl);
+  in.network = "spooder-drive-ffff";
+  in.password = "wwwwwwwwww";
+  in.rates = {true, 65535, 65535, true, 65535, 65535};
+  in.telemetryAgeMs = UINT32_MAX;
+  in.telemetry.flags = protocol::TELEMETRY_SOURCE_CONFLICT;
+  composePage(in, Page::Link, view);
+  TEST_ASSERT_EQUAL_STRING("ROBOT 65535/S REJ 65535/S", view.link.robot.text);
+  TEST_ASSERT_EQUAL_STRING("BRIDGE 65535/S REJ 65535/S", view.link.bridge.text);
+  TEST_ASSERT_EQUAL_STRING("AGE 4294967295 MS", view.link.age.text);
+  TEST_ASSERT_EQUAL_STRING("SOURCE CONFLICT", view.link.source.text);
+  TEST_ASSERT_EQUAL_STRING("HANDHELD IN CONTROL", view.link.handheld.text);
+  for (const Text *t : {&view.link.robot, &view.link.bridge, &view.link.age, &view.link.source, &view.link.network,
+                        &view.link.password, &view.link.handheld})
+    TEST_ASSERT_LESS_THAN_INT(TEXT_CHARS, (int)strlen(t->text));
+
+  // The widest header: the longest mode and gait, and every handheld state.
+  for (State st : {State::None, State::Idle, State::InControl})
+  {
+    in = wifi(st);
+    in.telemetry.bodyMode = 0; // INITIALISE
+    in.telemetry.gait = 2;     // RIPPLE
+    composePage(in, Page::Drive, view);
+    TEST_ASSERT_EQUAL_STRING("INITIALISE \xc2\xb7 RIPPLE", view.header.mode.text);
+    TEST_ASSERT_LESS_OR_EQUAL_INT(HEADER_CONTROLLER_CHARS, (int)strlen(view.header.gamepad.text));
+  }
+
+  // The widest power values, whole.
+  static power_history::History h;
+  h = power_history::History();
+  recordFrame(h, 0, 65535, 65535);
+  in = wifi(State::InControl);
+  in.history = &h;
+  composePage(in, Page::Power, view);
+  TEST_ASSERT_EQUAL_STRING("MIN 65.53 V", view.power.minVoltage.text);
+  TEST_ASSERT_EQUAL_STRING("MAX 65.53 A", view.power.maxCurrent.text);
 }
 
 // --- bench simulation ------------------------------------------------------------
@@ -1165,6 +1210,7 @@ int main()
   RUN_TEST(test_wifi_drive_shows_no_stick_mode);
   RUN_TEST(test_wifi_drive_link_page_shows_the_network_to_join);
   RUN_TEST(test_every_wifi_drive_line_fits_its_field);
+  RUN_TEST(test_longest_texts_reach_their_limits);
   RUN_TEST(test_simulation_is_named_on_every_page);
   RUN_TEST(test_simulation_needs_fresh_telemetry);
   RUN_TEST(test_simulation_supply_fault_is_named_beside_sim);

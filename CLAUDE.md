@@ -35,7 +35,7 @@ mise run monitor-raw  # the raw console (pio device monitor, 115200): frames sho
 mise run build-bridge    # PlatformIO build of firmware/bridge (Waveshare ESP32-S3-Touch-LCD-3.5)
 mise run upload-bridge   # flash the bridge over USB-C (BRIDGE_PORT, or the one Espressif USB device)
 mise run monitor-bridge  # the bridge's USB-Serial-JTAG console (same port choice)
-mise run test         # host-side Unity tests of core/ (PlatformIO native env), sanitised (ASan, UBSan), after a source-list check; and the bridge and robot build checks' tests
+mise run test         # host-side Unity tests of core/ (PlatformIO native env), sanitised (ASan, UBSan), after a source-list check; the bridge and robot build checks' tests; and the bridge screen's text-fit check (`test-bridge-screen`, which needs the LovyanGFX submodule)
 mise run lint         # C++ formatting check and clang-tidy on core/; reformat with clang-format -i on the files it names
 mise run desktop-build   # the desktop calibrator -> build/desktop/spooder-calibrator, and the WiFi drive probe -> build/desktop/spooder-wifi-probe
 mise run desktop-run     # build and start it (run from the checkout: it exports there)

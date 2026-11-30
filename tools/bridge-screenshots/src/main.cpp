@@ -1,12 +1,25 @@
 // Renders the bridge's status screen pages in WiFi drive, in chosen states,
 // and the setup screen to PNGs: the bridge's drawing code (screen_draw) and
-// content (status_screen) into a 240×135 sprite, scaled up without smoothing
-// so the pixels stay those of the panel.
+// content (status_screen) into a 480×320 sprite, optionally scaled up
+// without smoothing so the pixels stay those of the panel.
+//
+// With --check it renders nothing and runs the text-fit check instead
+// (status-display: screen layout on the 3.5-inch panel): every page and the
+// setup screen are composed with the longest texts each field can hold, each
+// region drawn into a sprite of its own height as the bridge draws it, and
+// the check fails when a text is wider than its field, leaves its region or
+// overlaps another text there, or when the setup screen's QR code with its quiet zone is under 200 px
+// square or reaches into the setup text.
 //
 //   bridge-screenshots <output directory> [scale]
+//   bridge-screenshots --check
+#include <stdarg.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <string>
+#include <vector>
 
 #include "protection/protection.h"
 #include "setup/access_point.h"
@@ -94,6 +107,26 @@ static void benchMinute(power_history::History &h)
   at(60000, [](uint32_t ms) { return 1150 + (int)(900 * ((ms / 20) % 25) / 25) + (ms / 20 % 3) * 120; });
 }
 
+// Draws @p view's regions onto @p screen at their places.
+static void drawPage(lgfx::LovyanGFX &screen, const status_screen::View &view, const power_history::History *h)
+{
+  drawHeader(screen, HEADER.y, view.header);
+  switch (view.page)
+  {
+  case Page::Drive:
+    drawDrive(screen, BODY.y, view.drive);
+    break;
+  case Page::Power:
+    drawPower(screen, BODY.y, view.power, h);
+    break;
+  case Page::Link:
+    drawLink(screen, BODY.y, view.link);
+    break;
+  }
+  drawStrip(screen, STRIP.y, view.strip);
+  drawMarker(screen, MARKER.y, view.page);
+}
+
 // Scales @p screen into @p scaled without smoothing and writes it to @p path.
 static bool writePng(LGFX_Sprite &screen, LGFX_Sprite &scaled, int scale, const std::string &path)
 {
@@ -118,19 +151,379 @@ static bool writePng(LGFX_Sprite &screen, LGFX_Sprite &scaled, int scale, const 
   return true;
 }
 
+// --- the text-fit check ------------------------------------------------------------
+
+static const char *checkContext = "";
+static int textsChecked, failures;
+
+// The texts drawn so far on one surface (a region, a start-up log line or
+// the setup screen's lines): none may overlap another.
+struct DrawnText
+{
+  std::string text;
+  int left, top, width, height;
+};
+static std::vector<DrawnText> drawn;
+
+static void beginSurface()
+{
+  drawn.clear();
+}
+
+static void fail(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+static void fail(const char *fmt, ...)
+{
+  va_list args;
+  va_start(args, fmt);
+  fprintf(stderr, "text-fit check: %s: ", checkContext);
+  vfprintf(stderr, fmt, args);
+  fprintf(stderr, "\n");
+  va_end(args);
+  failures++;
+}
+
+static void onText(const char *text, int left, int top, int width, int height, int fieldWidth, int surfaceHeight)
+{
+  textsChecked++;
+  if (width > fieldWidth)
+    fail("\"%s\" is %d px wide, its field %d px", text, width, fieldWidth);
+  if (left < 0 || left + width > WIDTH)
+    fail("\"%s\" spans x %d to %d, off the %d px screen", text, left, left + width, WIDTH);
+  if (top < 0 || top + height > surfaceHeight)
+    fail("\"%s\" spans y %d to %d, outside its %d px region", text, top, top + height, surfaceHeight);
+  for (const DrawnText &d : drawn)
+    if (left < d.left + d.width && d.left < left + width && top < d.top + d.height && d.top < top + height)
+      fail("\"%s\" (%d, %d, %dx%d) overlaps \"%s\" (%d, %d, %dx%d)", text, left, top, width, height, d.text.c_str(),
+           d.left, d.top, d.width, d.height);
+  drawn.push_back({text, left, top, width, height});
+}
+
+// One sprite per region, of the region's height: the bridge draws each
+// region through such a sprite, so a text leaving it would be cut.
+struct RegionSprites
+{
+  LGFX_Sprite header, body, strip, marker;
+
+  bool create()
+  {
+    LGFX_Sprite *all[] = {&header, &body, &strip, &marker};
+    const Region regions[] = {HEADER, BODY, STRIP, MARKER};
+    for (int i = 0; i < 4; i++)
+    {
+      all[i]->setColorDepth(16);
+      if (!all[i]->createSprite(WIDTH, regions[i].h))
+        return false;
+    }
+    return true;
+  }
+};
+
+static void checkPage(RegionSprites &r, const status_screen::Inputs &in, Page page, const char *context)
+{
+  checkContext = context;
+  static status_screen::View view;
+  status_screen::composePage(in, page, view);
+  beginSurface();
+  drawHeader(r.header, 0, view.header);
+  beginSurface();
+  drawStrip(r.strip, 0, view.strip);
+  beginSurface();
+  drawMarker(r.marker, 0, view.page);
+  beginSurface();
+  switch (page)
+  {
+  case Page::Drive:
+    drawDrive(r.body, 0, view.drive);
+    break;
+  case Page::Power:
+    drawPower(r.body, 0, view.power, in.history);
+    break;
+  case Page::Link:
+    drawLink(r.body, 0, view.link);
+    break;
+  }
+}
+
+static void checkAllPages(RegionSprites &r, const status_screen::Inputs &in, const char *context)
+{
+  for (Page p : {Page::Drive, Page::Power, Page::Link})
+    checkPage(r, in, p, context);
+}
+
+// A string of @p n copies of @p c (the mono fonts' glyphs are all as wide).
+static std::string repeat(char c, int n)
+{
+  return std::string((size_t)n, c);
+}
+
+// The font metrics screen_draw.h lays out by: mono20's and mono24's cell
+// heights, and the rows of mono20's cell that hold ink over every glyph
+// (the start-up log's spacing rests on them), measured by drawing each one.
+static void checkFontMetrics()
+{
+  checkContext = "font metrics";
+  LGFX_Sprite cell;
+  cell.setColorDepth(16);
+  useFont(cell, mono20);
+  if (cell.fontHeight() != MONO20_CELL)
+    fail("mono20's cell is %d px, screen_draw.h says %d", (int)cell.fontHeight(), MONO20_CELL);
+  useFont(cell, mono24);
+  if (cell.fontHeight() != MONO24_CELL)
+    fail("mono24's cell is %d px, screen_draw.h says %d", (int)cell.fontHeight(), MONO24_CELL);
+  if (!cell.createSprite(40, MONO20_CELL))
+  {
+    fail("no memory for the glyph sprite");
+    return;
+  }
+  useFont(cell, mono20);
+  cell.setTextDatum(lgfx::top_left);
+  int top = MONO20_CELL, bottom = 0; // bottom: one past the last row with ink
+  std::vector<std::string> glyphs;
+  for (char c = 0x21; c < 0x7f; c++)
+    glyphs.push_back(std::string(1, c));
+  glyphs.push_back("\xc2\xb7"); // the middle dot
+  for (const std::string &glyph : glyphs)
+  {
+    cell.fillScreen(0);
+    cell.setTextColor(0xffff, 0);
+    cell.drawString(glyph.c_str(), 0, 0);
+    for (int y = 0; y < MONO20_CELL; y++)
+      for (int x = 0; x < cell.width(); x++)
+        if (cell.readPixel(x, y) != 0)
+        {
+          if (y < top)
+            top = y;
+          if (y + 1 > bottom)
+            bottom = y + 1;
+        }
+  }
+  if (top < MONO20_INK_TOP || bottom > MONO20_INK_BOTTOM)
+    fail("mono20's ink spans rows %d to %d, screen_draw.h says %d to %d", top, bottom, MONO20_INK_TOP,
+         MONO20_INK_BOTTOM);
+}
+
+static int runCheck()
+{
+  checkFontMetrics();
+  textFitHook = onText;
+  RegionSprites r;
+  LGFX_Sprite screen;
+  screen.setColorDepth(16);
+  if (!r.create() || !screen.createSprite(WIDTH, HEIGHT))
+  {
+    fprintf(stderr, "no memory for the sprites\n");
+    return 1;
+  }
+
+  static power_history::History bench, widest;
+  benchMinute(bench);
+  power_history::record(widest, 0, true, {true, 65535, 65535, 65535, 65535, 65535, 65535}, 65535, 65535);
+
+  // The header: every body mode with every gait, every gesture, stopped,
+  // and the link lost, each with every handheld state and link state.
+  const handheld_controller::State handhelds[] = {handheld_controller::State::None, handheld_controller::State::Idle,
+                                                  handheld_controller::State::InControl};
+  const uint8_t linkFlags[] = {0, protocol::TELEMETRY_SOURCE_CONFLICT, protocol::TELEMETRY_USB_IN_CONTROL,
+                               protocol::TELEMETRY_BODY_STOPPED};
+  for (handheld_controller::State hh : handhelds)
+    for (uint8_t flags : linkFlags)
+    {
+      for (int m = 0; m < 6; m++)
+        for (int g = 0; g < 6; g++)
+        {
+          status_screen::Inputs in = healthy();
+          in.handheld = hh;
+          in.telemetry.flags = flags;
+          in.telemetry.bodyMode = (uint8_t)m;
+          in.telemetry.gait = (uint8_t)g;
+          checkPage(r, in, Page::Drive, "mode and gait");
+        }
+      for (int gesture = 1; gesture < 6; gesture++)
+      {
+        status_screen::Inputs in = healthy();
+        in.handheld = hh;
+        in.telemetry.flags = flags;
+        in.telemetry.bodyMode = 5;
+        in.telemetry.gesture = (uint8_t)gesture;
+        checkPage(r, in, Page::Drive, "gesture");
+      }
+      status_screen::Inputs in = healthy();
+      in.handheld = hh;
+      in.telemetryFresh = false;
+      checkAllPages(r, in, "link lost");
+    }
+
+  // The strip: every fault bit, the e-stop, each source state and the
+  // simulation (the last line cut at its limit), and each fault alone.
+  for (uint8_t flags : linkFlags)
+  {
+    status_screen::Inputs in = healthy();
+    in.emergencyStop = true;
+    in.telemetry.faults = 0xFFFF;
+    in.telemetry.flags = (uint8_t)(flags | protocol::TELEMETRY_SIMULATED);
+    in.telemetry.outputsOn = true;
+    checkAllPages(r, in, "every fault");
+  }
+  for (uint16_t bit = 1; bit != 0; bit <<= 1)
+  {
+    status_screen::Inputs in = healthy();
+    in.telemetry.faults = bit;
+    checkPage(r, in, Page::Drive, "one fault");
+  }
+
+  // The values: voltage and current with every digit in every place (as
+  // milli-units, up to the 16-bit limit), against each band, with held
+  // extremes; the desired height and speed; the sensors at their widest.
+  std::vector<uint16_t> values = {0, 65535, 60000, 59999};
+  for (unsigned d = 0; d <= 9; d++)
+  {
+    values.push_back((uint16_t)(d * 1111));
+    if (d * 11111 <= 65535)
+      values.push_back((uint16_t)(d * 11111));
+  }
+  for (uint16_t v : values)
+  {
+    static power_history::History h;
+    h = power_history::History();
+    power_history::record(h, 0, true, {true, v, v, v, v, v, v}, v, v);
+    status_screen::Inputs in = healthy();
+    in.telemetry.voltageMv = v;
+    in.telemetry.currentMa = v;
+    in.voltageLow = {true, (float)v, 0, 0, true, 0};
+    in.currentPeak = {true, (float)v, 0, 0, true, 0};
+    in.history = &h;
+    in.desired.height = (uint8_t)(v % 101);
+    in.desired.speed = (uint8_t)(v % 101);
+    checkPage(r, in, Page::Drive, "values");
+    checkPage(r, in, Page::Power, "values");
+  }
+  for (uint8_t level : {0, 8, 88, 100})
+  {
+    status_screen::Inputs in = healthy();
+    in.desired.height = level;
+    in.desired.speed = level;
+    in.desired.stride = StrideMode::Fixed;
+    checkPage(r, in, Page::Drive, "height and speed");
+  }
+  for (int16_t angle : {(int16_t)-32768, (int16_t)-32767, (int16_t)32767, (int16_t)-1})
+  {
+    status_screen::Inputs in = healthy();
+    in.telemetry.sensorsAvailable = protocol::SENSOR_BATTERY | protocol::SENSOR_TOF | protocol::SENSOR_ATTITUDE;
+    in.telemetry.batteryMv = 65535;
+    in.telemetry.tofMm = 65535;
+    in.telemetry.pitchCentideg = angle;
+    in.telemetry.rollCentideg = angle;
+    in.telemetry.flags = protocol::TELEMETRY_SIMULATED;
+    checkPage(r, in, Page::Drive, "sensors");
+  }
+  {
+    status_screen::Inputs in = healthy();
+    in.history = &bench;
+    checkPage(r, in, Page::Power, "bench minute");
+    in.history = &widest;
+    checkPage(r, in, Page::Power, "widest history");
+    in.history = nullptr;
+    checkPage(r, in, Page::Power, "no history");
+  }
+
+  // The link page: every rate at its limit, the oldest telemetry, each
+  // source state, the longest network name and password, and network texts
+  // longer than a field holds (cut at status_screen::TEXT_CHARS).
+  std::string longText = repeat('W', status_screen::TEXT_CHARS + 4);
+  for (uint8_t flags : linkFlags)
+    for (handheld_controller::State hh : handhelds)
+    {
+      status_screen::Inputs in = healthy();
+      in.handheld = hh;
+      in.rates = {true, 65535, 65535, true, 65535, 65535};
+      in.telemetryAgeMs = UINT32_MAX;
+      in.telemetry.flags = flags;
+      in.network = "spooder-drive-ffff";
+      in.password = "wwwwwwwwww";
+      checkPage(r, in, Page::Link, "link page");
+      in.network = longText.c_str();
+      in.password = longText.c_str();
+      checkPage(r, in, Page::Link, "link page, longest field texts");
+    }
+
+  // The start-up log: every line at status_screen::LINE_CHARS, on the
+  // whole screen. Its lines' cells overlap by design and their ink does not
+  // (static_assert in screen_draw.h), so each line is a surface of its own.
+  checkContext = "start-up log";
+  screen.fillScreen(0);
+  for (int i = 0; i < LOG_LINES; i++)
+  {
+    status_screen::Line l = {};
+    snprintf(l.text, sizeof(l.text), "%s", repeat('W', status_screen::LINE_CHARS).c_str());
+    beginSurface();
+    drawLogLine(screen, i, l);
+  }
+
+  // The setup screen: the longest network name the bridge makes, every link
+  // state, e-stop and body mode, and lines at status_screen::SETUP_LINE_CHARS.
+  checkContext = "setup screen";
+  std::string longSetup = repeat('W', status_screen::SETUP_LINE_CHARS + 4);
+  for (int variant = 0; variant < 2; variant++)
+    for (uint8_t flags : linkFlags)
+      for (int m = 0; m < 6; m++)
+        for (int fresh = 0; fresh < 2; fresh++)
+        {
+          status_screen::SetupInputs in = {};
+          in.ssid = variant ? longSetup.c_str() : "spooder-ffff";
+          in.password = variant ? longSetup.c_str() : "wwwwwwwwww";
+          in.address = variant ? longSetup.c_str() : "192.168.4.1";
+          in.portalConnected = m % 2 == 0;
+          in.telemetryFresh = fresh != 0;
+          in.telemetry.flags = flags;
+          in.telemetry.bodyMode = (uint8_t)m;
+          in.telemetry.faults = m % 2 ? protection::EMERGENCY_STOP : 0;
+          status_screen::Line lines[status_screen::LINE_COUNT];
+          status_screen::composeSetup(in, lines);
+          beginSurface();
+          for (int i = 0; i < status_screen::LINE_COUNT; i++)
+            drawSetupLine(screen, i, lines[i]);
+        }
+  // Its QR code, for the longest join code: the longest network name (WiFi
+  // drive's, longer than setup mode's) and a password.
+  char joinCode[access_point::JOIN_CODE_SIZE];
+  access_point::joinCode("spooder-drive-ffff", "wwwwwwwwww", joinCode, sizeof(joinCode));
+  QrBounds qr = drawSetupQr(screen, joinCode);
+  constexpr int QR_MIN_PX = 200;
+  if (qr.size < QR_MIN_PX)
+    fail("the QR code with its quiet zone is %d px square, under %d px", qr.size, QR_MIN_PX);
+  if (qr.x < MARGIN_X + status_screen::SETUP_TEXT_WIDTH_PX + MARGIN_X)
+    fail("the QR code starts at x %d, inside the setup text (to x %d)", qr.x,
+         MARGIN_X + status_screen::SETUP_TEXT_WIDTH_PX + MARGIN_X);
+  if (qr.x + qr.size > WIDTH || qr.y < 0 || qr.y + qr.size > HEIGHT)
+    fail("the QR code (%d, %d, %d px) leaves the screen", qr.x, qr.y, qr.size);
+
+  textFitHook = nullptr;
+  if (failures)
+  {
+    fprintf(stderr, "text-fit check: %d failure(s) in %d texts\n", failures, textsChecked);
+    return 1;
+  }
+  printf("text-fit check: %d texts fit their fields; QR code %d px square with its quiet zone\n", textsChecked,
+         qr.size);
+  return 0;
+}
+
 int main(int argc, char **argv)
 {
   if (argc < 2)
   {
-    fprintf(stderr, "usage: %s <output directory> [scale]\n", argv[0]);
+    fprintf(stderr, "usage: %s <output directory> [scale] | --check\n", argv[0]);
     return 2;
   }
+  loadFonts();
+  if (strcmp(argv[1], "--check") == 0)
+    return runCheck();
+
   std::string dir = argv[1];
-  int scale = argc > 2 ? atoi(argv[2]) : 3;
+  int scale = argc > 2 ? atoi(argv[2]) : 1;
   if (scale < 1)
     scale = 1;
 
-  loadFonts();
   static power_history::History history;
   benchMinute(history);
 
@@ -189,7 +582,7 @@ int main(int argc, char **argv)
     widest.telemetry.pitchCentideg = -32768;
     widest.telemetry.rollCentideg = -32768;
     status_screen::composePage(widest, Page::Drive, view);
-    useFont(screen, mono10);
+    useFont(screen, mono20);
     std::string sensors = view.drive.sensors.text;
     int sensorsW = screen.textWidth(sensors.c_str());
     status_screen::composePage(widest, Page::Power, view);
@@ -205,22 +598,7 @@ int main(int argc, char **argv)
   for (const Shot &shot : shots)
   {
     status_screen::composePage(shot.in, shot.page, view);
-    drawHeader(screen, HEADER.y, view.header);
-    switch (view.page)
-    {
-    case Page::Drive:
-      drawDrive(screen, BODY.y, view.drive);
-      break;
-    case Page::Power:
-      drawPower(screen, BODY.y, view.power, shot.in.history);
-      break;
-    case Page::Link:
-      drawLink(screen, BODY.y, view.link);
-      break;
-    }
-    drawStrip(screen, STRIP.y, view.strip);
-    drawMarker(screen, MARKER.y, view.page);
-
+    drawPage(screen, view, shot.in.history);
     if (!writePng(screen, scaled, scale, dir + "/" + shot.name + ".png"))
       return 1;
   }
@@ -237,7 +615,7 @@ int main(int argc, char **argv)
   setup.telemetry.voltageMv = 6080;
   status_screen::Line lines[status_screen::LINE_COUNT];
   status_screen::composeSetup(setup, lines);
-  screen.fillScreen(TFT_BLACK);
+  screen.fillScreen(screen.color888(bf::INK >> 16, (bf::INK >> 8) & 0xff, bf::INK & 0xff));
   char joinCode[access_point::JOIN_CODE_SIZE];
   access_point::joinCode(setup.ssid, setup.password, joinCode, sizeof(joinCode));
   drawSetupQr(screen, joinCode);
