@@ -3,7 +3,8 @@
 namespace protection
 {
 
-Decision supervise(Supervisor &sv, const Result &prot, RequestedMode requested, uint32_t requestSeq)
+Decision supervise(Supervisor &sv, const Result &prot, RequestedMode requested, uint32_t requestSeq,
+                   StartGate startGate)
 {
   Decision d = {};
   d.mode = resumeGate(sv.gate, prot.newlyLatched != 0, prot.forceSleep, requested, requestSeq);
@@ -19,8 +20,22 @@ Decision supervise(Supervisor &sv, const Result &prot, RequestedMode requested, 
   // move may start it: a Sleep request leaves a stopped body stopped.
   if (sv.runState != RunState::Running && prot.allowOutput && !sv.gate.waiting && d.mode != RequestedMode::Sleep)
   {
-    sv.runState = RunState::Running;
-    d.startBody = true;
+    switch (startGate)
+    {
+    case StartGate::Open:
+      sv.runState = RunState::Running;
+      d.startBody = true;
+      break;
+    case StartGate::Pending:
+      // The start waits; the held request starts the body once the gate opens.
+      break;
+    case StartGate::Refused:
+      // Only a request made after the refusal may start the body: a held one
+      // must not start it when a charged pack is fitted.
+      armResumeGate(sv.gate, requestSeq);
+      d.startRefused = true;
+      break;
+    }
   }
   d.runBody = sv.runState == RunState::Running;
   return d;

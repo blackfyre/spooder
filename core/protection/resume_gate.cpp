@@ -3,14 +3,17 @@
 namespace protection
 {
 
+void armResumeGate(ResumeGate &g, uint32_t requestSeq)
+{
+  g.waiting = true;
+  g.requestSeqAtLatch = requestSeq;
+}
+
 RequestedMode resumeGate(ResumeGate &g, bool faultLatched, bool faultActive, RequestedMode requested,
                          uint32_t requestSeq)
 {
   if (faultLatched)
-  {
-    g.waiting = true;
-    g.requestSeqAtLatch = requestSeq;
-  }
+    armResumeGate(g, requestSeq);
   if (faultActive)
     return RequestedMode::Sleep;
   if (g.waiting)

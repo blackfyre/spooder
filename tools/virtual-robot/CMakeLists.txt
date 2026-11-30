@@ -47,6 +47,7 @@ add_executable(virtual-robot
   ${SPOODER_CORE}/movement/kinematics.cpp
   ${SPOODER_CORE}/protocol/link_receiver.cpp
   ${SPOODER_CORE}/protocol/protocol.cpp
+  ${SPOODER_CORE}/protection/battery_guard.cpp
   ${SPOODER_CORE}/protection/protection.cpp
   ${SPOODER_CORE}/protection/resume_gate.cpp
   ${SPOODER_CORE}/protection/supervisor.cpp

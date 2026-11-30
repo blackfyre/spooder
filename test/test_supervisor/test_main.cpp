@@ -155,6 +155,121 @@ void test_sleep_only_fault_keeps_run_state_running()
   TEST_ASSERT_TRUE(sv.runState == RunState::Running);
 }
 
+// --- battery start gate -----------------------------------------------------
+
+static void assertGateHoldsStart(StartGate gate)
+{
+  // From power-up: a fresh Walk request with output allowed does not start.
+  for (uint32_t seq = 1; seq <= 5; seq++)
+  {
+    Decision d = supervise(sv, HEALTHY, RequestedMode::Walk, seq, gate);
+    TEST_ASSERT_FALSE(d.startBody);
+    TEST_ASSERT_FALSE(d.runBody);
+    TEST_ASSERT_TRUE(sv.runState == RunState::NotStarted);
+  }
+}
+
+void test_pending_gate_holds_the_start_from_power_up()
+{
+  assertGateHoldsStart(StartGate::Pending);
+}
+
+void test_refused_gate_holds_the_start_from_power_up()
+{
+  assertGateHoldsStart(StartGate::Refused);
+}
+
+static void stopAfterRunning()
+{
+  supervise(sv, HEALTHY, RequestedMode::Walk, 1);
+  supervise(sv, result(false, OVERCURRENT, OVERCURRENT), RequestedMode::Walk, 1);
+  supervise(sv, SETTLING, RequestedMode::Walk, 1); // cleared, settling
+  TEST_ASSERT_TRUE(sv.runState == RunState::Stopped);
+}
+
+void test_gate_holds_a_restart_after_a_stop()
+{
+  const StartGate gates[] = {StartGate::Pending, StartGate::Refused};
+  for (StartGate gate : gates)
+  {
+    sv = Supervisor();
+    stopAfterRunning();
+    for (uint32_t seq = 2; seq <= 6; seq++)
+    {
+      Decision d = supervise(sv, HEALTHY, RequestedMode::Walk, seq, gate);
+      TEST_ASSERT_FALSE(d.startBody);
+      TEST_ASSERT_TRUE(sv.runState == RunState::Stopped);
+    }
+  }
+}
+
+void test_gate_never_stops_a_running_body_or_changes_its_mode()
+{
+  const StartGate gates[] = {StartGate::Pending, StartGate::Refused};
+  for (StartGate gate : gates)
+  {
+    sv = Supervisor();
+    TEST_ASSERT_TRUE(supervise(sv, HEALTHY, RequestedMode::Walk, 1).startBody);
+    for (int i = 0; i < 10; i++)
+    {
+      Decision d = supervise(sv, HEALTHY, RequestedMode::Walk, 1, gate);
+      TEST_ASSERT_FALSE(d.stopBody);
+      TEST_ASSERT_FALSE(d.startRefused);
+      TEST_ASSERT_TRUE(d.runBody);
+      TEST_ASSERT_TRUE(d.mode == RequestedMode::Walk);
+    }
+    Decision d = supervise(sv, HEALTHY, RequestedMode::Stand, 2, gate);
+    TEST_ASSERT_TRUE(d.runBody);
+    TEST_ASSERT_TRUE(d.mode == RequestedMode::Stand);
+    TEST_ASSERT_FALSE(sv.gate.waiting);
+    // Waking from a requested Sleep is not a start.
+    supervise(sv, HEALTHY, RequestedMode::Sleep, 3, gate);
+    d = supervise(sv, HEALTHY, RequestedMode::Stand, 4, gate);
+    TEST_ASSERT_TRUE(d.runBody);
+    TEST_ASSERT_FALSE(d.startBody);
+    TEST_ASSERT_TRUE(d.mode == RequestedMode::Stand);
+  }
+}
+
+void test_held_request_starts_once_a_pending_gate_opens()
+{
+  for (int i = 0; i < 50; i++)
+    TEST_ASSERT_FALSE(supervise(sv, HEALTHY, RequestedMode::Walk, 1, StartGate::Pending).runBody);
+  Decision d = supervise(sv, HEALTHY, RequestedMode::Walk, 1, StartGate::Open);
+  TEST_ASSERT_TRUE(d.startBody);
+  TEST_ASSERT_TRUE(d.mode == RequestedMode::Walk);
+}
+
+void test_held_request_after_a_refusal_does_not_start()
+{
+  Decision d = supervise(sv, HEALTHY, RequestedMode::Walk, 1, StartGate::Refused);
+  TEST_ASSERT_TRUE(d.startRefused);
+  TEST_ASSERT_FALSE(d.startBody);
+  // The same request, repeated, while refused: no further refusal is armed.
+  d = supervise(sv, HEALTHY, RequestedMode::Walk, 1, StartGate::Refused);
+  TEST_ASSERT_FALSE(d.startRefused);
+  // The pack is replaced: the held request does not start the body.
+  for (int i = 0; i < 50; i++)
+    TEST_ASSERT_FALSE(supervise(sv, HEALTHY, RequestedMode::Walk, 1, StartGate::Open).runBody);
+  // A new request does.
+  d = supervise(sv, HEALTHY, RequestedMode::Walk, 2, StartGate::Open);
+  TEST_ASSERT_TRUE(d.startBody);
+  TEST_ASSERT_TRUE(d.mode == RequestedMode::Walk);
+}
+
+void test_refused_gate_does_not_arm_while_output_is_off()
+{
+  // Settling holds the start, not the gate: the held request starts the body
+  // once both allow it.
+  for (int i = 0; i < 10; i++)
+  {
+    Decision d = supervise(sv, SETTLING, RequestedMode::Walk, 1, StartGate::Refused);
+    TEST_ASSERT_FALSE(d.startRefused);
+  }
+  TEST_ASSERT_FALSE(sv.gate.waiting);
+  TEST_ASSERT_TRUE(supervise(sv, HEALTHY, RequestedMode::Walk, 1, StartGate::Open).startBody);
+}
+
 int main()
 {
   UNITY_BEGIN();
@@ -168,5 +283,12 @@ int main()
   RUN_TEST(test_sleep_only_fault_keeps_body_running_asleep);
   RUN_TEST(test_run_state_follows_start_and_fault_stop);
   RUN_TEST(test_sleep_only_fault_keeps_run_state_running);
+  RUN_TEST(test_pending_gate_holds_the_start_from_power_up);
+  RUN_TEST(test_refused_gate_holds_the_start_from_power_up);
+  RUN_TEST(test_gate_holds_a_restart_after_a_stop);
+  RUN_TEST(test_gate_never_stops_a_running_body_or_changes_its_mode);
+  RUN_TEST(test_held_request_starts_once_a_pending_gate_opens);
+  RUN_TEST(test_held_request_after_a_refusal_does_not_start);
+  RUN_TEST(test_refused_gate_does_not_arm_while_output_is_off);
   return UNITY_END();
 }

@@ -18,6 +18,7 @@ enum Fault : uint16_t
   OVERVOLTAGE = 1u << 4,       // above the maximum voltage: output inhibited
   EMERGENCY_STOP = 1u << 5,    // emergency stop signalled: output inhibited
   SIMULATION_SUPPLY = 1u << 6, // a real servo supply measured in bench simulation: output inhibited
+  LOW_BATTERY = 1u << 7,       // the pack's 1 s average below the shutdown voltage for the debounce: sleep
 };
 
 // Faults that switch servo output off immediately; the others put the body to
@@ -50,7 +51,8 @@ struct Reading
 };
 
 // The battery (pack) voltage, measured beside the supply but not part of it:
-// protection does not use it. Absent when the build measures no battery.
+// battery_guard judges it and hands protection::step its verdict. Absent when
+// the build measures no battery.
 struct BatteryReading
 {
   bool present;
@@ -114,9 +116,13 @@ void init(State &s, const Limits &limits);
  * @param simulationSupply bench simulation has measured a real servo supply;
  *        it latches SIMULATION_SUPPLY at once, which clears only once the
  *        condition is gone (bench_sim holds it until restart).
+ * @param lowBattery the battery guard's shutdown debounce has completed; it
+ *        latches LOW_BATTERY at once, also before the supply has settled.
+ * @param lowBatteryPresent LOW_BATTERY's condition is present (the pack's
+ *        average is below the restore voltage): a clear keeps the fault.
  */
 Result step(State &s, const Reading &reading, uint32_t nowMs, bool clearRequested, bool emergencyStop,
-            bool simulationSupply = false);
+            bool simulationSupply = false, bool lowBattery = false, bool lowBatteryPresent = false);
 
 } // namespace protection
 

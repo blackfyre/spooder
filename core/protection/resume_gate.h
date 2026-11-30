@@ -29,6 +29,12 @@ struct ResumeGate
 RequestedMode resumeGate(ResumeGate &g, bool faultLatched, bool faultActive, RequestedMode requested,
                          uint32_t requestSeq);
 
+/**
+ * @brief Arms the gate as a fault latch does: only a request made after this
+ *        one (a sequence number other than @p requestSeq) passes.
+ */
+void armResumeGate(ResumeGate &g, uint32_t requestSeq);
+
 } // namespace protection
 
 #endif // RESUME_GATE_H

@@ -391,6 +391,92 @@ void test_simulation_supply_clears_after_the_condition_goes_and_a_clear()
   TEST_ASSERT_TRUE(last.allowOutput);
 }
 
+// --- low battery ------------------------------------------------------------
+
+// Feeds the same supply reading every 20 ms with the battery guard's verdict.
+static void feedBattery(float currentA, float voltageV, uint32_t durationMs, bool clear, bool lowBattery,
+                        bool lowBatteryPresent)
+{
+  for (uint32_t t = 0; t < durationMs; t += 20)
+  {
+    now += 20;
+    last = step(s, Reading{currentA, voltageV}, now, clear, false, false, lowBattery, lowBatteryPresent);
+  }
+}
+
+void test_low_battery_latches_sleep_and_leaves_output_allowed()
+{
+  TEST_ASSERT_EQUAL_UINT16(0, INHIBITING_FAULTS & LOW_BATTERY);
+  powerUp();
+  feedBattery(0.2f, 6.0f, 20, false, true, true);
+  TEST_ASSERT_EQUAL_UINT16(LOW_BATTERY, last.faults);
+  TEST_ASSERT_EQUAL_UINT16(LOW_BATTERY, last.newlyLatched);
+  TEST_ASSERT_TRUE(last.forceSleep);
+  TEST_ASSERT_TRUE(last.allowOutput);
+  feedBattery(0.2f, 6.0f, 1000, false, false, true);
+  TEST_ASSERT_EQUAL_UINT16(LOW_BATTERY, last.faults);
+  TEST_ASSERT_TRUE(last.allowOutput);
+}
+
+void test_low_battery_latches_before_the_supply_settles()
+{
+  reset();
+  feedBattery(0, 0.02f, 20, false, true, true); // USB only: the gate has not opened
+  TEST_ASSERT_EQUAL_UINT16(LOW_BATTERY, last.faults);
+  TEST_ASSERT_TRUE(last.forceSleep);
+  TEST_ASSERT_FALSE(last.allowOutput); // unchanged: the supply has not settled
+  feedBattery(0.2f, 6.0f, SUPPLY_SETTLE_MS + 20, false, false, true);
+  TEST_ASSERT_TRUE(last.allowOutput); // the fault does not hold the supply gate
+  TEST_ASSERT_EQUAL_UINT16(LOW_BATTERY, last.faults);
+}
+
+void test_clear_keeps_low_battery_while_below_restore()
+{
+  powerUp();
+  feedBattery(0.2f, 6.0f, 20, false, true, true);
+  feedBattery(0.2f, 6.0f, 200, true, false, true);
+  TEST_ASSERT_EQUAL_UINT16(LOW_BATTERY, last.faults);
+  feedBattery(0.2f, 6.0f, 20, true, false, false);
+  TEST_ASSERT_EQUAL_UINT16(NONE, last.faults);
+  TEST_ASSERT_FALSE(last.forceSleep);
+  TEST_ASSERT_TRUE(last.allowOutput);
+}
+
+void test_shutdown_request_with_a_clear_keeps_the_fault()
+{
+  powerUp();
+  feedBattery(0.2f, 6.0f, 20, false, true, true);
+  // The guard's request alone counts as the condition: a clear on the same
+  // tick neither removes the fault nor reports it newly latched again.
+  feedBattery(0.2f, 6.0f, 20, true, true, false);
+  TEST_ASSERT_EQUAL_UINT16(LOW_BATTERY, last.faults);
+  TEST_ASSERT_EQUAL_UINT16(NONE, last.newlyLatched);
+}
+
+void test_low_battery_beside_undervoltage_and_brownout_clears_on_its_own()
+{
+  // Undervoltage (Sleep) beside the low-battery fault.
+  powerUp();
+  feedBattery(0.2f, 5.0f, 400, false, true, true);
+  TEST_ASSERT_EQUAL_UINT16(LOW_BATTERY | UNDERVOLTAGE, last.faults);
+  feedBattery(0.2f, 6.0f, 20, true, false, true); // supply back, pack still low
+  TEST_ASSERT_EQUAL_UINT16(LOW_BATTERY, last.faults);
+  feedBattery(0.2f, 6.0f, 20, false, false, false); // pack restored, no clear
+  TEST_ASSERT_EQUAL_UINT16(LOW_BATTERY, last.faults);
+  feedBattery(0.2f, 6.0f, 20, true, false, false);
+  TEST_ASSERT_EQUAL_UINT16(NONE, last.faults);
+
+  // Brown-out (output cut) beside the low-battery fault, cleared the other way round.
+  powerUp();
+  feedBattery(0.2f, 4.0f, 20, false, true, true);
+  TEST_ASSERT_EQUAL_UINT16(LOW_BATTERY | BROWNOUT, last.faults);
+  TEST_ASSERT_FALSE(last.allowOutput);
+  feedBattery(0.2f, 4.0f, 20, true, false, false); // pack restored, supply still low
+  TEST_ASSERT_EQUAL_UINT16(BROWNOUT, last.faults);
+  feedBattery(0.2f, 6.0f, 20, true, false, false);
+  TEST_ASSERT_EQUAL_UINT16(NONE, last.faults);
+}
+
 // Without the parameter, the other faults behave exactly as with it false,
 // and the simulation supply fault never latches.
 void test_other_faults_unchanged_without_the_parameter()
@@ -470,5 +556,10 @@ int main()
   RUN_TEST(test_clear_keeps_simulation_supply_while_present);
   RUN_TEST(test_simulation_supply_clears_after_the_condition_goes_and_a_clear);
   RUN_TEST(test_other_faults_unchanged_without_the_parameter);
+  RUN_TEST(test_low_battery_latches_sleep_and_leaves_output_allowed);
+  RUN_TEST(test_low_battery_latches_before_the_supply_settles);
+  RUN_TEST(test_clear_keeps_low_battery_while_below_restore);
+  RUN_TEST(test_shutdown_request_with_a_clear_keeps_the_fault);
+  RUN_TEST(test_low_battery_beside_undervoltage_and_brownout_clears_on_its_own);
   return UNITY_END();
 }
