@@ -1,6 +1,7 @@
 #include "link.h"
 
 #include <Arduino.h>
+#include <driver/gpio.h>
 #include <stdlib.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -10,8 +11,11 @@
 namespace robot_link
 {
 
-constexpr int TX_PIN = 27;
-constexpr int RX_PIN = 26;
+// J8 on the Waveshare board (Waveshare's pinout image numbers them 16 and
+// 18): free apart from the unfitted camera connector, and not UART0's
+// GPIO43/44, which carry the ROM boot log.
+constexpr int TX_PIN = 17;
+constexpr int RX_PIN = 18;
 constexpr uint32_t BAUD = 115200;
 // The robot sends whole frames back to back, so a gap this long in received
 // bytes never falls inside a frame: an incomplete candidate is a false start.
@@ -36,6 +40,9 @@ static supply_band::Limits supplyLimits;
 // the power history and for the drive bars' held extremes.
 static window_extremes::Accumulator historyExtremes;
 static window_extremes::Accumulator peakExtremes;
+// The longest interval between consecutive command frames since the last
+// takeLongestCommandIntervalMs(), in ticks.
+static TickType_t longestInterval;
 // The boot mode: set by start() before the task starts and never changed
 // afterwards, so it needs no lock.
 static drive_mode::Mode mode;
@@ -49,6 +56,8 @@ static relay_queue::Queue relay;
 // Owned by the link task.
 static protocol::Decoder decoder;
 static protocol::RxGap rxGap;
+static bool haveLastSend;
+static TickType_t lastSend;
 
 // WiFi drive relays every frame the link decodes to the handheld.
 static bool relays()
@@ -115,6 +124,20 @@ static void sendCommand(uint8_t seq)
   int n = protocol::encodeCommand(c, seq, frame);
   // The TX buffer holds many frames, so this never waits.
   Serial1.write(frame, n);
+  // The send's tick, once the frame is in the UART's hands, so a delay
+  // anywhere before (the lock, encoding, the write) counts: the interval
+  // between consecutive command frames, on the clock xTaskDelayUntil
+  // schedules them by.
+  TickType_t sentAt = xTaskGetTickCount();
+  if (haveLastSend)
+  {
+    portENTER_CRITICAL(&lock);
+    if (sentAt - lastSend > longestInterval)
+      longestInterval = sentAt - lastSend;
+    portEXIT_CRITICAL(&lock);
+  }
+  haveLastSend = true;
+  lastSend = sentAt;
 }
 
 // Setup mode: at most one calibration set per period, after the command.
@@ -232,6 +255,11 @@ static void startTask()
   Serial1.setTxBufferSize(256);
   Serial1.setRxBufferSize(RX_BUFFER_SIZE);
   Serial1.begin(BAUD, SERIAL_8N1, RX_PIN, TX_PIN);
+  // An unconnected or unpowered robot leaves RX floating: the pull-up keeps
+  // it idle (high) instead of decoding noise. The Arduino core (3.3) already
+  // enables it in begin(); set here with ESP-IDF's call so it does not rest on
+  // that default. Never pinMode(): it would detach the pin from the UART.
+  gpio_pullup_en((gpio_num_t)RX_PIN);
   // Above the screen task (priority 1) and the UDP task (priority 2), so
   // neither redraws nor datagrams can delay frames; pinned to their core,
   // leaving core 0 to WiFi and lwIP.
@@ -242,6 +270,15 @@ void start(drive_mode::Mode bootMode)
 {
   mode = bootMode;
   startTask();
+}
+
+uint32_t takeLongestCommandIntervalMs()
+{
+  portENTER_CRITICAL(&lock);
+  TickType_t longest = longestInterval;
+  longestInterval = 0;
+  portEXIT_CRITICAL(&lock);
+  return (uint32_t)pdTICKS_TO_MS(longest);
 }
 
 Status status(bool takeExtremes)

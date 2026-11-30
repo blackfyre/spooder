@@ -1,7 +1,7 @@
 #ifndef SETUP_ENTRY_H
 #define SETUP_ENTRY_H
 
-// How the bridge enters setup mode: the left button (GPIO0) held for
+// How the bridge enters setup mode: the BOOT button (GPIO0) held for
 // HOLD_MS while the boot logo is shown, then a software restart with MAGIC in
 // RTC memory that survives the restart. Only that combination starts setup
 // mode: a power-up or any other reset starts WiFi drive, whatever the RTC

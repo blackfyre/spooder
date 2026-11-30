@@ -1,7 +1,10 @@
 #ifndef BRIDGE_DISPLAY_H
 #define BRIDGE_DISPLAY_H
 
-// Status screen on the T-Display's ST7789 (135×240, used landscape).
+// Status screen on the Waveshare board's ST7796 (320×480, used landscape at
+// 480×320; the layout is still the 240×135 one until it is set for the panel).
+// The panel's reset is the TCA9554's EXIO1, pulsed by board_power::start(),
+// which the boot path runs before setup() or setupStart().
 // At power-up: the Spooder logo, then a start-up log, then the status screen
 // (an active emergency stop skips straight to it). The status screen has
 // three pages (core/status/status_screen) in the Blackfyre dark palette;
@@ -54,7 +57,7 @@ void update(uint32_t nowMs, page_button::Page page, const gamepad_mapping::Desir
 
 /**
  * @brief True once the status screen is shown (the start-up sequence is over):
- * from then on the left button switches pages.
+ * from then on the BOOT button switches pages.
  */
 bool statusShown();
 
@@ -71,6 +74,14 @@ bool showingLogo();
 void holdLogo(bool hold);
 
 // --- setup mode ---------------------------------------------------------------
+
+/**
+ * @brief Setup mode, before setupStart(): starts the panel and shows the
+ * start-up log's queued lines for BOOT_LOG_MS, blocking. Setup mode has no
+ * logo; its boot path calls this only when the board bring-up named a failed
+ * step, so that step is shown in the start-up log there too.
+ */
+void setupShowStartupLog();
 
 /**
  * @brief Starts the panel for setup mode (no logo) and draws the joining QR

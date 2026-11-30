@@ -2,6 +2,8 @@
 
 #include <stdio.h>
 #include <string.h>
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "lovyangfx_include.h"
 
 #include "identity/build_identity.h"
@@ -13,7 +15,18 @@
 namespace display
 {
 
-// TTGO T-Display v1.1: ST7789V, 135×240, on SPI with the backlight on GPIO4.
+// Waveshare ESP32-S3-Touch-LCD-3.5: ST7796, 320×480 native, on SPI2 with the
+// backlight on GPIO6 (PWM, active high). Its CS is tied low and its reset is
+// the TCA9554's EXIO1, pulsed by board_power before setup() runs, so the
+// panel has neither pin here. MISO (GPIO2) is wired but the panel is not
+// read. Pins and colour inversion as in Waveshare's example
+// (08_gfx_helloworld); orientation, colours and the write clock are checked
+// on the board.
+constexpr int SPI_SCLK_PIN = 5;
+constexpr int SPI_MOSI_PIN = 1;
+constexpr int LCD_DC_PIN = 3;
+constexpr int BACKLIGHT_PIN = 6;
+
 class Panel : public lgfx::LGFX_Device
 {
 public:
@@ -21,25 +34,25 @@ public:
   {
     {
       auto cfg = bus_.config();
-      cfg.spi_host = SPI3_HOST;
+      cfg.spi_host = SPI2_HOST;
       cfg.spi_mode = 0;
       cfg.freq_write = 40000000;
-      cfg.pin_sclk = 18;
-      cfg.pin_mosi = 19;
-      cfg.pin_miso = -1;
-      cfg.pin_dc = 16;
+      cfg.pin_sclk = SPI_SCLK_PIN;
+      cfg.pin_mosi = SPI_MOSI_PIN;
+      cfg.pin_miso = -1; // not read
+      cfg.pin_dc = LCD_DC_PIN;
       bus_.config(cfg);
       panel_.setBus(&bus_);
     }
     {
       auto cfg = panel_.config();
-      cfg.pin_cs = 5;
-      cfg.pin_rst = 23;
+      cfg.pin_cs = -1;  // tied low on the board
+      cfg.pin_rst = -1; // the TCA9554's EXIO1 (board_power)
       cfg.pin_busy = -1;
-      cfg.panel_width = 135;
-      cfg.panel_height = 240;
-      cfg.offset_x = 52; // the 135×240 glass sits inside the 240×320 controller RAM
-      cfg.offset_y = 40;
+      cfg.panel_width = 320;
+      cfg.panel_height = 480;
+      cfg.offset_x = 0;
+      cfg.offset_y = 0;
       cfg.readable = false;
       cfg.invert = true;
       cfg.rgb_order = false;
@@ -48,7 +61,7 @@ public:
     }
     {
       auto cfg = light_.config();
-      cfg.pin_bl = 4;
+      cfg.pin_bl = BACKLIGHT_PIN;
       cfg.invert = false;
       cfg.freq = 12000;
       cfg.pwm_channel = 7;
@@ -60,7 +73,7 @@ public:
 
 private:
   lgfx::Bus_SPI bus_;
-  lgfx::Panel_ST7789 panel_;
+  lgfx::Panel_ST7796 panel_;
   lgfx::Light_PWM light_;
 };
 
@@ -84,7 +97,10 @@ static Phase phase = Phase::Logo;
 static uint32_t phaseSinceMs;
 static bool logoHeld;
 
-constexpr int BOOT_LINES = 8;
+// The boot path's lines (eight in WiFi drive) and up to one per failed
+// board bring-up step (board_power), LINE_HEIGHT apart: 14 lines fill 227 px
+// of the 320 px panel.
+constexpr int BOOT_LINES = 14;
 static status_screen::Line bootLines[BOOT_LINES];
 static int bootLineCount;
 
@@ -146,10 +162,15 @@ static void drawBootLog()
     drawLine(i, bootLines[i]);
 }
 
+// Once per boot (setup mode may show its start-up log before the setup screen).
 static void initPanel()
 {
+  static bool started;
+  if (started)
+    return;
+  started = true;
   lcd.init();
-  lcd.setRotation(1); // landscape, USB connector on the left
+  lcd.setRotation(1); // landscape, 480×320 (which way up is checked on the board)
   lcd.setBrightness(160);
   lcd.setFont(&fonts::Font2);
   lcd.setTextWrap(false);
@@ -371,6 +392,14 @@ void holdLogo(bool hold)
 
 // The setup screen's drawing is screen_draw's (drawSetupQr, drawSetupLine),
 // shared with the host screenshot tool.
+
+void setupShowStartupLog()
+{
+  initPanel();
+  loadFonts();
+  drawBootLog();
+  vTaskDelay(pdMS_TO_TICKS(BOOT_LOG_MS));
+}
 
 void setupStart(const char *joinCode)
 {

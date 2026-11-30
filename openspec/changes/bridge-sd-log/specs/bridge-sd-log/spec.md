@@ -112,11 +112,11 @@ A log file SHALL NOT grow beyond 64 MiB. When the next records would take it pas
 - **THEN** the log continues in a file with the next session number, and the records of both files together are complete and in order
 
 ### Requirement: Logging never delays control
-Logging SHALL NOT delay command frames, whatever the card does, including a card that stalls a write for a second or more: while logging, the longest interval between two consecutive command frames SHALL NOT exceed 21 ms (the 20 ms period plus one 1 ms scheduler tick). The link SHALL hand records to the log without waiting: handing over a record SHALL return at once, whether or not the log can take it. When the log cannot take a record, the record SHALL be dropped and counted, and the next record written SHALL be preceded by a record of how many were dropped. The screen SHALL show that records were dropped.
+Logging SHALL NOT delay command frames, whatever the card does, including a card that stalls a write for a second or more: while logging, the longest interval between two consecutive command frames SHALL NOT exceed the 20 ms command period, counted in FreeRTOS scheduler ticks (the clock the link task schedules its sends on), as the bridge's longest command-frame interval report gives it. The link SHALL hand records to the log without waiting: handing over a record SHALL return at once, whether or not the log can take it. When the log cannot take a record, the record SHALL be dropped and counted, and the next record written SHALL be preceded by a record of how many were dropped. The screen SHALL show that records were dropped.
 
 #### Scenario: Slow card
 - **WHEN** the card stalls a write for 1 second while the bridge drives the robot
-- **THEN** no two consecutive command frames are more than 21 ms apart, and no record is dropped
+- **THEN** no two consecutive command frames are more than 20 ms apart, and no record is dropped
 
 #### Scenario: Log refuses every record
 - **WHEN** the log can take no record at all for 10 seconds
@@ -124,7 +124,7 @@ Logging SHALL NOT delay command frames, whatever the card does, including a card
 
 #### Scenario: Card stalls too long
 - **WHEN** the card accepts no data for long enough that the log cannot hold the records
-- **THEN** no two consecutive command frames are more than 21 ms apart, the records that do not fit are dropped, the file shows how many were dropped at that point, and the screen shows that records were dropped
+- **THEN** no two consecutive command frames are more than 20 ms apart, the records that do not fit are dropped, the file shows how many were dropped at that point, and the screen shows that records were dropped
 
 ### Requirement: Full and failing cards
 When the card has no room for the next write, the bridge SHALL make the records it already wrote durable, stop logging on that card and show that the card is full. When the card cannot be read as a FAT16 or FAT32 file system, or a write fails while the card is still present, it SHALL stop logging on that card and show a card error. In both cases it SHALL NOT retry on that card until the card has been removed, and SHALL return to its state without a card on removal. Neither SHALL appear in the status strip or affect command frames.

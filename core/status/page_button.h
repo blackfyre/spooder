@@ -1,7 +1,7 @@
 #ifndef PAGE_BUTTON_H
 #define PAGE_BUTTON_H
 
-// The bridge's left button (GPIO0) as the status screen's page switch, once
+// The bridge's BOOT button (GPIO0) as the status screen's page switch, once
 // the start-up sequence is over: a press counts on release, after being down
 // for MIN_PRESS_MS to under MAX_PRESS_MS, and shows the next page. Sampling
 // starts with the status screen; a press already down then (begun during the

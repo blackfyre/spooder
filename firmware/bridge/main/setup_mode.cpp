@@ -15,6 +15,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
+#include "board_power.h"
 #include "display.h"
 #include "identity/build_identity.h"
 #include "link.h"
@@ -45,6 +46,8 @@ bool setup_mode_requested(void)
 namespace setup_mode
 {
 
+// Called by WiFi drive when the BOOT button (GPIO0) has been held through
+// the logo; there is no button in setup mode itself.
 void restartIntoSetup()
 {
   rtcMagic = setup_entry::MAGIC;
@@ -58,6 +61,7 @@ constexpr int MAX_STATIONS = 1;
 constexpr int WIFI_CHANNEL = 1;
 constexpr uint32_t EXIT_DELAY_MS = 300; // lets the reply to Exit go out first
 constexpr uint32_t TASK_PERIOD_MS = 2;
+constexpr uint32_t REPORT_MS = 10000;         // the longest command interval on the console
 static const char PASSWORD_KEY[] = "ap_pass"; // in NVS namespace "spooder"
 
 static char ssid[access_point::SSID_SIZE];
@@ -308,6 +312,22 @@ static void startServer()
   server->begin();
 }
 
+// Every REPORT_MS, the link's longest command-frame interval since the last
+// report, printed when it differs from the last one printed.
+static void report(uint32_t now)
+{
+  static uint32_t lastMs;
+  static uint32_t shown;
+  if (now - lastMs < REPORT_MS)
+    return;
+  lastMs = now;
+  uint32_t longest = robot_link::takeLongestCommandIntervalMs();
+  if (longest == shown)
+    return;
+  shown = longest;
+  printf("setup mode: longest command interval %lu ms\n", (unsigned long)longest);
+}
+
 static void setupTask(void *)
 {
   uint32_t lastScreenMs = 0;
@@ -324,6 +344,7 @@ static void setupTask(void *)
       lastScreenMs = now;
       screenDrawn = true;
     }
+    report(now);
     if (exitRequested && (int32_t)(now - exitAtMs) >= 0)
     {
       printf("setup mode: exit, restarting into WiFi drive\n");
@@ -350,8 +371,19 @@ void setup_mode_start(void)
   loadPassword(PASSWORD_KEY, password);
   access_point::joinCode(ssid, password, joinCode, sizeof(joinCode));
 
+  // The board bring-up after the link and before the display (it resets the
+  // panel) and WiFi. A failed step is shown in a start-up log before the
+  // setup screen (setup mode has no logo).
+  robot_link::start(drive_mode::Mode::Setup); // command frames from here on
+  printf("%s\n", robot_link::PINS_TEXT);
+  board_power::start();
+  if (!board_power::ok())
+  {
+    display::bootMessage(robot_link::PINS_TEXT);
+    board_power::showInStartupLog();
+    display::setupShowStartupLog();
+  }
   display::setupStart(joinCode);
-  robot_link::start(drive_mode::Mode::Setup);
 
   WiFi.persistent(false); // nothing of the WiFi configuration goes to flash
   WiFi.mode(WIFI_AP);

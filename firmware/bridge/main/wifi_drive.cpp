@@ -11,6 +11,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
+#include "board_power.h"
 #include "display.h"
 #include "identity/build_identity.h"
 #include "link.h"
@@ -61,11 +62,12 @@ namespace wifi_drive
 constexpr int MAX_STATIONS = 1;
 constexpr int WIFI_CHANNEL = 1;
 static const char PASSWORD_KEY[] = "drive_pass"; // in NVS namespace "spooder"
-// The left button (GPIO0, active low, board pull-up): held during the logo
-// it restarts into setup mode; afterwards it pages.
+// The BOOT button (GPIO0, active low, board pull-up): held during the logo
+// it restarts into setup mode; afterwards it pages. A strapping pin, so it
+// is read only once the bridge runs, never at reset.
 constexpr int SETUP_BUTTON_PIN = 0;
 constexpr uint32_t TASK_PERIOD_MS = 2;
-constexpr uint32_t COUNTS_LOG_MS = 10000; // the outcome counts on the console
+constexpr uint32_t COUNTS_LOG_MS = 10000; // the outcome counts and the longest command interval on the console
 // One byte more than a command frame, so a longer datagram reads as longer
 // (lwIP truncates to the buffer) and is discarded.
 constexpr int DATAGRAM_BUFFER = protocol::COMMAND_FRAME_SIZE + 1;
@@ -151,26 +153,30 @@ static void udpTask(void *)
 static void logCounts(uint32_t now)
 {
   static uint32_t lastMs;
-  static uint32_t shown[handheld_controller::OUTCOME_COUNT + 2];
+  static uint32_t shown[handheld_controller::OUTCOME_COUNT + 3];
   if (now - lastMs < COUNTS_LOG_MS)
     return;
   lastMs = now;
   static robot_link::HandheldView view;
   robot_link::handheldView(view);
-  uint32_t current[handheld_controller::OUTCOME_COUNT + 2];
+  uint32_t current[handheld_controller::OUTCOME_COUNT + 3];
   memcpy(current, view.counts, sizeof(view.counts));
   current[handheld_controller::OUTCOME_COUNT] = view.relayDropped;
   current[handheld_controller::OUTCOME_COUNT + 1] = sendFailures.load();
+  // Taken every report, so each line covers the 10 s since the last one; a
+  // line is printed when it or a count differs from the last line printed.
+  current[handheld_controller::OUTCOME_COUNT + 2] = robot_link::takeLongestCommandIntervalMs();
   if (memcmp(current, shown, sizeof(current)) == 0)
     return;
   memcpy(shown, current, sizeof(current));
   using handheld_controller::Outcome;
   printf("WiFi drive: accepted %lu, rate-limited %lu, malformed %lu, other sender %lu, stale %lu, jump %lu; relay "
-         "dropped %lu, send failed %lu\n",
+         "dropped %lu, send failed %lu; longest command interval %lu ms\n",
          (unsigned long)current[(int)Outcome::Accepted], (unsigned long)current[(int)Outcome::RateLimited],
          (unsigned long)current[(int)Outcome::Malformed], (unsigned long)current[(int)Outcome::OtherSender],
          (unsigned long)current[(int)Outcome::Stale], (unsigned long)current[(int)Outcome::Jump],
-         (unsigned long)view.relayDropped, (unsigned long)current[handheld_controller::OUTCOME_COUNT + 1]);
+         (unsigned long)view.relayDropped, (unsigned long)current[handheld_controller::OUTCOME_COUNT + 1],
+         (unsigned long)current[handheld_controller::OUTCOME_COUNT + 2]);
 }
 
 // The screen and the button.
@@ -220,10 +226,17 @@ void wifi_drive_start(void)
   initArduino();
   printf("spooder bridge: WiFi drive\n");
 
+  // The board bring-up after the link (the link task never touches I2C, so
+  // frames keep flowing whatever the bus does) and before the display (it
+  // resets the panel) and WiFi.
+  robot_link::start(drive_mode::Mode::Wifi); // command frames from here on
+  printf("%s\n", robot_link::PINS_TEXT);
+  board_power::start();
+
   display::setup(build_identity::ID); // logo first
   pinMode(SETUP_BUTTON_PIN, INPUT_PULLUP);
-  robot_link::start(drive_mode::Mode::Wifi); // command frames from here on
-  display::bootMessage("Robot link: UART1 26/27");
+  display::bootMessage(robot_link::PINS_TEXT);
+  board_power::showInStartupLog();
 
   uint8_t mac[6];
   esp_read_mac(mac, ESP_MAC_WIFI_SOFTAP);

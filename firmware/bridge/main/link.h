@@ -1,10 +1,13 @@
 #ifndef BRIDGE_LINK_H
 #define BRIDGE_LINK_H
 
-// Bridge side of the robot link on UART1: GPIO27 TX, GPIO26 RX, 115200 8N1.
-// A dedicated task sends a command frame every 20 ms and decodes telemetry,
-// so screen redraws in the boot path's screen task cannot delay command
-// frames.
+// Bridge side of the robot link on UART1: GPIO17 TX, GPIO18 RX (on J8, the
+// RX pin pulled up), 115200 8N1. A dedicated task sends a command frame
+// every 20 ms and decodes telemetry, so screen redraws in the boot path's
+// screen task cannot delay command frames. It records the longest interval
+// between consecutive command frames, in scheduler ticks (the clock it
+// schedules its sends on), for the boot paths' console reports; it prints
+// nothing itself.
 //
 // The boot mode (drive_mode::Mode), given to start(), decides where the
 // commands come from.
@@ -36,6 +39,8 @@ namespace robot_link
 
 constexpr uint32_t COMMAND_PERIOD_MS = 20;
 constexpr uint32_t TELEMETRY_TIMEOUT_MS = 1000;
+// The start-up log's line for the link (console and screen).
+constexpr const char PINS_TEXT[] = "Robot link: UART1 17/18";
 
 struct Status
 {
@@ -70,6 +75,14 @@ struct Status
  * and the robot's frames are queued for the relay.
  */
 void start(drive_mode::Mode mode);
+
+/**
+ * @brief The longest interval between two consecutive command frames since
+ * the last call (or since start), in milliseconds counted in scheduler
+ * ticks; resets it. 0 before two frames have been sent since then. A send
+ * held past its tick by another task shows as more than COMMAND_PERIOD_MS.
+ */
+uint32_t takeLongestCommandIntervalMs();
 
 // --- setup mode: the portal's side ------------------------------------------
 
