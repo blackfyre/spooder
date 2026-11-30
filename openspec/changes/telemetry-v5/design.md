@@ -106,6 +106,11 @@ See proposal.md (Why) for the measurements behind the change.
   - the window restarts;
   - a frame refused on both links does not carry its window into the next;
   - the extremes bracket the point values in simulation as in live mode.
+- **Implementation assumptions (task group 2).**
+  - The window starts empty as `FLT_MAX` (lowest voltage) and `-FLT_MAX` (highest current), and restarts to them. It is never encoded empty, since the telemetry tick folds its own reading in first.
+  - Every tick folds its reading in, in a `--serial` build too, right before the protection step and with the same reading. Entering bench simulation restarts the window, so a simulated frame's extremes are of modelled readings only.
+  - `sendTelemetry` sends telemetry on every link and then the tick sends the diagnostics on every link, so a link's order on tick 0 is its telemetry, then its diagnostics: the calls run bridge telemetry, USB telemetry, bridge diagnostics, USB diagnostics.
+  - The version 4 tests patch the version byte of a version 5 command frame and recompute its CRC, as the golden file's `reject_version_4_command` vector does.
 
 ### D5. The battery is a sensor reading
 

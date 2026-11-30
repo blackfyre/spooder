@@ -27,7 +27,7 @@
 
 ## 2. Robot schedule and window extremes
 
-- [ ] 2.1 In `core/robot/robot_tick`:
+- [x] 2.1 In `core/robot/robot_tick`:
   - set `TELEMETRY_EVERY_TICKS = 2`;
   - send telemetry and then diagnostics on tick 0, and the pose on tick 1, replacing `POSE_TICK` and `DIAGNOSTICS_TICK` with the new schedule (design D1);
   - update the header comment's per-tick list.
@@ -37,13 +37,13 @@
   - no pose frame shares a tick with telemetry;
   - diagnostics follow telemetry on the same tick;
   - a diagnostics window covers two ticks.
-- [ ] 2.2 Add the supply window to `RobotState`: `windowMinVoltageV` and `windowMaxCurrentA`. Fold each tick's `protection::Reading` into it, the telemetry tick's included. Encode it in `sendTelemetry`, clamped to 16 bits, and restart it once per telemetry tick before the links' sends (design D4). Verify with `test/test_robot_tick`:
+- [x] 2.2 Add the supply window to `RobotState`: `windowMinVoltageV` and `windowMaxCurrentA`. Fold each tick's `protection::Reading` into it, the telemetry tick's included. Encode it in `sendTelemetry`, clamped to 16 bits, and restart it once per telemetry tick before the links' sends (design D4). Verify with `test/test_robot_tick`:
   - a 9.89 A / 5.57 V tick before a telemetry tick at 2.10 A / 6.05 V gives a frame with those point values and extremes, on both links;
   - the next window restarts;
   - a window refused on both links is not carried into the next frame;
   - the extremes bracket the point values in bench simulation.
-- [ ] 2.3 Add a `test/test_robot_tick` test of the lost-link path for a version mismatch: with the body walking under version 5 command frames on the bridge link, feed only version 4 command frames (otherwise valid, with the controller-connected flag set and Walk requested) for more than 1 s. Verify that the robot's discarded-frame count rises and its valid-frame count does not, that the command goes stale and the body is requested Sleep once the 1 s staleness time has passed, and that before 1 s it is still walking (controller-link, Body run state in telemetry, scenario Mismatched versions). In the same file, feed version 4 command frames with the controller-connected flag set and a mode request on the USB link while the bridge link drives: verify that USB never becomes the source in control, that the robot keeps following the bridge, and that the USB link's discarded-frame count rises (controller-link, Link protocol version 5, scenario Older calibrator on USB).
-- [ ] 2.4 In `firmware/servo2040/src/link.cpp`, replace the transmit-queue `static_assert`s with "report + telemetry + diagnostics fit" and "report + pose fit", and update the comment's byte counts (design D2). Verify with `mise run build` and `mise run build --serial`.
+- [x] 2.3 Add a `test/test_robot_tick` test of the lost-link path for a version mismatch: with the body walking under version 5 command frames on the bridge link, feed only version 4 command frames (otherwise valid, with the controller-connected flag set and Walk requested) for more than 1 s. Verify that the robot's discarded-frame count rises and its valid-frame count does not, that the command goes stale and the body is requested Sleep once the 1 s staleness time has passed, and that before 1 s it is still walking (controller-link, Body run state in telemetry, scenario Mismatched versions). In the same file, feed version 4 command frames with the controller-connected flag set and a mode request on the USB link while the bridge link drives: verify that USB never becomes the source in control, that the robot keeps following the bridge, and that the USB link's discarded-frame count rises (controller-link, Link protocol version 5, scenario Older calibrator on USB).
+- [x] 2.4 In `firmware/servo2040/src/link.cpp`, replace the transmit-queue `static_assert`s with "report + telemetry + diagnostics fit" and "report + pose fit", and update the comment's byte counts (design D2). Verify with `mise run build` and `mise run build --serial`.
 
 ## 3. Battery voltage
 

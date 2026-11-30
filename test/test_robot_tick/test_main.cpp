@@ -116,7 +116,8 @@ struct Frontend
   uint8_t gesture = 0;
   uint8_t gestureCounter = 0;
   uint8_t seq = 0;
-  std::vector<uint8_t> extra; // further frames for the next tick
+  uint8_t version = protocol::VERSION; // another version: a peer not yet reflashed
+  std::vector<uint8_t> extra;          // further frames for the next tick
 };
 
 static RobotState state;
@@ -124,9 +125,10 @@ static FakeBoard board;
 static Frontend fe[LINK_COUNT];
 static uint32_t now;
 static protection::Reading supply;
-static uint32_t tickUs;               // the previous tick's working time each tick reports
-static bool usbHost;                  // a host has the USB console open
-static robot_tick::BenchInputs bench; // this tick's bench simulation input (event: once)
+static uint32_t tickUs;                              // the previous tick's working time each tick reports
+static bool usbHost;                                 // a host has the USB console open
+static robot_tick::BenchInputs bench;                // this tick's bench simulation input (event: once)
+static std::vector<protection::Reading> powerByTick; // the reading each tick was given, by tick number
 
 static bool bodyRunning()
 {
@@ -144,6 +146,7 @@ void setUp()
   tickUs = 0;
   usbHost = false;
   bench = {};
+  powerByTick.assign(1, protection::Reading{});
   init(state, InputMode::Links, LIMITS, now);
 }
 void tearDown() {}
@@ -179,6 +182,14 @@ static void tick()
       c.gestureRequestCounter = f.gestureCounter;
       uint8_t frame[protocol::MAX_FRAME_SIZE];
       int n = protocol::encodeCommand(c, f.seq++, frame);
+      if (f.version != protocol::VERSION)
+      {
+        // The same layout under another version, with a valid CRC.
+        frame[1] = f.version;
+        uint16_t crc = protocol::crc16(frame + 1, n - 3);
+        frame[n - 2] = (uint8_t)(crc & 0xFF);
+        frame[n - 1] = (uint8_t)(crc >> 8);
+      }
       bytes[l].insert(bytes[l].end(), frame, frame + n);
     }
     bytes[l].insert(bytes[l].end(), f.extra.begin(), f.extra.end());
@@ -198,6 +209,7 @@ static void tick()
   bench.event = BenchEvent::None;
   board.events.clear();
   board.tickNo++;
+  powerByTick.push_back(in.power);
   now += LOOP_PERIOD_MS;
   robot_tick::tick(state, in, now, board);
 }
@@ -536,8 +548,8 @@ void test_walking_up_to_the_default_dial_never_engages_the_backstop()
 // --- diagnostics -----------------------------------------------------------------
 
 // Spec "Diagnostics frame on both links": once per telemetry period on each
-// link, on its own tick, with the same values on both.
-void test_diagnostics_on_both_links_on_their_own_tick()
+// link, right after telemetry on the same tick, with the same values on both.
+void test_diagnostics_on_both_links_after_telemetry()
 {
   standOnUsb();
   bridge().active = true;
@@ -547,16 +559,17 @@ void test_diagnostics_on_both_links_on_their_own_tick()
   for (int l = 0; l < LINK_COUNT; l++)
   {
     int diagnostics = 0;
-    for (const SentFrame &f : board.frames[l])
+    const std::vector<SentFrame> &v = board.frames[l];
+    for (size_t i = 0; i < v.size(); i++)
     {
-      if (f.frame.type != protocol::FrameType::Diagnostics)
+      if (v[i].frame.type != protocol::FrameType::Diagnostics)
         continue;
       diagnostics++;
-      for (const SentFrame &g : board.frames[l])
-        if (g.tick == f.tick && g.frame.type != protocol::FrameType::Diagnostics)
-          TEST_FAIL_MESSAGE("diagnostics share a tick with another frame");
+      TEST_ASSERT_TRUE(i > 0);
+      TEST_ASSERT_TRUE(v[i - 1].frame.type == protocol::FrameType::Telemetry);
+      TEST_ASSERT_EQUAL(v[i - 1].tick, v[i].tick);
     }
-    TEST_ASSERT_EQUAL(10, diagnostics);
+    TEST_ASSERT_EQUAL(25, diagnostics);
   }
   std::vector<const SentFrame *> on[LINK_COUNT];
   for (int l = 0; l < LINK_COUNT; l++)
@@ -573,15 +586,23 @@ void test_diagnostics_on_both_links_on_their_own_tick()
   TEST_ASSERT_EQUAL(0, (int)board.decoders[(int)Link::Bridge].discardedFrames());
 }
 
-// Both links' frames of one window carry its five ticks: the window is read
+// Ticks until the tick that has just run sent the diagnostics on USB: the
+// next window starts with the next tick.
+static void untilDiagnostics()
+{
+  while (board.frames[(int)Link::Usb].empty() ||
+         board.frames[(int)Link::Usb].back().frame.type != protocol::FrameType::Diagnostics ||
+         board.frames[(int)Link::Usb].back().tick != board.tickNo)
+    tick();
+}
+
+// Both links' frames of one window carry its two ticks: the window is read
 // and restarted once, not once per link.
 void test_diagnostics_window_is_the_same_on_both_links()
 {
   standOnUsb();
-  while (board.frames[(int)Link::Usb].empty() ||
-         board.frames[(int)Link::Usb].back().frame.type != protocol::FrameType::Diagnostics)
-    tick();
-  const uint32_t times[5] = {1000, 2000, 3000, 4000, 5000};
+  untilDiagnostics();
+  const uint32_t times[2] = {1000, 3000};
   for (uint32_t us : times)
   {
     tickUs = us;
@@ -593,8 +614,8 @@ void test_diagnostics_window_is_the_same_on_both_links()
   {
     const protocol::Frame *f = lastOf((Link)l, protocol::FrameType::Diagnostics);
     TEST_ASSERT_NOT_NULL(f);
-    TEST_ASSERT_EQUAL(5000, f->diagnostics.tickMaxUs);
-    TEST_ASSERT_EQUAL(3000, f->diagnostics.tickMeanUs);
+    TEST_ASSERT_EQUAL(3000, f->diagnostics.tickMaxUs);
+    TEST_ASSERT_EQUAL(2000, f->diagnostics.tickMeanUs);
   }
 }
 
@@ -611,24 +632,22 @@ void test_refusal_on_one_link_does_not_stop_the_other()
     int pose = countOf((Link)other, protocol::FrameType::Pose);
     int diagnostics = countOf((Link)other, protocol::FrameType::Diagnostics);
     ticks(50);
-    TEST_ASSERT_EQUAL(10, countOf((Link)other, protocol::FrameType::Pose) - pose);
-    TEST_ASSERT_EQUAL(10, countOf((Link)other, protocol::FrameType::Diagnostics) - diagnostics);
+    TEST_ASSERT_EQUAL(25, countOf((Link)other, protocol::FrameType::Pose) - pose);
+    TEST_ASSERT_EQUAL(25, countOf((Link)other, protocol::FrameType::Diagnostics) - diagnostics);
   }
 }
 
 // Spec "Both links refusing, then recovering": the first frame after the
-// recovery reports only the five ticks before it.
+// recovery reports only the two ticks before it.
 void test_diagnostics_after_both_links_refused_report_one_window()
 {
   standOnUsb();
-  while (board.frames[(int)Link::Usb].empty() ||
-         board.frames[(int)Link::Usb].back().frame.type != protocol::FrameType::Diagnostics)
-    tick();
+  untilDiagnostics();
   board.refuse[0] = board.refuse[1] = true;
   tickUs = 9000; // only in the refused windows
-  ticks(15);     // three diagnostics frames refused on both links
+  ticks(6);      // three diagnostics frames refused on both links
   board.refuse[0] = board.refuse[1] = false;
-  const uint32_t times[5] = {1000, 2000, 3000, 4000, 5000};
+  const uint32_t times[2] = {1000, 3000};
   for (uint32_t us : times)
   {
     tickUs = us;
@@ -640,11 +659,11 @@ void test_diagnostics_after_both_links_refused_report_one_window()
   {
     int n = 0;
     for (const SentFrame &f : board.frames[l])
-      n += f.frame.type == protocol::FrameType::Diagnostics && f.tick > board.tickNo - 6;
+      n += f.frame.type == protocol::FrameType::Diagnostics && f.tick > board.tickNo - 3;
     TEST_ASSERT_EQUAL(1, n);
     const protocol::Frame *f = lastOf((Link)l, protocol::FrameType::Diagnostics);
-    TEST_ASSERT_EQUAL(5000, f->diagnostics.tickMaxUs);
-    TEST_ASSERT_EQUAL(3000, f->diagnostics.tickMeanUs);
+    TEST_ASSERT_EQUAL(3000, f->diagnostics.tickMaxUs);
+    TEST_ASSERT_EQUAL(2000, f->diagnostics.tickMeanUs);
   }
 }
 
@@ -653,18 +672,17 @@ void test_diagnostics_after_both_links_refused_report_one_window()
 void test_diagnostics_contents()
 {
   standOnUsb();
-  ticks(5); // a whole window from here on
+  untilDiagnostics();
   tickUs = 1500;
-  ticks(4);
+  ticks(1);
   tickUs = 3000;
   ticks(1);
-  tickUs = 1500;
-  ticks(5);
   const protocol::Frame *f = lastOf(Link::Usb, protocol::FrameType::Diagnostics);
   TEST_ASSERT_NOT_NULL(f);
+  TEST_ASSERT_EQUAL(board.tickNo, board.frames[(int)Link::Usb].back().tick);
   const protocol::Diagnostics &d = f->diagnostics;
   TEST_ASSERT_EQUAL(3000, d.tickMaxUs);
-  TEST_ASSERT_EQUAL(1800, d.tickMeanUs);          // four of 1500 and one of 3000
+  TEST_ASSERT_EQUAL(2250, d.tickMeanUs);          // one of 1500 and one of 3000
   TEST_ASSERT_EQUAL(1000, d.motionSharePermille); // standing: not slowed
   TEST_ASSERT_EQUAL(9000, d.tripCurrentMa);
   TEST_ASSERT_EQUAL(6000, d.sustainedCurrentMa);
@@ -676,16 +694,14 @@ void test_diagnostics_contents()
   TEST_ASSERT_EQUAL(500, d.averageCurrentMa); // the 0.5 A supply reading, once the window filled
 }
 
-// A window holds the working times of the five ticks before the one that
+// A window holds the working times of the two ticks before the one that
 // sends it (each is known one tick late), the same ticks as its motion
 // shares.
-void test_diagnostics_window_holds_the_five_previous_ticks()
+void test_diagnostics_window_holds_the_two_previous_ticks()
 {
   standOnUsb();
-  while (board.frames[(int)Link::Usb].empty() ||
-         board.frames[(int)Link::Usb].back().frame.type != protocol::FrameType::Diagnostics)
-    tick(); // the window starts with the tick after a diagnostics frame
-  const uint32_t times[5] = {1000, 2000, 3000, 4000, 5000};
+  untilDiagnostics(); // the window starts with the tick after a diagnostics frame
+  const uint32_t times[2] = {1000, 3000};
   for (uint32_t us : times)
   {
     tickUs = us; // reported by the next tick
@@ -695,8 +711,12 @@ void test_diagnostics_window_holds_the_five_previous_ticks()
   tick();
   const protocol::Frame *f = lastOf(Link::Usb, protocol::FrameType::Diagnostics);
   TEST_ASSERT_NOT_NULL(f);
-  TEST_ASSERT_EQUAL(5000, f->diagnostics.tickMaxUs);
-  TEST_ASSERT_EQUAL(3000, f->diagnostics.tickMeanUs);
+  TEST_ASSERT_EQUAL(3000, f->diagnostics.tickMaxUs);
+  TEST_ASSERT_EQUAL(2000, f->diagnostics.tickMeanUs);
+  tick(); // the next window: the 9000 us tick, and this one's 9000 us
+  f = lastOf(Link::Usb, protocol::FrameType::Diagnostics);
+  TEST_ASSERT_EQUAL(9000, f->diagnostics.tickMaxUs);
+  TEST_ASSERT_EQUAL(9000, f->diagnostics.tickMeanUs);
 }
 
 // Spec "Governed walking": walking fast reports a motion share below full.
@@ -1022,23 +1042,55 @@ void test_telemetry_reports_the_start_gait_before_the_body_starts()
   TEST_ASSERT_EQUAL((int)gait::START_GAIT, t->telemetry.gait);
 }
 
-void test_telemetry_every_fifth_tick_on_both_links()
+void test_telemetry_every_second_tick_on_both_links()
 {
   ticks(50);
-  TEST_ASSERT_EQUAL(10, countOf(Link::Usb, protocol::FrameType::Telemetry));
-  TEST_ASSERT_EQUAL(10, countOf(Link::Bridge, protocol::FrameType::Telemetry));
+  TEST_ASSERT_EQUAL(25, countOf(Link::Usb, protocol::FrameType::Telemetry));
+  TEST_ASSERT_EQUAL(25, countOf(Link::Bridge, protocol::FrameType::Telemetry));
   for (int l = 0; l < LINK_COUNT; l++)
   {
     int i = 0;
     for (const SentFrame &f : board.frames[l])
       if (f.frame.type == protocol::FrameType::Telemetry)
-        TEST_ASSERT_EQUAL(5 * ++i, f.tick);
+        TEST_ASSERT_EQUAL(2 * ++i, f.tick);
   }
 }
 
-// Spec "Pose frame on both links": on each link at the telemetry rate, two
-// ticks after telemetry, never on a telemetry or diagnostics tick.
-void test_pose_on_both_links_two_ticks_after_telemetry()
+// Design D1: over ten ticks each link gets five rounds; telemetry and then
+// the diagnostics share one tick, and the pose has the other to itself.
+void test_ten_ticks_carry_five_rounds_on_each_link()
+{
+  bridge().active = true;
+  usb().active = true;
+  ticks(10);
+  for (int l = 0; l < LINK_COUNT; l++)
+  {
+    TEST_ASSERT_EQUAL(5, countOf((Link)l, protocol::FrameType::Telemetry));
+    TEST_ASSERT_EQUAL(5, countOf((Link)l, protocol::FrameType::Diagnostics));
+    TEST_ASSERT_EQUAL(5, countOf((Link)l, protocol::FrameType::Pose));
+    const std::vector<SentFrame> &v = board.frames[l];
+    TEST_ASSERT_EQUAL(15, (int)v.size());
+    for (size_t i = 0; i < v.size(); i++)
+    {
+      if (v[i].frame.type == protocol::FrameType::Pose)
+      {
+        for (const SentFrame &g : v)
+          if (g.tick == v[i].tick && g.frame.type != protocol::FrameType::Pose)
+            TEST_FAIL_MESSAGE("pose shares a tick with another frame");
+      }
+      else if (v[i].frame.type == protocol::FrameType::Diagnostics)
+      {
+        TEST_ASSERT_TRUE(i > 0);
+        TEST_ASSERT_TRUE(v[i - 1].frame.type == protocol::FrameType::Telemetry);
+        TEST_ASSERT_EQUAL(v[i - 1].tick, v[i].tick);
+      }
+    }
+  }
+}
+
+// Spec "Pose frame on both links": on each link at the telemetry rate, on the
+// tick after telemetry, never on a telemetry or diagnostics tick.
+void test_pose_on_both_links_the_tick_after_telemetry()
 {
   standOnUsb();
   bridge().active = true;
@@ -1049,14 +1101,14 @@ void test_pose_on_both_links_two_ticks_after_telemetry()
   ticks(50);
   for (int l = 0; l < LINK_COUNT; l++)
   {
-    TEST_ASSERT_EQUAL(10, countOf((Link)l, protocol::FrameType::Pose) - before[l]);
+    TEST_ASSERT_EQUAL(25, countOf((Link)l, protocol::FrameType::Pose) - before[l]);
     int lastTelemetry = -1;
     for (const SentFrame &f : board.frames[l])
     {
       if (f.frame.type == protocol::FrameType::Telemetry)
         lastTelemetry = f.tick;
       else if (f.frame.type == protocol::FrameType::Pose && lastTelemetry >= 0)
-        TEST_ASSERT_EQUAL(lastTelemetry + POSE_TICK, f.tick);
+        TEST_ASSERT_EQUAL(lastTelemetry + 1, f.tick);
     }
     for (const SentFrame &f : board.frames[l])
       if (f.frame.type == protocol::FrameType::Pose)
@@ -1073,10 +1125,10 @@ void test_pose_on_both_links_two_ticks_after_telemetry()
 void test_telemetry_reports_each_links_own_frame_counts()
 {
   usb().active = true;
-  ticks(5);
+  ticks(6);
   const protocol::Frame *u = lastOf(Link::Usb, protocol::FrameType::Telemetry);
   const protocol::Frame *b = lastOf(Link::Bridge, protocol::FrameType::Telemetry);
-  TEST_ASSERT_EQUAL(5, u->telemetry.validFrames);
+  TEST_ASSERT_EQUAL(6, u->telemetry.validFrames);
   TEST_ASSERT_EQUAL(0, b->telemetry.validFrames);
   TEST_ASSERT_EQUAL(6000, u->telemetry.voltageMv);
   TEST_ASSERT_EQUAL(500, u->telemetry.currentMa);
@@ -1111,17 +1163,18 @@ void test_reports_after_sets_no_more_than_five_per_second()
 void test_sequence_numbers_advance_only_for_sent_frames()
 {
   board.refuse[(int)Link::Usb] = true;
-  ticks(10); // two telemetry, two pose and two diagnostics frames refused
+  ticks(10); // five telemetry, five diagnostics and five pose frames refused
   board.refuse[(int)Link::Usb] = false;
-  ticks(5); // a pose (tick 12), diagnostics (tick 14), then telemetry (tick 15)
+  ticks(2); // a pose (tick 11), then telemetry and diagnostics (tick 12)
   TEST_ASSERT_EQUAL(3, (int)board.frames[(int)Link::Usb].size());
   TEST_ASSERT_EQUAL(0, board.frames[(int)Link::Usb][0].frame.seq);
   const protocol::Frame *t = lastOf(Link::Usb, protocol::FrameType::Telemetry);
   TEST_ASSERT_NOT_NULL(t);
-  TEST_ASSERT_EQUAL(2, t->seq);
-  // The bridge sent all nine: telemetry, pose and diagnostics three times.
-  TEST_ASSERT_EQUAL(9, (int)board.frames[(int)Link::Bridge].size());
-  TEST_ASSERT_EQUAL(8, lastOf(Link::Bridge, protocol::FrameType::Telemetry)->seq);
+  TEST_ASSERT_EQUAL(1, t->seq);
+  TEST_ASSERT_EQUAL(2, lastOf(Link::Usb, protocol::FrameType::Diagnostics)->seq);
+  // The bridge sent all 18: six poses, six telemetry and six diagnostics.
+  TEST_ASSERT_EQUAL(18, (int)board.frames[(int)Link::Bridge].size());
+  TEST_ASSERT_EQUAL(16, lastOf(Link::Bridge, protocol::FrameType::Telemetry)->seq);
 }
 
 void test_refused_report_is_retried()
@@ -1136,6 +1189,173 @@ void test_refused_report_is_retried()
   TEST_ASSERT_NOT_NULL(r);
   TEST_ASSERT_EQUAL(5, r->calibrationReport.lastRequestId);
   TEST_ASSERT_EQUAL(board.tickNo, board.frames[(int)Link::Usb].back().tick);
+}
+
+// --- supply window -----------------------------------------------------------------
+
+// Ticks until the tick that has just run sent telemetry on the bridge link (or
+// would have, when refused): the next window starts with the next tick.
+static void untilTelemetryTick()
+{
+  while (state.telemetryTick != 0)
+    tick();
+}
+
+// Design D4: a peak on the tick before a telemetry tick reaches the frame on
+// both links, beside the telemetry tick's own point values.
+void test_supply_window_carries_the_peak_before_the_telemetry_tick()
+{
+  bridge().active = true;
+  usb().active = true;
+  ticks(3);
+  untilTelemetryTick();
+  supply = {9.89f, 5.57f};
+  tick(); // the pose tick
+  supply = {2.10f, 6.05f};
+  tick(); // the telemetry tick
+  for (int l = 0; l < LINK_COUNT; l++)
+  {
+    TEST_ASSERT_EQUAL(board.tickNo, board.frames[l][board.frames[l].size() - 2].tick);
+    const protocol::Frame *t = lastOf((Link)l, protocol::FrameType::Telemetry);
+    TEST_ASSERT_NOT_NULL(t);
+    TEST_ASSERT_EQUAL_UINT16(6050, t->telemetry.voltageMv);
+    TEST_ASSERT_EQUAL_UINT16(2100, t->telemetry.currentMa);
+    TEST_ASSERT_EQUAL_UINT16(5570, t->telemetry.windowMinVoltageMv);
+    TEST_ASSERT_EQUAL_UINT16(9890, t->telemetry.windowMaxCurrentMa);
+  }
+  // The next window restarts: only its own two ticks.
+  supply = {0.5f, 6.0f};
+  ticks(2);
+  for (int l = 0; l < LINK_COUNT; l++)
+  {
+    const protocol::Frame *t = lastOf((Link)l, protocol::FrameType::Telemetry);
+    TEST_ASSERT_EQUAL(board.tickNo, board.frames[l][board.frames[l].size() - 2].tick);
+    TEST_ASSERT_EQUAL_UINT16(6000, t->telemetry.windowMinVoltageMv);
+    TEST_ASSERT_EQUAL_UINT16(500, t->telemetry.windowMaxCurrentMa);
+  }
+}
+
+// The telemetry tick's own reading is in the window, so the extremes bracket
+// the point values even when it is the extreme.
+void test_supply_window_includes_the_telemetry_tick()
+{
+  ticks(3);
+  untilTelemetryTick();
+  supply = {0.5f, 6.0f};
+  tick();
+  supply = {3.0f, 5.5f};
+  tick();
+  const protocol::Frame *t = lastOf(Link::Usb, protocol::FrameType::Telemetry);
+  TEST_ASSERT_EQUAL_UINT16(5500, t->telemetry.windowMinVoltageMv);
+  TEST_ASSERT_EQUAL_UINT16(3000, t->telemetry.windowMaxCurrentMa);
+}
+
+// A window whose frame both links refused is not carried into the next frame.
+void test_supply_window_refused_on_both_links_is_not_carried_on()
+{
+  ticks(3);
+  untilTelemetryTick();
+  board.refuse[0] = board.refuse[1] = true;
+  supply = {9.89f, 5.57f};
+  ticks(2); // the peak, then its telemetry tick, refused
+  board.refuse[0] = board.refuse[1] = false;
+  supply = {0.5f, 6.0f};
+  ticks(2);
+  for (int l = 0; l < LINK_COUNT; l++)
+  {
+    const protocol::Frame *t = lastOf((Link)l, protocol::FrameType::Telemetry);
+    TEST_ASSERT_NOT_NULL(t);
+    TEST_ASSERT_EQUAL(board.tickNo, board.frames[l][board.frames[l].size() - 2].tick);
+    TEST_ASSERT_EQUAL_UINT16(6000, t->telemetry.windowMinVoltageMv);
+    TEST_ASSERT_EQUAL_UINT16(500, t->telemetry.windowMaxCurrentMa);
+  }
+}
+
+// Large readings clamp to the 16-bit fields, as the point values do.
+void test_supply_window_clamps_to_16_bits()
+{
+  ticks(3);
+  untilTelemetryTick();
+  supply = {70.0f, -1.0f};
+  tick();
+  supply = {0.5f, 6.0f};
+  tick();
+  const protocol::Frame *t = lastOf(Link::Usb, protocol::FrameType::Telemetry);
+  TEST_ASSERT_EQUAL_UINT16(0, t->telemetry.windowMinVoltageMv);
+  TEST_ASSERT_EQUAL_UINT16(65535, t->telemetry.windowMaxCurrentMa);
+}
+
+// --- mismatched versions -----------------------------------------------------------
+
+// The bridge, with a gamepad, takes control; Stand, then Walk.
+static void walkOnBridge()
+{
+  bridge().active = true;
+  bridge().connected = true;
+  bridge().translateY = 60;
+  tick(); // the first frame after a gap only sets the counter baselines
+  request(bridge(), RequestedMode::Stand);
+  ticks(100);
+  TEST_ASSERT_TRUE(bodyRunning());
+  request(bridge(), RequestedMode::Walk);
+  ticks(10);
+  TEST_ASSERT_EQUAL((int)body::Mode::Walk, (int)state.body.mode);
+}
+
+// Spec controller-link "Mismatched versions": a version 4 bridge's frames are
+// discarded, so its last version 5 command goes stale and the body sleeps
+// after 1 s, as on a lost link.
+void test_version_4_commands_go_stale_and_the_body_sleeps()
+{
+  walkOnBridge();
+  const protocol::Decoder &d = state.links[(int)Link::Bridge].decoder;
+  const uint32_t valid = d.validFrames();
+  const uint32_t discarded = d.discardedFrames();
+  bridge().version = 4;
+  request(bridge(), RequestedMode::Walk); // a fresh request, in a version 4 frame
+  // The last version 5 command was taken one tick before; it is fresh for
+  // body::COMMAND_TIMEOUT_MS after that.
+  ticks((int)(body::COMMAND_TIMEOUT_MS / LOOP_PERIOD_MS) - 1);
+  TEST_ASSERT_EQUAL((int)body::Mode::Walk, (int)state.body.mode);
+  TEST_ASSERT_TRUE(bodyRunning());
+  ticks(2); // past 1 s: stale
+  TEST_ASSERT_TRUE(state.body.mode != body::Mode::Walk);
+  ticks(50);
+  TEST_ASSERT_EQUAL((int)body::Mode::Sleep, (int)state.body.mode);
+  TEST_ASSERT_EQUAL_UINT32(valid, d.validFrames());
+  TEST_ASSERT_TRUE(d.discardedFrames() >= discarded + 50);
+  const protocol::Frame *t = lastOf(Link::Bridge, protocol::FrameType::Telemetry);
+  TEST_ASSERT_EQUAL((int)body::Mode::Sleep, t->telemetry.bodyMode);
+}
+
+// Spec controller-link "Older calibrator on USB": a version 4 calibrator's
+// commands, with the controller flag and a mode request, never take control
+// from the bridge.
+void test_version_4_calibrator_on_usb_cannot_take_control()
+{
+  walkOnBridge();
+  const protocol::Decoder &d = state.links[(int)Link::Usb].decoder;
+  const uint32_t discarded = d.discardedFrames();
+  usb().version = 4;
+  usb().active = true;
+  usb().connected = true;
+  board.logs.clear();
+  for (int i = 0; i < 50; i++)
+  {
+    if (i % 10 == 0)
+      request(usb(), (i / 10) % 2 ? RequestedMode::Stand : RequestedMode::Sleep);
+    tick();
+    TEST_ASSERT_TRUE(state.lastSource == link_receiver::Source::Bridge);
+  }
+  TEST_ASSERT_EQUAL((int)body::Mode::Walk, (int)state.body.mode);
+  // The robot keeps following the bridge.
+  request(bridge(), RequestedMode::Stand);
+  ticks(50);
+  TEST_ASSERT_EQUAL((int)body::Mode::Stand, (int)state.body.mode);
+  TEST_ASSERT_TRUE(state.lastSource == link_receiver::Source::Bridge);
+  TEST_ASSERT_FALSE(has(board.logs, "operator source:"));
+  TEST_ASSERT_EQUAL_UINT32(0, d.validFrames());
+  TEST_ASSERT_TRUE(d.discardedFrames() >= discarded + 100);
 }
 
 // --- text --------------------------------------------------------------------------
@@ -1373,7 +1593,7 @@ void test_simulation_flag_clear_with_bench_zero_and_set_in_simulation()
         telemetry++;
         TEST_ASSERT_EQUAL_HEX8(protocol::TELEMETRY_SIMULATED, f.frame.telemetry.flags & protocol::TELEMETRY_SIMULATED);
       }
-    TEST_ASSERT_EQUAL(4, telemetry);
+    TEST_ASSERT_EQUAL(10, telemetry);
   }
 }
 
@@ -1416,6 +1636,53 @@ void test_simulation_telemetry_reports_the_modelled_reading_and_output_on()
   TEST_ASSERT_TRUE(p->pose.flags & protocol::POSE_OUTPUTS_ON);
   TEST_ASSERT_EQUAL_UINT16(board.model().desiredUs[0], p->pose.joints[0].pulseUs);
   TEST_ASSERT_FALSE(board.on);
+}
+
+// Design D4: in simulation the window takes the modelled readings, and its
+// extremes bracket the point values as in live mode.
+void test_simulation_supply_window_brackets_the_modelled_readings()
+{
+  standInSimulation();
+  usb().translateY = 100;
+  request(usb(), RequestedMode::Walk);
+  board.frames[(int)Link::Usb].clear();
+  ticks(100);
+  int frames = 0;
+  for (const SentFrame &f : board.frames[(int)Link::Usb])
+  {
+    if (f.frame.type != protocol::FrameType::Telemetry)
+      continue;
+    frames++;
+    const protocol::Telemetry &t = f.frame.telemetry;
+    TEST_ASSERT_TRUE(t.windowMinVoltageMv <= t.voltageMv);
+    TEST_ASSERT_TRUE(t.windowMaxCurrentMa >= t.currentMa);
+    // The window is this tick's reading and the one before.
+    const protection::Reading &a = powerByTick[f.tick - 1];
+    const protection::Reading &b = powerByTick[f.tick];
+    TEST_ASSERT_UINT16_WITHIN(1, (uint16_t)lroundf(fminf(a.voltageV, b.voltageV) * 1000), t.windowMinVoltageMv);
+    TEST_ASSERT_UINT16_WITHIN(1, (uint16_t)lroundf(fmaxf(a.currentA, b.currentA) * 1000), t.windowMaxCurrentMa);
+  }
+  TEST_ASSERT_EQUAL(50, frames);
+}
+
+// Spec controller-link "Telemetry frames": in simulation the extremes are of
+// modelled readings only, even in the first window, which began live.
+void test_simulation_entry_restarts_the_supply_window()
+{
+  supply = USB_ONLY;
+  usb().active = true;
+  ticks(3);
+  while (state.telemetryTick != 1) // the next tick sends telemetry
+    tick();
+  enterSimulation();
+  tick();
+  const protocol::Frame *t = lastOf(Link::Usb, protocol::FrameType::Telemetry);
+  TEST_ASSERT_NOT_NULL(t);
+  TEST_ASSERT_EQUAL(board.tickNo, board.frames[(int)Link::Usb][board.frames[(int)Link::Usb].size() - 2].tick);
+  TEST_ASSERT_EQUAL_HEX8(protocol::TELEMETRY_SIMULATED, t->telemetry.flags & protocol::TELEMETRY_SIMULATED);
+  TEST_ASSERT_EQUAL_UINT16(6000, t->telemetry.voltageMv);
+  TEST_ASSERT_EQUAL_UINT16(t->telemetry.voltageMv, t->telemetry.windowMinVoltageMv);
+  TEST_ASSERT_EQUAL_UINT16(t->telemetry.currentMa, t->telemetry.windowMaxCurrentMa);
 }
 
 void test_simulation_supply_fault_latches_stops_the_body_and_survives_a_clear()
@@ -1504,12 +1771,12 @@ int main()
   RUN_TEST(test_banner_again_on_each_connect);
   RUN_TEST(test_banner_is_the_first_line_of_its_tick);
   RUN_TEST(test_banner_due_matches_the_banner);
-  RUN_TEST(test_diagnostics_on_both_links_on_their_own_tick);
+  RUN_TEST(test_diagnostics_on_both_links_after_telemetry);
   RUN_TEST(test_diagnostics_window_is_the_same_on_both_links);
   RUN_TEST(test_refusal_on_one_link_does_not_stop_the_other);
   RUN_TEST(test_diagnostics_after_both_links_refused_report_one_window);
   RUN_TEST(test_diagnostics_contents);
-  RUN_TEST(test_diagnostics_window_holds_the_five_previous_ticks);
+  RUN_TEST(test_diagnostics_window_holds_the_two_previous_ticks);
   RUN_TEST(test_diagnostics_report_the_budget_slowing_walking);
   RUN_TEST(test_backstop_holds_a_fast_command_back);
   RUN_TEST(test_backstop_is_reported_on_its_own_console_line);
@@ -1528,9 +1795,16 @@ int main()
   RUN_TEST(test_calibration_set_rejected_outside_calibrate);
   RUN_TEST(test_calibration_set_accepted_in_calibrate_and_applied_at_the_rate_limit);
   RUN_TEST(test_telemetry_reports_the_start_gait_before_the_body_starts);
-  RUN_TEST(test_telemetry_every_fifth_tick_on_both_links);
-  RUN_TEST(test_pose_on_both_links_two_ticks_after_telemetry);
+  RUN_TEST(test_telemetry_every_second_tick_on_both_links);
+  RUN_TEST(test_ten_ticks_carry_five_rounds_on_each_link);
+  RUN_TEST(test_pose_on_both_links_the_tick_after_telemetry);
   RUN_TEST(test_telemetry_reports_each_links_own_frame_counts);
+  RUN_TEST(test_supply_window_carries_the_peak_before_the_telemetry_tick);
+  RUN_TEST(test_supply_window_includes_the_telemetry_tick);
+  RUN_TEST(test_supply_window_refused_on_both_links_is_not_carried_on);
+  RUN_TEST(test_supply_window_clamps_to_16_bits);
+  RUN_TEST(test_version_4_commands_go_stale_and_the_body_sleeps);
+  RUN_TEST(test_version_4_calibrator_on_usb_cannot_take_control);
   RUN_TEST(test_reports_in_calibrate_at_one_hertz_and_none_otherwise);
   RUN_TEST(test_reports_after_sets_no_more_than_five_per_second);
   RUN_TEST(test_sequence_numbers_advance_only_for_sent_frames);
@@ -1547,6 +1821,8 @@ int main()
   RUN_TEST(test_simulation_flag_clear_with_bench_zero_and_set_in_simulation);
   RUN_TEST(test_simulation_accepts_the_modelled_supply_after_500_ms_and_waits_for_a_request);
   RUN_TEST(test_simulation_telemetry_reports_the_modelled_reading_and_output_on);
+  RUN_TEST(test_simulation_supply_window_brackets_the_modelled_readings);
+  RUN_TEST(test_simulation_entry_restarts_the_supply_window);
   RUN_TEST(test_simulation_supply_fault_latches_stops_the_body_and_survives_a_clear);
   RUN_TEST(test_simulation_status_line_and_log_lines);
   RUN_TEST(test_simulation_refusals_are_logged_once);

@@ -7,15 +7,16 @@
 //
 // Per tick, in this order:
 //   decode the bytes each link received, arbitrate (or take the serial keys)
+//   the power reading folded into the supply window (restarted on entering
+//   bench simulation)
 //   protection step with the power reading; inhibit output unless allowed
 //   the stale rule, then the supervisor: stop or (re)start the body
 //   calibration sets from both links (only in Calibrate with output allowed)
 //   applied calibration follows the requested table at the rate limit
 //   body step with the applied offsets; servo output
 //   status LEDs
-//   every fifth tick: telemetry on both links; two ticks later the pose, and
-//   four ticks later the diagnostics, on both links; calibration reports when
-//   due
+//   every second tick: telemetry and then the diagnostics, on both links; on
+//   the tick between, the pose, on both links; calibration reports when due
 //   once a second (or on request in --serial builds): the status line
 // Bench simulation (Inputs::bench) sets the telemetry flag, feeds protection's
 // simulation supply fault, overlays LED 5, names itself on the status line and
@@ -26,6 +27,7 @@
 // The adapter (firmware main.cpp, the virtual robot) reads the link bytes and
 // the power reading, calls tick(), and implements Hardware: the tick calls it
 // where the loop drives servo output, the LEDs, the links and debug text.
+#include <float.h>
 #include <stdint.h>
 #include "movement/body.h"
 #include "movement/joint_calibration.h"
@@ -44,15 +46,13 @@ namespace robot_tick
 constexpr uint32_t LOOP_PERIOD_MS = 20;
 // The status line, at most this often (unless asked for).
 constexpr uint32_t STATUS_PERIOD_MS = 1000;
-constexpr int TELEMETRY_EVERY_TICKS = 5; // 100 ms
+// Telemetry, then the diagnostics, on every link on tick 0 of this round; the
+// pose on every link on tick 1, so it never shares a tick's transmit buffer
+// with them.
+constexpr int TELEMETRY_EVERY_TICKS = 2; // 40 ms
 // Legs switched on per tick once servo output switches on, so the servos'
 // start surges do not coincide: legs 1-2, then 3-4, then 5-6.
 constexpr int SWITCH_ON_LEGS_PER_TICK = 2;
-// Pose frames, on every link, at the telemetry rate, two ticks after it, so
-// the two never share one tick's transmit buffer.
-constexpr int POSE_TICK = 2;
-// Diagnostics frames, on every link, likewise, four ticks after telemetry.
-constexpr int DIAGNOSTICS_TICK = 4;
 // Longest debug text line, including the newline.
 constexpr int MAX_LOG_LINE = 160;
 
@@ -203,12 +203,18 @@ struct RobotState
   // Diagnostics over the current telemetry window: the smallest motion
   // share, and the tick working times. A tick's working time is known only
   // in the next tick, so each tick adds the previous tick's time and motion
-  // share together, and a window covers the same five ticks for both.
+  // share together, and a window covers the same two ticks for both.
   float previousMotionShare = 1;
   float windowMotionShare = 1;
   uint32_t windowTickMaxUs = 0;
   uint32_t windowTickSumUs = 0;
   uint32_t windowTicks = 0;
+  // The supply window: the lowest voltage and the highest current of the
+  // power readings since the previous telemetry tick, that tick's included.
+  // Every tick folds its reading in, and each telemetry tick encodes the
+  // window and restarts it, whether or not a link took the frame.
+  float windowMinVoltageV = FLT_MAX;
+  float windowMaxCurrentA = -FLT_MAX;
 
   int telemetryTick = 0;
   uint32_t lastStatusMs = 0;

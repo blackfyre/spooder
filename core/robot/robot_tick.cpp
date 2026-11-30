@@ -208,7 +208,7 @@ static protocol::Diagnostics windowDiagnostics(RobotState &s, const protection::
 }
 
 // Sends @p d on every link, as sendPose does. The caller builds @p d once per
-// diagnostics tick (windowDiagnostics restarts the window), so both links
+// telemetry tick (windowDiagnostics restarts the window), so both links
 // carry the same window and a refused frame's window is not retried.
 static void sendDiagnostics(RobotState &s, const protocol::Diagnostics &d, Hardware &hw)
 {
@@ -234,6 +234,13 @@ static void sendTelemetry(RobotState &s, const protection::Reading &r, const pro
   t.faults = p.faults;
   t.voltageMv = clampU16(r.voltageV * 1000.0f);
   t.currentMa = clampU16(r.currentA * 1000.0f);
+  // The window holds this tick's reading too, so it brackets the point
+  // values. It restarts here, once, before either link's send: both links
+  // carry the same window, and a refused frame's window is not carried on.
+  t.windowMinVoltageMv = clampU16(s.windowMinVoltageV * 1000.0f);
+  t.windowMaxCurrentMa = clampU16(s.windowMaxCurrentA * 1000.0f);
+  s.windowMinVoltageV = FLT_MAX;
+  s.windowMaxCurrentA = -FLT_MAX;
   t.sensorsAvailable = 0; // filled by add-body-sensing
   t.flags = flags | s.bridgeFlags;
   t.gesture = gesture;
@@ -509,9 +516,20 @@ void tick(RobotState &s, const Inputs &in, uint32_t now, Hardware &hw)
   {
     s.supervisor.gate.waiting = true;
     s.supervisor.gate.requestSeqAtLatch = input.requestSeq;
+    // The supply window holds only modelled readings from here on, not the
+    // live ones before entry.
+    s.windowMinVoltageV = FLT_MAX;
+    s.windowMaxCurrentA = -FLT_MAX;
   }
 
   const protection::Reading &reading = in.power;
+  // The supply window takes the reading protection judges (in simulation,
+  // the modelled one). A build that sends no telemetry never restarts it; a
+  // minimum and a maximum cannot overflow.
+  if (reading.voltageV < s.windowMinVoltageV)
+    s.windowMinVoltageV = reading.voltageV;
+  if (reading.currentA > s.windowMaxCurrentA)
+    s.windowMaxCurrentA = reading.currentA;
   protection::Result prot = protection::step(s.protection, reading, now, input.clearFaults, input.emergencyStop,
                                              in.bench.supplyFault);
   hw.setInhibited(!prot.allowOutput);
@@ -589,11 +607,10 @@ void tick(RobotState &s, const Inputs &in, uint32_t now, Hardware &hw)
       uint8_t flags = input.telemetryFlags | (in.bench.simulated ? protocol::TELEMETRY_SIMULATED : 0) |
                       (running ? 0 : protocol::TELEMETRY_BODY_STOPPED);
       sendTelemetry(s, reading, prot, hw.servosOn(), flags, running ? body::playingGesture(s.body) : 0, hw);
-    }
-    if (s.telemetryTick == POSE_TICK)
-      sendPose(s, link_receiver::makePose(s.body, hw.servoPulses(), hw.servosOn()), hw);
-    if (s.telemetryTick == DIAGNOSTICS_TICK)
       sendDiagnostics(s, windowDiagnostics(s, prot), hw); // the window restarts once
+    }
+    else
+      sendPose(s, link_receiver::makePose(s.body, hw.servoPulses(), hw.servosOn()), hw);
 
     // In Calibrate, front-ends follow the table through these reports.
     bool calibrating = run.runBody && s.body.mode == body::Mode::Calibrate;
