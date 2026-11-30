@@ -1,0 +1,189 @@
+# Design
+
+## Context
+
+See proposal.md for the motivation. The behaviour is in `specs/bridge-sd-log/spec.md` and `specs/status-display/spec.md`.
+
+Observed in the code today (T-Display bridge, v1.0.0):
+
+- `firmware/bridge/main/link.cpp` runs one FreeRTOS task, priority 5 on `ARDUINO_RUNNING_CORE`, with a fixed 20 ms period (`xTaskDelayUntil`): sample the e-stop, `sendCommand` (encode, `Serial1.write`), `sendCalibration` in setup mode, then `receive`, which drains the UART and, for each frame the decoder accepts, hands it to the rest of the bridge. `Decoder::frameBytes()`/`frameLength()` already give the raw bytes of each accepted frame; WiFi drive's relay (`relay_queue`) copies them under the link spinlock and never waits, dropping and counting when full. The bridge log follows the same pattern.
+- The UDP task (priority 2) and the screen task (priority 1) share the link task's core in WiFi drive; Bluetooth's stack is on core 0.
+- `core/` includes only `<math.h>`, `<stdint.h>` and `<stdio.h>`; FreeRTOS, ESP-IDF and the file system stay in `firmware/bridge/main/`.
+- The bridge's clock is never set: the T-Display has no real-time clock, and the Waveshare 3.5 board's PCF85063 is unused by `waveshare-bridge` (see Open Questions).
+
+What this change takes from the changes it depends on. `waveshare-bridge` and `handheld-session-log` appeared under `openspec/changes/` while this change was written, with proposals and spec deltas but no design or tasks yet; what they do not settle is marked as assumed.
+
+- `waveshare-bridge` (being retargeted to the **Waveshare ESP32-S3-Touch-LCD-3.5**): ESP32-S3R8 with 8 MB PSRAM and 16 MB flash, a pinned plain ESP-IDF + Arduino build, the robot link on UART1 GPIO17 (TX) / GPIO18 (RX) on header J8, Bluetooth drive and the GPIO35 e-stop gone, WiFi drive and setup mode the only boot paths, the ST7796 panel (320x480, used landscape), and the board bring-up it owns: the I2C bus on GPIO7 (SCL) / GPIO8 (SDA) shared by the AXP2101 PMIC, the TCA9554 expander (address 0x20; EXIO1 is the LCD reset), touch, RTC and IMU. The TF slot is left for this change. Assumed: a header on every page and a link page after the new layout, the link task keeping its 20 ms period and priority, and access to the I2C bus and expander for this change's card detect.
+- **The 3.5 board's TF slot** (Rev 2.0 schematic, `sch_v2.pdf` in the coordinator's notes, and Waveshare's examples `examples/esp-idf/*/components/esp_port/esp_sdcard_port.cpp` and `examples/arduino/examples/07_sd_card_test`): a 1-bit SD bus, CLK GPIO11, CMD GPIO10, D0 GPIO9, with 10 kΩ pull-ups on the board; the slot's D3 line is pulled up and not wired to a GPIO, so SPI mode is not possible. GPIO9/10/11 also appear on header J8 (pins 14, 12, 10, the schematic's ESP_MISO, ESP_MOSI and ESP_SCLK) and must stay unconnected there; they are not strapping pins and do not collide with the link (GPIO17/18), the LCD (GPIO1, 3, 5, 6), I2C (GPIO7/8) or BOOT (GPIO0). Card detect: on V2 the slot's CD contact (SD_CD, 10 kΩ pull-up R62) reaches TCA9554 EXIO3 through a 0 Ω option R60 whose other position is the IMU's INT1; which position is fitted, and the signal's polarity, are read from this schematic and not yet confirmed on a board. Waveshare's examples do not read card detect. V1 has no card detect. The shop does not say which revision ships.
+- `handheld-session-log` (its final `session-log` spec and design): the `splog` format version 1. A header (`SPLG`, format version, writer with 2 the bridge, link protocol version, flags, 32-bit session counter, 64-bit wall-clock start or 0, build identity, CRC); records of kind (8 bits), payload length (16 bits, at most 1024), time in milliseconds since the header (32 bits), payload and CRC: 9 bytes around each payload. Kinds 1 robot frame and 2 sent frame (any frame type), raw; 3 handheld link quality; 4 event, codes 8 (records dropped) and 9 (log end) every writer's, 1 to 7 and 10 to 127 the handheld's, 128 to 255 the bridge's. New kinds and codes do not change the version. The reader stops at a torn tail and skips unknown kinds; `spooder-log` converts to CSV, sent frames by type (command, calibration set); the fixture is `test/golden/session_log.txt`, which `bridge-sd-log`'s C++ writer also tests against. Handheld files are `Spooder/logs/handheld-NNNNNN.splog`, flushed and synced every 2 s.
+- `telemetry-v5`: robot frames in 25 Hz rounds, 187 B per round (pose on one tick; telemetry and diagnostics on the other). The budget (D6) uses these rates; with protocol 4 the rates are lower and the budget holds with more room.
+
+## Goals / Non-Goals
+
+**Goals:**
+- A complete record of the wired link, both directions, at full rate, readable by the handheld log's decoder and converter.
+- No effect on command frames, whatever the card does.
+- No user action needed beyond inserting a FAT32 card; no alarm without one.
+
+**Non-Goals:**
+- Logging the handheld's datagrams, the WiFi network, or bytes the decoder rejected (only its counts).
+- Real dates and times on files, or setting the bridge's clock from the handheld.
+- Reading, deleting or managing logs from the bridge (screen, portal or link); the card is read on a computer.
+- Aligning the bridge's and the handheld's logs of one session in the converter.
+- exFAT cards (see Open Questions).
+
+## Decisions
+
+### D1. The link task records; a writer task writes
+
+```mermaid
+flowchart LR
+  subgraph link["link task (prio 5, 20 ms)"]
+    S[sendCommand / sendCalibration] -->|frame sent| P
+    R[receive: accepted frame bytes] -->|frame received| P
+    C[decoder counts, 1 s, on change] --> P
+    P["session_log producer (core):<br/>encode splog record, pending drops first"]
+  end
+  P -->|"send, 0 ticks wait"| MB[(message buffer<br/>32 KiB, internal RAM)]
+  MB --> W
+  subgraph writer["SD writer task (prio 1)"]
+    W[staging block 4 KiB] -->|"write ≥4 KiB or 1 s"| F[(FAT file on card)]
+    W -->|"sync every 2 s"| F
+  end
+  W --> V[log view: state, session, size, drops]
+  V --> D[screen: header mark, link page line]
+```
+
+The link task encodes each record (a frame of at most 135 B plus the record header) and sends it to a FreeRTOS message buffer with a zero timeout. A message buffer is the platform's own variable-length queue, safe for one writing task and one reading task without a further lock, and its send never waits with a zero timeout. Every record comes from the link task (frames sent, frames received, decoder counts), so it is the single writer; the writer task is the single reader. The writer task's own records (file start, end) go straight into its staging block, never through the buffer.
+
+Records are queued only while a file is open (an atomic flag the writer sets after the header and clears before it stops), so nothing is encoded, queued or counted as dropped without a card.
+
+Alternatives: `relay_queue`'s fixed ring of 135-byte entries (an existing pattern, but fixed-size entries waste most of 32 KiB on 21-byte command frames, and the ring is tied to handheld sessions); writing to the file from the link task (a card stall would stop command frames); a ring in `core/` (new code for what the platform already provides).
+
+### D2. Drops are counted and written in place
+
+The producer in `core/session_log` keeps a pending drop count. When the buffer refuses a record, the count rises. Before the next record, if the count is above zero, the producer first sends a dropped-records record carrying the count; only when that succeeds is the count cleared and the record sent. So the gap is marked exactly where it happened, in time order, and a drop record is never itself lost silently: if it is refused, the count keeps growing. The view's total drops since the file started is a separate counter for the screen. The producer is hardware-free (it takes the send as a function), so host tests drive refusals directly.
+
+### D3. Card access: SDMMC 1-bit, FAT through FatFS; card detect where the board has it, probing otherwise
+
+The TF slot is wired as a 1-bit SD bus (Context), so the bridge uses the ESP32-S3's SDMMC host in 1-bit mode through the GPIO matrix on GPIO11 (CLK), GPIO10 (CMD) and GPIO9 (D0), as Waveshare's own examples do. The SDMMC host is a peripheral of its own, so it shares no bus with the display's SPI. ESP-IDF's `esp_vfs_fat_sdmmc_mount` mounts the card with `format_if_mount_failed = false` (the bridge never formats a card); file writes and syncs use FatFS's own calls on that volume, so a short write (card full) and an error are told apart. There is no SPI-mode fallback: the slot's D3 is not on a GPIO.
+
+**Probing (every board, and the default).** Without card detect the writer task probes:
+
+- **No card:** initialise the card every 1 s. A probe without a card fails at its first command; host tests do not cover this, the on-board tasks time it.
+- **Recording:** writes happen at least every 1 s (D5); a removed card makes a write or sync fail.
+- **Full, error or names used up:** ask the card for its status every 1 s; when it no longer answers, it was removed.
+
+**Card detect (V2, when enabled).** A build setting (`SD_CARD_DETECT`, off by default, beside the board's other pin constants) enables reading the slot's CD contact through TCA9554 EXIO3 every 250 ms from the writer task, over the I2C bus and expander handle that `waveshare-bridge`'s bring-up owns (ESP-IDF's I2C master driver serialises access to a bus; the writer only reads the input register and never writes the expander's output or direction registers, which the bring-up owns for the LCD reset). With it enabled, "no card" stops probing altogether, "card" probes at once, and a change to "no card" while recording ends the file at once instead of waiting for a write to fail. The probe stays the fallback: a failed I2C read counts as "unknown" and the writer probes as above.
+
+It is a build setting rather than detected at run time because V1 cannot be told from V2 in firmware: on V1 EXIO3 has no CD contact, and the expander's input would read a constant level, which with card detect enabled would look like a card never inserted (or always inserted). The on-board tasks find which revision ships, the R60 position and the polarity, and enable the setting only for a confirmed V2 (task 6.1).
+
+The mount does not count free space (on a large FAT32 card a free-cluster count can scan the whole FAT for many seconds); a full card is found by the short write.
+
+The spec's 5 s bounds for insertion and removal hold with probing alone: a 1 s probe, the mount and folder scan, and the driver's command and data timeouts on a pulled card, which this design has not measured. The on-board tasks measure them, and the driver's timeouts are set so that removal is noticed within the bound. Card detect only shortens these times.
+
+Alternatives: card detect always on (wrong on V1, and unconfirmed on V2); detecting the revision at run time from the expander (no reliable signature); SDSPI (not possible: D3 is not wired to a GPIO).
+
+### D4. The format: `splog`, writer 2, with the bridge's records added
+
+The bridge writes `splog` version 1 as the `session-log` capability defines it:
+
+| Bridge need | In `session-log` | This change |
+|---|---|---|
+| Header: writer, protocol version, session number, build identity | yes (writer 2, the session counter, wall-clock start 0 with its flag clear) | — |
+| Robot frame received, raw | kind 1 | — |
+| Command frame sent, raw | kind 2, sent frame | — |
+| Calibration set sent, raw (setup mode) | kind 2, sent frame (any frame type) | — |
+| Decoder accepted and rejected counts | no: kind 3 is the handheld's link quality | kind 6, bridge link counts |
+| Boot mode and time since power-up | no header field | event 128, bridge log started, first record of every file |
+| Records dropped | event 8, every writer's | — |
+| End of file | event 9, every writer's | — |
+
+The additions are in this change's `session-log` delta (spec: Bridge records); `session-log` allows new kinds and codes without a version change, and its reader already skips kinds it does not know, so a reader without this change still reads a bridge log's frames.
+
+Record times are milliseconds since the header (32 bits; a file of at most 64 MiB lasts about 2.6 h at D6's rate, far from the wrap). A received frame carries the time of the link poll that decoded it, so its resolution is the 20 ms poll, not the byte's arrival; the spec says so. Rolling to a new file (64 MiB) writes a new header and a new event 128, so each file stands alone.
+
+The C++ encoder lives in `core/session_log` and uses the link protocol's CRC from `core/protocol`. The fixture `test/golden/session_log_bridge.txt` follows `session_log.txt`'s convention; the C++ encoder must reproduce it byte for byte and the Go reader must read it.
+
+### D5. Flush policy: 4 KiB blocks, written at least every 1 s, synced every 2 s
+
+The writer drains the message buffer into a 4 KiB staging block (internal, DMA-capable RAM) and writes it when full or 1 s after the last write, whichever comes first, then syncs the file (FatFS `f_sync`: data, FAT and directory entry with its size) at least every 2 s. A power cut so loses at most the 2 s since the last sync. Whole 4 KiB writes keep FatFS on full sectors; the 1 s partial write costs a read-modify-write of one sector at most.
+
+Alternatives: sync after every write (twice the metadata writes for 1 s less loss); sync every 10 s (fewer writes, 10 s lost). 2 s matches the brief's "loses seconds, not the file" for the pak. Card wear from a sync every 2 s (about 1,800 directory and FAT sector updates an hour) is within what an SD card's wear levelling absorbs; it is not measured here.
+
+### D6. Budget
+
+Per second, with `telemetry-v5`:
+
+| Stream | Records/s | Bytes/s (frames) |
+|---|---|---|
+| Robot frames (pose, telemetry, diagnostics; 25 rounds) | 75 | 4,675 |
+| Command frames (21 B, every 20 ms) | 50 | 1,050 |
+| Record framing (9 B each: kind, length, time, CRC) | — | about 1,130 |
+| Decoder counts (at most 1/s) | ≤ 1 | about 20 |
+| **Total** | **about 126** | **about 6.9 kB/s, about 25 MB/h** |
+
+Setup mode adds at most one calibration set (16 B) per 20 ms and calibration reports (135 B) when the robot sends them.
+
+- **Link task:** about 126 encodes (a CRC over at most about 150 B) and buffer sends a second, each a copy of at most about 150 B inside the buffer's short critical section, against a 20 ms period: negligible, and never a wait. The figure matches `handheld-session-log`'s 25 MB an hour.
+- **Card:** 6.9 kB/s is well under 1 % of a 1-bit SDMMC bus at 20 MHz (about 2 MB/s) and of any card's sequential write speed. The risk is latency, not throughput: a card can hold a write busy for hundreds of milliseconds (garbage collection, FAT cluster allocation). The 32 KiB buffer holds about 4.7 s of records, so a 1 s stall (spec scenario) drops nothing.
+- **Writer task:** priority 1, on the core away from the link task (core 0 on the S3 with WiFi; the final placement follows `waveshare-bridge`'s task layout). The SDMMC driver blocks on a semaphore while its DMA runs, so the task yields during card waits; the link (5), the UDP task (2) and WiFi's own tasks preempt it. It never takes the link spinlock.
+- **Memory:** 32 KiB buffer, 4 KiB staging, FatFS's per-volume and per-file windows (about 1 KiB each), the task stack (4 KiB): about 42 KiB of internal RAM. Flash: the FAT and SDMMC code, tens of kilobytes against 16 MB.
+
+### D7. States
+
+```mermaid
+stateDiagram-v2
+  [*] --> NoCard
+  NoCard --> NoCard: probe fails (every 1 s), or card detect says no card
+  NoCard --> Recording: probe, mount, scan, open, header
+  NoCard --> CardError: mount fails (not FAT16/32)
+  NoCard --> NamesUsedUp: no session number left
+  Recording --> Recording: size limit: end record, next file
+  Recording --> Full: short write (no space): sync, close
+  Recording --> NoCard: write or sync fails and card gone, or card detect says no card
+  Recording --> CardError: write or sync fails, card answers
+  Full --> NoCard: card no longer answers
+  CardError --> NoCard: card no longer answers
+  NamesUsedUp --> NoCard: card no longer answers
+```
+
+The state machine and its timing (probe every 1 s, the card detect input when enabled with its unknown value, write at 4 KiB or 1 s, sync at 2 s, the size limit) are hardware-free in `core/session_log`, driven by the writer task with the card's results, the card detect reading and the time, and host-tested with a fake card: refused probe, failing mount, short write, failing write with the card present or absent, card detect changes and failed reads, the size limit. After a write error the writer closes the file without waiting for success, unmounts and probes once: a card that still answers is in error (and is not retried until removed, so a failing card cannot spawn a file per second); one that does not was removed.
+
+### D8. Names: highest on the card, plus one
+
+Files go in `Spooder/logs/` (created if missing), named `bridge-NNNNNN.splog`, as the handheld names its own `handheld-NNNNNN.splog`, so the converter and the user see one scheme. These are long names, so FatFS's long-name support is enabled (`CONFIG_FATFS_LFN_HEAP`, names up to 255 characters, buffer on the heap); FAT matches names without regard to case, so `Spooder` and `SPOODER` are one folder. At each new file the writer lists the folder, takes the highest number among names that match `bridge-` plus six digits plus `.splog` exactly (ignoring case), and opens the next one with create-new (fail if it exists), so an existing file is never overwritten. Number 999999 taken means names used up. The name rule (parse, next number, format) is hardware-free and host-tested.
+
+Alternatives: 8.3 names without long-name support (smaller, but a name scheme of its own beside the handheld's); an NVS counter on the bridge (keeps numbers rising across cards, but a card from elsewhere could already hold that number, and it writes flash every session); FAT timestamps (the clock is not set: files get FatFS's fixed early date, left as is).
+
+### D9. The screen
+
+`status_screen::Inputs` gains the log's view (state, session number, file size, drops since the file started). The header carries `REC` while recording and nothing otherwise; the link page carries one line (`SD NONE` muted; `SD 000013 2.4M` good; `SD FULL`, `SD ERROR`, `SD NAMES USED`, or `SD 000013 DROP 25` warn). The status strip never carries the log, so the log can never cut a fault from it. Exact positions follow `waveshare-bridge`'s layout for the 3.5 board's landscape panel; `tools/bridge-screenshots` gains the recording and full-card views.
+
+## Risks / Trade-offs
+
+- [A pulled card's driver timeouts may exceed the 5 s removal bound] → Set the SDMMC command and data timeouts explicitly; measure on the board (task 6).
+- [Hot insertion can dip the 3.3 V rail and reset the ESP32-S3] → On-board task inserts and removes a card repeatedly while driving; if it resets, document "insert before power-up" and surface the spec conflict.
+- [A worn or counterfeit card stalls writes for longer than the buffer holds] → Drops are counted, written in place and shown; command frames are unaffected by construction (zero-wait send).
+- [Times have 20 ms resolution for received frames] → Stated in the spec; enough for 25 Hz rounds. Finer stamps would need the UART driver's events, out of scope.
+- [FAT corruption on a power cut mid-sync] → FAT's two copies and the 2 s sync bound the damage to the open file's tail; a card that no longer mounts shows a card error and is never formatted by the bridge.
+- [Two logs of one session (bridge and pak) have unrelated clocks] → Both carry the robot's raw frames with their sequence numbers, which a later converter could align; out of scope here.
+
+## Migration Plan
+
+No migration: a new feature on the new bridge board, off without a card. No protocol change, so the robot is not reflashed. Rollback is the previous bridge build; cards keep their files.
+
+## Sequencing
+
+- **After `waveshare-bridge` is applied:** the board, the S3 build environment and its `sdkconfig.defaults`, the boot paths without Bluetooth drive, and the screen layout this change draws into.
+- **After `handheld-session-log` is archived:** this change's `session-log` delta adds to the capability it creates, and the reader, converter and fixture convention it extends must exist. `handheld-session-log` itself says it is archived before this one.
+- **`telemetry-v5`:** not a dependency; the budget uses its rates.
+- **`status-display`:** this change only adds a requirement, so it does not conflict with the unarchived deltas that modify `Status content` and `Link page` (`add-wifi-drive`, `relay-pose-diagnostics`), but `waveshare-bridge` will reshape those pages; the header and link page this change names must still exist after it.
+
+## Open Questions
+
+- **Board revision and card detect:** which revision ships (V1 or V2, on the back label), and on V2 the fitted position of R60 (EXIO3 to SD_CD or to the IMU's INT1) and the CD polarity. Until confirmed, `SD_CARD_DETECT` stays off and probing alone meets the spec (task 6.1).
+- **exFAT:** cards above 32 GB ship as exFAT, which this design treats as a card error. Whether the pinned ESP-IDF's FatFS can enable exFAT, and whether it is worth it, can be decided later; until then the docs tell users to use a FAT32 card of 32 GB or less.
+- **Driver timeouts and probe cost** on the board (D3), within the spec's 5 s bounds.
+- **Writer core and priority:** final placement follows `waveshare-bridge`'s task layout for the 3.5 board, which is not written yet (D6).
+- **The board's RTC:** the 3.5 board has a PCF85063 on the shared I2C bus (backup from the AXP2101's VBACKUP), which `waveshare-bridge` leaves unused; whether it keeps time without a battery fitted is not known. Session numbers do not depend on it. Setting the bridge's clock (for the header's wall-clock start and file dates), for example from the handheld, would be a later change.
