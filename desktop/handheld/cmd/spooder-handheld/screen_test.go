@@ -17,6 +17,7 @@ import (
 	"github.com/blackfyre/spooder/desktop/handheld/internal/settings"
 	"github.com/blackfyre/spooder/desktop/handheld/internal/supplyband"
 	"github.com/blackfyre/spooder/desktop/internal/legview"
+	"github.com/blackfyre/spooder/desktop/internal/session"
 )
 
 func testFonts(t *testing.T) *fontSet {
@@ -80,7 +81,7 @@ func TestLayoutFitsTheDevice(t *testing.T) {
 
 	// The robot panel's gait, gesture and source.
 	rcW := l.cellW(inner, robotCols)
-	for _, cl := range robotCells(app.Robot{Have: true, Gait: "Tripod", Gesture: "say hi", Source: "conflict"}, colText) {
+	for _, cl := range robotCells(app.Robot{Have: true, Gait: "Tripod", Gesture: "say hi", Source: "conflict", BatteryMeasured: true, BatteryMv: 65535}, colText) {
 		if w := textWidth(f.value, cl.value); w > rcW {
 			t.Errorf("robot value %q is %d wide, cell %d", cl.value, w, rcW)
 		}
@@ -126,7 +127,7 @@ func TestLayoutFitsTheDevice(t *testing.T) {
 		t.Errorf("driving view well %d×%d, cells %d wide", wellW, wellH, sideW)
 	}
 	vcW := l.cellW(sideW, viewCols)
-	vcs := driveViewCells(app.Robot{Have: true, Body: "Calibrate", Gait: "Tripod", Gesture: "say hi", OutputsOn: true, Simulated: true, VoltageMv: 65535}, colText)
+	vcs := driveViewCells(app.Robot{Have: true, Body: "Calibrate", Gait: "Tripod", Gesture: "say hi", OutputsOn: true, Simulated: true, VoltageMv: 65535, BatteryMeasured: true, BatteryMv: 65535}, colText)
 	// The cells' rows and a row of fault chips fit the panel.
 	if bottom, need := l.bodyBottom-l.gap(panelPad), l.bodyY+l.gap(panelPad)+l.microH+l.gap(kickerGap)+
 		int32((len(vcs)+viewCols-1)/viewCols)*(l.cellH()+l.gap(cellGap))+l.microH+l.gap(labelGap)+l.gap(2)+l.gap(chipHeight); need > bottom {
@@ -142,9 +143,15 @@ func TestLayoutFitsTheDevice(t *testing.T) {
 		}
 	}
 
+	// The low-battery fault's chip, the longest fault name, fits the
+	// driving view's column and the robot panel whole.
+	if w := s.chipWidth(strings.ToUpper("low battery: unplug the battery"), false); w > sideW || w > inner {
+		t.Errorf("the low-battery fault chip is %d wide, the driving view's column %d, the robot panel %d", w, sideW, inner)
+	}
+
 	// The header's chips and the title share the width, with the widest
-	// link chip.
-	chips := s.chipWidth("SOUND OFF", false) + s.chipWidth("SIM", false) + s.chipWidth("LOG", true) + s.chipWidth("OFF NETWORK", true) + s.chipWidth("-100 DBM", true) + s.chipWidth("E-STOP OFF", false) + 5*l.gap(10)
+	// link chip and battery chip.
+	chips := s.chipWidth(batteryFlatChip, false) + s.chipWidth("SOUND OFF", false) + s.chipWidth("SIM", false) + s.chipWidth("LOG", true) + s.chipWidth("OFF NETWORK", true) + s.chipWidth("-100 DBM", true) + s.chipWidth("E-STOP OFF", false) + 6*l.gap(10)
 	if title := textWidth(f.title, "Spooder."); l.left+title+l.gap(20) > l.w-l.gap(margin)-chips {
 		t.Errorf("the title (%d) and the chips (%d) overlap", title, chips)
 	}
@@ -259,6 +266,38 @@ func TestRobotNoticeOffNetwork(t *testing.T) {
 	sc.Link = app.LinkView{OffNetwork: true, Network: "spooder-drive-1a2b", NowOn: "Home WiFi"}
 	if got := robotNotice(sc); !strings.Contains(got, "spooder-drive-1a2b") || !strings.Contains(got, "NOTHING SENT") {
 		t.Fatalf("off the network: %q, want spooder-drive-1a2b and NOTHING SENT", got)
+	}
+}
+
+// The battery state on the screen (design D8 of low-battery-shutdown): the
+// header's chip, drawn on both pages, and the battery cell on each page.
+func TestBatteryChipAndCell(t *testing.T) {
+	for _, c := range []struct {
+		name      string
+		rb        app.Robot
+		chip      string
+		face      sdl.Color
+		value     string
+		cellColor sdl.Color
+	}{
+		{"no telemetry", app.Robot{}, "", sdl.Color{}, "—", colText},
+		{"ok", app.Robot{Have: true, Battery: session.BatteryOK, BatteryMeasured: true, BatteryMv: 8200}, "", sdl.Color{}, "8.20 V", colText},
+		{"off", app.Robot{Have: true, Battery: session.BatteryOff}, "BATT OFF", colChip, "Off", colText},
+		{"low", app.Robot{Have: true, Battery: session.BatteryLow, BatteryMeasured: true, BatteryMv: 7100}, "BATTERY LOW - CHARGE IT", colWarn, "7.10 V", colWarn},
+		{"flat", app.Robot{Have: true, Battery: session.BatteryFlat, BatteryMeasured: true, BatteryMv: 6980}, "BATTERY FLAT - UNPLUG IT", colAccent, "6.98 V", colAccentTxt},
+		{"flat, measurement lost", app.Robot{Have: true, Battery: session.BatteryFlat}, "BATTERY FLAT - UNPLUG IT", colAccent, "—", colAccentTxt},
+		{"low, stale", app.Robot{Have: true, Stale: true, Battery: session.BatteryLow, BatteryMeasured: true, BatteryMv: 7100}, "BATTERY LOW - CHARGE IT", colWarn, "7.10 V", colText},
+	} {
+		text, face, _, ok := batteryChip(c.rb)
+		if ok != (c.chip != "") || text != c.chip || (ok && face != c.face) {
+			t.Errorf("%s: chip %q (%v, shown %v), want %q (%v)", c.name, text, face, ok, c.chip, c.face)
+		}
+		for page, cs := range map[string][]cell{"robot panel": robotCells(c.rb, colText), "driving view": driveViewCells(c.rb, colText)} {
+			cl := cs[len(cs)-1]
+			if cl.label != "BATTERY" || cl.value != c.value || cl.colour != c.cellColor {
+				t.Errorf("%s, %s: cell %+v, want BATTERY %q in %v", c.name, page, cl, c.value, c.cellColor)
+			}
+		}
 	}
 }
 

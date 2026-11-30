@@ -161,6 +161,36 @@ func batteryText(t protocol.Telemetry) string {
 	return voltsText(t.BatteryMv)
 }
 
+// The battery banners (design D8 of low-battery-shutdown): the alarm while
+// the low-battery fault is latched, the warning while only the flag is set.
+// Each holds in every body state the banner is shown in: the alarm from the
+// fault's latch, while the body still folds, and the warning whether the
+// body runs or its start was refused.
+const (
+	batteryFlatTitle = "Battery flat"
+	batteryFlatBody  = "Battery flat: unplug the battery. The low-battery fault makes the robot sit down and switch its servos off; charge the pack before driving again."
+	batteryLowTitle  = "Battery low"
+	batteryLowBody   = "Battery low: charge the battery. A running body keeps going, but the robot refuses a new start until the pack is charged."
+)
+
+// batteryOffText is the battery cell's state without a measurement.
+const batteryOffText = "Battery protection off"
+
+// batteryStateText is the battery cell's second line: the battery state.
+func batteryStateText(b session.Battery) string {
+	switch b {
+	case session.BatteryOff:
+		return batteryOffText
+	case session.BatteryOK:
+		return "protection on"
+	case session.BatteryLow:
+		return "low: charge it"
+	case session.BatteryFlat:
+		return "flat: unplug it"
+	}
+	return ""
+}
+
 // simulated reports whether the latest telemetry has the bench simulation
 // flag: the robot models its servos and supply, and no servo moves.
 func simulated(snap session.Snapshot) bool {

@@ -13,6 +13,7 @@ import (
 	"github.com/blackfyre/spooder/desktop/handheld/internal/padmap"
 	"github.com/blackfyre/spooder/desktop/handheld/internal/recorder"
 	"github.com/blackfyre/spooder/desktop/handheld/internal/supplyband"
+	"github.com/blackfyre/spooder/desktop/internal/session"
 	"github.com/blackfyre/spooder/desktop/internal/ui/fonts/files"
 )
 
@@ -647,6 +648,11 @@ func (s *screen) header(sc app.Screen) {
 		}
 		chips[logAt].text = s.fitChip(chips[logAt].text, true, room)
 	}
+	if text, face, fg, ok := batteryChip(sc.Robot); ok {
+		// The battery state, on both pages: the flat battery and the
+		// warning with what to do, or protection off.
+		chips = append([]chipSpec{{text, face, fg, nil}}, chips...)
+	}
 	x := l.w - l.gap(margin)
 	for i := len(chips) - 1; i >= 0; i-- {
 		c := chips[i]
@@ -808,6 +814,57 @@ func (s *screen) robot(rb app.Robot, notice string) {
 	}
 }
 
+// The header's battery chips (design D8 of low-battery-shutdown).
+const (
+	batteryFlatChip = "BATTERY FLAT - UNPLUG IT"
+	batteryLowChip  = "BATTERY LOW - CHARGE IT"
+	batteryOffChip  = "BATT OFF"
+)
+
+// batteryChip is the header's battery chip, on both pages, from telemetry
+// taken: the flat battery in the fault colour (the orange: the palette has
+// no red), the warning in the warning colour, protection off muted; none
+// with the battery ok or no telemetry yet.
+func batteryChip(rb app.Robot) (text string, face, fg sdl.Color, ok bool) {
+	if !rb.Have {
+		return "", sdl.Color{}, sdl.Color{}, false
+	}
+	switch rb.Battery {
+	case session.BatteryFlat:
+		return batteryFlatChip, colAccent, colOnAccent, true
+	case session.BatteryLow:
+		return batteryLowChip, colWarn, colOnStatus, true
+	case session.BatteryOff:
+		return batteryOffChip, colChip, colMuted, true
+	}
+	return "", sdl.Color{}, sdl.Color{}, false
+}
+
+// batteryCell is the pack voltage as a cell, in the battery state's colour:
+// the orange text tone while flat, the warning tone while low; Off without a
+// measurement (the header's chip says protection is off).
+func batteryCell(rb app.Robot, val sdl.Color) cell {
+	if !rb.Have {
+		return cell{"BATTERY", "—", val, false, nil}
+	}
+	value, mono := "Off", false
+	if rb.BatteryMeasured {
+		value, mono = fmt.Sprintf("%.2f V", float64(rb.BatteryMv)/1000), true
+	} else if rb.Battery != session.BatteryOff {
+		value = "—"
+	}
+	c := val
+	if !rb.Stale {
+		switch rb.Battery {
+		case session.BatteryFlat:
+			c = colAccentTxt
+		case session.BatteryLow:
+			c = colWarn
+		}
+	}
+	return cell{"BATTERY", value, c, mono, nil}
+}
+
 // robotNotice is the robot panel's notice: off the network the run started
 // on, the network to rejoin (handheld-network-check), in place of any other.
 func robotNotice(sc app.Screen) string {
@@ -938,11 +995,11 @@ func (s *screen) leaveBanner(sc app.Screen) {
 }
 
 // robotCols is the robot panel's cells across.
-const robotCols = 3
+const robotCols = 4
 
-// robotCells is the robot panel's gait, gesture and source in control. A
-// source other than the bridge shows in the warning tone: the robot takes a
-// fault clear only from the source in control.
+// robotCells is the robot panel's gait, gesture, source in control and
+// battery. A source other than the bridge shows in the warning tone: the
+// robot takes a fault clear only from the source in control.
 func robotCells(rb app.Robot, val sdl.Color) []cell {
 	gesture, gait, source, sc := "None", "—", "—", val
 	if rb.Have {
@@ -955,7 +1012,7 @@ func robotCells(rb app.Robot, val sdl.Color) []cell {
 			sc = colWarn
 		}
 	}
-	return []cell{{"GAIT", gait, val, false, nil}, {"GESTURE", gesture, val, false, nil}, {"SOURCE", source, sc, false, nil}}
+	return []cell{{"GAIT", gait, val, false, nil}, {"GESTURE", gesture, val, false, nil}, {"SOURCE", source, sc, false, nil}, batteryCell(rb, val)}
 }
 
 func sourceName(s string) string {

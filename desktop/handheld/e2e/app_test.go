@@ -10,6 +10,7 @@ import (
 
 	"github.com/blackfyre/spooder/desktop/handheld/internal/app"
 	"github.com/blackfyre/spooder/desktop/handheld/internal/padmap"
+	"github.com/blackfyre/spooder/desktop/internal/session"
 )
 
 // Pak is the handheld's run loop as cmd/spooder-handheld starts it, without
@@ -210,4 +211,93 @@ func TestPakEmergencyStopAndFaultClear(t *testing.T) {
 	time.Sleep(800 * time.Millisecond)
 	p.S.App.SetControls(padmap.Controls{})
 	b.waitFaults("clear the e-stop", func(f uint64) bool { return f&estopFault == 0 }, 2*time.Second)
+}
+
+// waitScreen waits until the handheld's screen model satisfies cond.
+func (p *Pak) waitScreen(what string, timeout time.Duration, cond func(app.Screen) bool) app.Screen {
+	p.t.Helper()
+	deadline := time.Now().Add(timeout)
+	for {
+		sc := p.S.App.Screen(time.Now())
+		if !sc.Robot.Stale && cond(sc) {
+			return sc
+		}
+		if time.Now().After(deadline) {
+			p.t.Fatalf("timed out waiting for %s; robot %+v", what, sc.Robot)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// Spec handheld-controller, Battery state on the handheld, through the
+// virtual bridge: with the pack at 7.1 V from the start a Walk request does
+// not start the body and the screen shows the battery low (the warning
+// telling the operator to charge); after 8.0 V the warning ends and a new
+// request starts the body. Walking, 7.1 V shows the warning with the body
+// still walking, 6.9 V the flat battery with the fault named and the body
+// asleep; 8.0 V and the fault clear (Select + Y held) recover. The screen's
+// texts and colours for these states are tested in cmd/spooder-handheld.
+func TestPakLowBatteryWarningAndShutdown(t *testing.T) {
+	b := StartBridge(t)
+	if _, err := b.Do("battery 7.1"); err != nil {
+		t.Fatal(err)
+	}
+	p := StartPak(t, b)
+	b.WaitSessions(1, 2*time.Second)
+	time.Sleep(200 * time.Millisecond) // Begin masks controls held at the start
+
+	p.Tap(padmap.HandY)     // Sleep -> Stand
+	p.Tap(padmap.HandStart) // Stand -> Walk
+	if sc := p.S.App.Screen(time.Now()); sc.Requested.Mode != "Walk" {
+		t.Fatalf("requesting %q, want Walk", sc.Requested.Mode)
+	}
+	p.waitScreen("the warning", 3*time.Second, func(sc app.Screen) bool { return sc.Robot.Battery == session.BatteryLow })
+	time.Sleep(2 * time.Second) // well past the 1 s window
+	sc := p.S.App.Screen(time.Now())
+	if sc.Robot.Body != app.BodyStopped || sc.Robot.OutputsOn || sc.Robot.Battery != session.BatteryLow || len(sc.Robot.Faults) != 0 {
+		t.Fatalf("at 7.1 V: robot %+v; want the body not started, warned, no fault", sc.Robot)
+	}
+	if answer, _ := b.Do("status"); !strings.Contains(answer, "running=0") {
+		t.Fatalf("robot at 7.1 V: %s, want not running", answer)
+	}
+
+	if _, err := b.Do("battery 8.0"); err != nil {
+		t.Fatal(err)
+	}
+	p.waitScreen("the warning ended", 3*time.Second, func(sc app.Screen) bool { return sc.Robot.Battery == session.BatteryOK })
+	p.Tap(padmap.HandStart) // a new request: Walk -> Stand
+	p.Tap(padmap.HandStart) // Stand -> Walk
+	b.WaitMode("walk", 10*time.Second)
+	p.waitScreen("walking", 3*time.Second, func(sc app.Screen) bool { return sc.Robot.Body == "Walk" && sc.Robot.OutputsOn })
+
+	if _, err := b.Do("battery 7.1"); err != nil {
+		t.Fatal(err)
+	}
+	sc = p.waitScreen("the warning while walking", 8*time.Second, func(sc app.Screen) bool { return sc.Robot.Battery == session.BatteryLow })
+	if sc.Robot.Body != "Walk" || len(sc.Robot.Faults) != 0 {
+		t.Fatalf("warned while walking: robot %+v; want still walking", sc.Robot)
+	}
+
+	if _, err := b.Do("battery 6.9"); err != nil {
+		t.Fatal(err)
+	}
+	sc = p.waitScreen("the flat battery", 8*time.Second, func(sc app.Screen) bool { return sc.Robot.Battery == session.BatteryFlat })
+	if len(sc.Robot.Faults) != 1 || sc.Robot.Faults[0] != "low battery: unplug the battery" || sc.Robot.FaultBits != session.FaultLowBattery {
+		t.Fatalf("faults %v (%#x), want the low-battery fault named", sc.Robot.Faults, sc.Robot.FaultBits)
+	}
+	b.WaitMode("sleep", 5*time.Second)
+
+	if _, err := b.Do("battery 8.0"); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(1500 * time.Millisecond) // the 1 s average past the restore voltage
+	p.S.App.SetControls(padmap.Controls{Buttons: padmap.HandSelect | padmap.HandY})
+	time.Sleep(1300 * time.Millisecond)
+	p.S.App.SetControls(padmap.Controls{})
+	b.waitFaults("clear the low-battery fault", func(f uint64) bool { return f == 0 }, 2*time.Second)
+	p.waitScreen("the battery ok", 2*time.Second, func(sc app.Screen) bool { return sc.Robot.Battery == session.BatteryOK && len(sc.Robot.Faults) == 0 })
+	time.Sleep(500 * time.Millisecond)
+	if m := b.Mode(); m != "sleep" {
+		t.Fatalf("robot in %s after the clear, want asleep until a new request", m)
+	}
 }

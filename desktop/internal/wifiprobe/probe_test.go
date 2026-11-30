@@ -296,6 +296,18 @@ func TestTelemetrySummaryShowsStoppedBody(t *testing.T) {
 	}
 }
 
+// Spec "Shutdown in the calibrator": the summary names the low-battery
+// fault, not its bit number.
+func TestTelemetrySummaryNamesLowBattery(t *testing.T) {
+	f, ok := classify(golden(t, "telemetry_low_battery"))
+	if !ok {
+		t.Fatal("the golden vector does not decode")
+	}
+	if got, want := formatTelemetry(f.Telemetry, true), "body Sleep, outputs off, faults low battery: unplug the battery"; got != want {
+		t.Errorf("%q, want %q", got, want)
+	}
+}
+
 func TestClassify(t *testing.T) {
 	telemetry := golden(t, "telemetry_extremes")
 	two := append(append([]byte(nil), telemetry...), telemetry...)

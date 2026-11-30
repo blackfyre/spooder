@@ -570,6 +570,40 @@ func TestScreenSimulated(t *testing.T) {
 	}
 }
 
+// The battery state reaches the screen from telemetry (design D8 of
+// low-battery-shutdown): off without a measurement, ok, low with the flag,
+// flat with fault bit 7, which is named among the faults.
+func TestScreenBattery(t *testing.T) {
+	r := newRig(t)
+	if sc := r.a.Screen(r.now); sc.Robot.Battery != session.BatteryUnknown {
+		t.Fatalf("battery %v before any telemetry", sc.Robot.Battery)
+	}
+	bat := protocol.SensorBattery
+	for i, c := range []struct {
+		tel      protocol.Telemetry
+		want     session.Battery
+		measured bool
+		mv       uint16
+	}{
+		{protocol.Telemetry{BatteryMv: 7400}, session.BatteryOff, false, 0},
+		{protocol.Telemetry{SensorsAvailable: bat, BatteryMv: 8200}, session.BatteryOK, true, 8200},
+		{protocol.Telemetry{SensorsAvailable: bat, BatteryMv: 7100, Flags: protocol.TelemetryBatteryLow}, session.BatteryLow, true, 7100},
+		{protocol.Telemetry{SensorsAvailable: bat, BatteryMv: 6980, Flags: protocol.TelemetryBatteryLow, Faults: session.FaultLowBattery}, session.BatteryFlat, true, 6980},
+	} {
+		b := protocol.EncodeTelemetry(c.tel, uint8(3+i))
+		if _, ok := r.link.rx.Datagram(b, r.now); !ok {
+			t.Fatal("telemetry refused")
+		}
+		sc := r.a.Screen(r.now)
+		if sc.Robot.Battery != c.want || sc.Robot.BatteryMeasured != c.measured || sc.Robot.BatteryMv != c.mv {
+			t.Errorf("telemetry %+v: robot %+v, want %v, measured %v, %d mV", c.tel, sc.Robot, c.want, c.measured, c.mv)
+		}
+		if c.want == session.BatteryFlat && (len(sc.Robot.Faults) != 1 || sc.Robot.Faults[0] != "low battery: unplug the battery") {
+			t.Errorf("faults %v, want the low-battery fault named", sc.Robot.Faults)
+		}
+	}
+}
+
 // The driving view's legs come from the shown pose frame: a leg with a pulse
 // set is placed, one never set is not, and the pose goes stale as telemetry
 // does.

@@ -385,6 +385,7 @@ type Snapshot struct {
 	Gesture       uint8 // the gesture being played (protocol.Gesture*), 0 when none
 	Source        Source
 	Faults        []string
+	Battery       Battery // BatteryUnknown until the first telemetry
 
 	Stats      link.Stats
 	StrayLines int
@@ -443,6 +444,7 @@ func (s *Session) Snapshot() Snapshot {
 	}
 	if s.haveTelemetry {
 		snap.TelemetryAge = now.Sub(s.telemetryAt)
+		snap.Battery = BatteryFrom(s.telemetry)
 	}
 	if snap.HaveReport {
 		snap.ReportAge = now.Sub(s.reportAt)

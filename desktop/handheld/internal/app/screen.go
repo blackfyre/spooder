@@ -28,6 +28,13 @@ type Robot struct {
 	GestureID uint8 // the gesture being played (protocol.Gesture*), 0 when none
 	VoltageMv uint16
 	CurrentMa uint16
+	// Battery is the battery state (design D8 of low-battery-shutdown):
+	// off without a measurement, low with the warning, flat with the
+	// low-battery fault latched. BatteryMv is the pack voltage, meaningful
+	// only while BatteryMeasured.
+	Battery         session.Battery
+	BatteryMeasured bool
+	BatteryMv       uint16
 	// Source is the robot's source in control (session.Source names): a
 	// fault clear counts only from it.
 	Source string
@@ -165,6 +172,11 @@ func (a *App) Screen(now time.Time) Screen {
 		sc.Robot.VoltageMv, sc.Robot.CurrentMa = t.VoltageMv, t.CurrentMa
 		sc.Robot.Source = session.SourceFrom(t.Flags).String()
 		sc.Robot.Simulated = t.Flags&protocol.TelemetrySimulated != 0
+		sc.Robot.Battery = session.BatteryFrom(t)
+		sc.Robot.BatteryMeasured = t.SensorsAvailable&protocol.SensorBattery != 0
+		if sc.Robot.BatteryMeasured {
+			sc.Robot.BatteryMv = t.BatteryMv
+		}
 	}
 
 	if diag := st.Shown[protocol.TypeDiagnostics]; diag.Have {

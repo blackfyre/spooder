@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/blackfyre/spooder/desktop/handheld/internal/app"
+	"github.com/blackfyre/spooder/desktop/internal/session"
 )
 
 var t0 = time.Unix(1000, 0)
@@ -111,6 +112,31 @@ func TestLeaveJudgesFaults(t *testing.T) {
 	r.want(9000, None)
 	r.in.Faults |= 0x02
 	r.want(10000, FaultLatched)
+}
+
+// The low-battery fault (bit 7) latching with its flag plays the fault
+// tone once, taken from the screen model; the warning alone before it plays
+// nothing (the flag is not a fault bit).
+func TestLowBatteryFaultSoundsOnce(t *testing.T) {
+	var d Detector
+	sc := app.Screen{Robot: app.Robot{Have: true, Battery: session.BatteryOK}}
+	step := func(ms int) Event { return d.Update(FromScreen(sc, t0.Add(time.Duration(ms)*time.Millisecond))) }
+	if e := step(0); e != None {
+		t.Fatalf("baseline %v", e)
+	}
+	sc.Robot.Battery = session.BatteryLow
+	if e := step(1000); e != None {
+		t.Fatalf("warning: %v", e)
+	}
+	sc.Robot.Battery, sc.Robot.FaultBits = session.BatteryFlat, session.FaultLowBattery
+	if e := step(2000); e != FaultLatched {
+		t.Fatalf("fault: %v, want %v", e, FaultLatched)
+	}
+	for ms := 2100; ms < 6000; ms += 100 {
+		if e := step(ms); e != None {
+			t.Fatalf("at %d ms, still latched: %v", ms, e)
+		}
+	}
 }
 
 // Each event, from the change that makes it.

@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"bufio"
+	"encoding/hex"
 	"errors"
 	"os"
 	"path/filepath"
@@ -274,4 +276,117 @@ func TestSimulationSupplyFaultIsNamed(t *testing.T) {
 	if got := faultsText(snap.Faults); got != "supply in simulation" {
 		t.Errorf("faults %q", got)
 	}
+}
+
+// Spec "Shutdown in the calibrator": the alarm banner with unplug, and the
+// fault named among the faults, from the golden low-battery vector.
+func TestLowBatteryFaultBanner(t *testing.T) {
+	f := goldenTelemetry(t, "telemetry_low_battery")
+	snap := snapshotAfter(f)
+	if snap.Battery != session.BatteryFlat {
+		t.Fatalf("battery %v, want flat", snap.Battery)
+	}
+	bs := bannerSpecs(snap, "")
+	if len(bs) != 1 || bs[0].kind != bannerAlarm || bs[0].title != batteryFlatTitle || !strings.Contains(bs[0].body, "unplug the battery") {
+		t.Fatalf("banners %+v", bs)
+	}
+	if strings.Contains(bs[0].body, "charge the battery") {
+		t.Errorf("alarm banner %q tells the operator to charge", bs[0].body)
+	}
+	if got := faultsText(snap.Faults); got != "low battery: unplug the battery" {
+		t.Errorf("faults %q", got)
+	}
+	if got := batteryStateText(snap.Battery); !strings.Contains(got, "unplug") {
+		t.Errorf("battery state %q", got)
+	}
+	// After the e-stop's banner, before the others.
+	snap.EmergencyStop = true
+	if got := bannerTitles(bannerSpecs(snap, "busy")); strings.Join(got, "|") != "Emergency stop|Battery flat|Not done" {
+		t.Errorf("order %v", got)
+	}
+}
+
+// Spec "Warning in the calibrator": the flag alone gives the warning banner,
+// telling the operator to charge, not to unplug.
+func TestLowBatteryWarningBanner(t *testing.T) {
+	snap := snapshotAfter(protocol.Telemetry{BodyMode: uint8(session.BodyWalk), OutputsOn: true,
+		SensorsAvailable: protocol.SensorBattery, BatteryMv: 7100, Flags: protocol.TelemetryBatteryLow | protocol.TelemetryBridgeInControl})
+	bs := bannerSpecs(snap, "")
+	if len(bs) != 1 || bs[0].kind != bannerWarning || bs[0].title != batteryLowTitle || !strings.Contains(bs[0].body, "charge the battery") {
+		t.Fatalf("banners %+v", bs)
+	}
+	if strings.Contains(bs[0].body, "unplug") {
+		t.Errorf("warning banner %q tells the operator to unplug", bs[0].body)
+	}
+	if len(snap.Faults) != 0 {
+		t.Errorf("faults %v", snap.Faults)
+	}
+	// A charged pack: no banner.
+	snap = snapshotAfter(protocol.Telemetry{SensorsAvailable: protocol.SensorBattery, BatteryMv: 8200})
+	if bs := bannerSpecs(snap, ""); len(bs) != 0 || batteryStateText(snap.Battery) != "protection on" {
+		t.Errorf("charged: banners %+v, state %q", bs, batteryStateText(snap.Battery))
+	}
+}
+
+// The battery banners claim no body state: the alarm shows from the fault's
+// latch while the body still folds, the warning both while walking and
+// with the start refused.
+func TestBatteryBannersClaimNoBodyState(t *testing.T) {
+	for _, body := range []string{batteryFlatBody, batteryLowBody} {
+		for _, claim := range []string{"has sat down", "switched", "keeps walking", "is walking"} {
+			if strings.Contains(body, claim) {
+				t.Errorf("banner %q claims %q", body, claim)
+			}
+		}
+	}
+}
+
+// Spec "No divider fitted": battery protection off, and no battery banner.
+func TestBatteryProtectionOff(t *testing.T) {
+	snap := snapshotAfter(goldenTelemetry(t, "telemetry_battery_absent"))
+	if got := batteryStateText(snap.Battery); got != "Battery protection off" {
+		t.Errorf("battery state %q", got)
+	}
+	if bs := bannerSpecs(snap, ""); len(bs) != 0 {
+		t.Errorf("banners %+v", bs)
+	}
+	// No telemetry yet: neither off nor a banner.
+	var none session.Snapshot
+	if got := batteryStateText(none.Battery); got != "" {
+		t.Errorf("before telemetry %q", got)
+	}
+}
+
+// goldenTelemetry decodes the telemetry vector name of
+// test/golden/protocol_v5.txt.
+func goldenTelemetry(t *testing.T, name string) protocol.Telemetry {
+	t.Helper()
+	f, err := os.Open(filepath.Join("..", "..", "..", "test", "golden", "protocol_v5.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 64*1024), 1024*1024)
+	for sc.Scan() {
+		parts := strings.Split(sc.Text(), " ")
+		if len(parts) < 2 || parts[0] != name {
+			continue
+		}
+		b, err := hex.DecodeString(parts[1])
+		if err != nil {
+			t.Fatal(err)
+		}
+		var d protocol.Decoder
+		for _, c := range b {
+			d.Push(c)
+		}
+		fr, ok := d.Next()
+		if !ok || fr.Type != protocol.TypeTelemetry {
+			t.Fatalf("golden %q is not a telemetry frame", name)
+		}
+		return fr.Telemetry
+	}
+	t.Fatalf("no golden frame %q", name)
+	return protocol.Telemetry{}
 }

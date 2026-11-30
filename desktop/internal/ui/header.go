@@ -128,13 +128,20 @@ type bannerSpec struct {
 	title, body string
 }
 
-// bannerSpecs is what the banners show, in order: the e-stop, a source
-// conflict, bench simulation, stray bytes, and @p notice when not empty.
+// bannerSpecs is what the banners show, in order: the e-stop, the battery
+// (flat or low), a source conflict, bench simulation, stray bytes, and
+// @p notice when not empty.
 func bannerSpecs(snap session.Snapshot, notice string) []bannerSpec {
 	var bs []bannerSpec
 	if snap.EmergencyStop {
 		bs = append(bs, bannerSpec{bannerAlarm, "Emergency stop",
 			"The app signals an emergency stop. Releasing it does not clear the robot's fault: take control and use Clear fault."})
+	}
+	switch snap.Battery {
+	case session.BatteryFlat:
+		bs = append(bs, bannerSpec{bannerAlarm, batteryFlatTitle, batteryFlatBody})
+	case session.BatteryLow:
+		bs = append(bs, bannerSpec{bannerWarning, batteryLowTitle, batteryLowBody})
 	}
 	if snap.HaveTelemetry && snap.Source == session.SourceConflict {
 		bs = append(bs, bannerSpec{bannerWarning, "Source conflict",
@@ -153,7 +160,8 @@ func bannerSpecs(snap session.Snapshot, notice string) []bannerSpec {
 	return bs
 }
 
-// banners: the e-stop, a source conflict, bench simulation, a refused action.
+// banners: the e-stop, the battery, a source conflict, bench simulation, a
+// refused action.
 func (w *window) banners(gtx layout.Context) layout.Dimensions {
 	banner := func(bg, fg color.NRGBA, title, body string) layout.Widget {
 		return func(gtx layout.Context) layout.Dimensions {
@@ -240,7 +248,7 @@ func (w *window) telemetryStrip(gtx layout.Context) layout.Dimensions {
 					w.cell("Output", outputText(t), c),
 					w.cell("Supply", voltsText(t.VoltageMv), c),
 					w.cell("Current", ampsText(t.CurrentMa), c),
-					w.wideCell(1.2, "Battery", batteryText(t), c),
+					w.twoLineCell(1.6, "Battery", c, batteryText(t), batteryStateText(snap.Battery)),
 					w.wideCell(1.6, "Source", sourceText(snap), c),
 					w.twoLineCell(1.6, "Bridge", c, bridgeState(t), bridgeCounts(t)),
 					layout.Flexed(2, func(gtx layout.Context) layout.Dimensions {

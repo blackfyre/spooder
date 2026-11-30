@@ -273,9 +273,37 @@ func TestFaultNames(t *testing.T) {
 	if FaultNames(0) != nil {
 		t.Fatal("faults without bits")
 	}
-	// The bench simulation supply fault is named, not "fault bit 6".
-	if got := FaultNames(FaultSimulationSupply | 1<<7); !reflect.DeepEqual(got, []string{"supply in simulation", "fault bit 7"}) {
+	// The bench simulation supply fault is named, not "fault bit 6", and
+	// the low-battery fault, not "fault bit 7", with its instruction.
+	if got := FaultNames(FaultSimulationSupply | FaultLowBattery | 1<<8); !reflect.DeepEqual(got, []string{"supply in simulation", "low battery: unplug the battery", "fault bit 8"}) {
 		t.Fatalf("%v", got)
+	}
+}
+
+// The battery state from telemetry: unknown before any, off without a
+// measurement, ok, low with the flag, flat with the fault (beside the flag,
+// and also with the measurement then absent).
+func TestBatteryState(t *testing.T) {
+	s, _ := connected(t)
+	if got := s.Snapshot().Battery; got != BatteryUnknown {
+		t.Fatalf("before telemetry: %v", got)
+	}
+	bat := protocol.SensorBattery
+	for _, c := range []struct {
+		tel  protocol.Telemetry
+		want Battery
+	}{
+		{protocol.Telemetry{}, BatteryOff},
+		{protocol.Telemetry{Flags: protocol.TelemetryBatteryLow}, BatteryLow}, // a flag without a measurement: no voltage to show, but warned
+		{protocol.Telemetry{SensorsAvailable: bat, BatteryMv: 8200}, BatteryOK},
+		{protocol.Telemetry{SensorsAvailable: bat, BatteryMv: 7100, Flags: protocol.TelemetryBatteryLow}, BatteryLow},
+		{protocol.Telemetry{SensorsAvailable: bat, BatteryMv: 6980, Flags: protocol.TelemetryBatteryLow, Faults: FaultLowBattery}, BatteryFlat},
+		{protocol.Telemetry{Faults: FaultLowBattery | FaultEmergencyStop}, BatteryFlat},
+	} {
+		s.Frame(telemetryFrame(c.tel), link.Stats{})
+		if got := s.Snapshot().Battery; got != c.want {
+			t.Errorf("telemetry %+v: battery %v, want %v", c.tel, got, c.want)
+		}
 	}
 }
 

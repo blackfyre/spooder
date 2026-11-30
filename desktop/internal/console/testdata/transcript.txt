@@ -9,7 +9,7 @@
 12:00:00.900  > telemetry #7  Calibrate  gait Tri  output on  6.01 V  1.35 A  low 5.99 V  high 1.42 A  faults none  link 1000 ok 2 bad  source USB  bridge down
 12:00:01.000  > telemetry #128  Sleep  gait Tri  output off  0.00 V  0.00 A  low 0.00 V  high 0.00 A  faults emergency stop  link 0 ok 0 bad  source conflict (bridge and USB)  bridge down
 12:00:01.100  supply 1.35 A (avg 1.30 A), 6.01 V; output on; mode 4; faults 0x00
-12:00:01.200  > telemetry #255  Stopped  output on  SIM  65.53 V  65.53 A  low 65.53 V  high 65.53 A  faults overcurrent, sustained current, undervoltage, brown-out, overvoltage, emergency stop, supply in simulation, fault bit 7, fault bit 8, fault bit 9, fault bit 10, fault bit 11, fault bit 12, fault bit 13, fault bit 14, fault bit 15  link 65535 ok 65535 bad  source conflict (bridge and USB)  bridge up (gamepad) 65535 ok 65535 bad  gesture 255  battery 65.53 V  tof 65535 mm (status 255)  pitch -327.68 deg roll 327.67 deg
+12:00:01.200  > telemetry #255  Stopped  output on  SIM  65.53 V  65.53 A  low 65.53 V  high 65.53 A  faults overcurrent, sustained current, undervoltage, brown-out, overvoltage, emergency stop, supply in simulation, low battery: unplug the battery, fault bit 8, fault bit 9, fault bit 10, fault bit 11, fault bit 12, fault bit 13, fault bit 14, fault bit 15  link 65535 ok 65535 bad  source conflict (bridge and USB)  bridge up (gamepad) 65535 ok 65535 bad  gesture 255  battery 65.53 V  tof 65535 mm (status 255)  pitch -327.68 deg roll 327.67 deg
 12:00:01.300  > telemetry #30  Perform  gait Tri  output on  6.05 V  2.10 A  low 6.01 V  high 2.35 A  faults none  link 0 ok 0 bad  source bridge  bridge down  gesture say hi
 12:00:01.400  > telemetry #31  Stand  gait Tri  output on  6.06 V  0.00 A  low 6.05 V  high 0.04 A  faults none  link 420 ok 0 bad  source USB  bridge up (no gamepad) 3143 ok 2 bad
 12:00:01.500  ! frame candidate rejected (1 in total)
@@ -20,7 +20,7 @@
 12:00:02.000  > telemetry #61  Stand  gait Tri  output on  6.04 V  0.98 A  low 6.02 V  high 1.01 A  faults none  link 3000 ok 0 bad  source bridge  bridge up (gamepad) 3000 ok 0 bad
 12:00:02.100  > telemetry #62  Walk  gait Bi  output on  6.05 V  2.10 A  low 5.57 V  high 9.89 A  faults none  link 3100 ok 0 bad  source bridge  bridge up (gamepad) 3100 ok 0 bad
 12:00:02.200  > telemetry #63  Walk  gait Bi  output on  6.05 V  2.10 A  low 0.00 V  high 65.53 A  faults overcurrent  link 3100 ok 0 bad  source bridge  bridge up (gamepad) 3100 ok 0 bad  battery 0.00 V
-12:00:02.300  > telemetry #64  Sleep  gait Tri  output off  6.07 V  0.09 A  low 6.05 V  high 0.14 A  faults fault bit 7  link 3200 ok 0 bad  source bridge  bridge up (gamepad) 3200 ok 0 bad  battery 6.98 V
+12:00:02.300  > telemetry #64  Sleep  gait Tri  output off  6.07 V  0.09 A  low 6.05 V  high 0.14 A  faults low battery: unplug the battery  link 3200 ok 0 bad  source bridge  bridge up (gamepad) 3200 ok 0 bad  battery 6.98 V
 12:00:02.400  > calibration_set seq=1 requestId=1 joint=0 offsetCentideg=9000 pulse0Us=500 pulse180Us=2500 flags=0
 12:00:02.500  > calibration_set seq=42 requestId=200 joint=17 offsetCentideg=-2450 pulse0Us=2400 pulse180Us=600 flags=1
 12:00:02.600  > calibration_set seq=255 requestId=255 joint=255 offsetCentideg=-32768 pulse0Us=0 pulse180Us=65535 flags=255

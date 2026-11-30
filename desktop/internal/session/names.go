@@ -92,6 +92,7 @@ const (
 	FaultOvervoltage      uint16 = 1 << 4
 	FaultEmergencyStop    uint16 = 1 << 5
 	FaultSimulationSupply uint16 = 1 << 6 // a real supply measured in bench simulation
+	FaultLowBattery       uint16 = 1 << 7 // the battery flat: unplug it
 )
 
 var faultNames = []struct {
@@ -105,6 +106,7 @@ var faultNames = []struct {
 	{FaultOvervoltage, "overvoltage"},
 	{FaultEmergencyStop, "emergency stop"},
 	{FaultSimulationSupply, "supply in simulation"},
+	{FaultLowBattery, "low battery: unplug the battery"},
 }
 
 // FaultNames names every set fault bit, in bit order; unknown bits are
@@ -124,6 +126,48 @@ func FaultNames(bits uint16) []string {
 		}
 	}
 	return out
+}
+
+// Battery is the robot's battery state, as telemetry reports it.
+type Battery int
+
+const (
+	BatteryUnknown Battery = iota // no telemetry yet
+	BatteryOff                    // no battery measurement: battery protection off
+	BatteryOK
+	BatteryLow  // the warning: protocol.TelemetryBatteryLow without the fault
+	BatteryFlat // the low-battery fault latched (FaultLowBattery)
+)
+
+func (b Battery) String() string {
+	switch b {
+	case BatteryOff:
+		return "off"
+	case BatteryOK:
+		return "ok"
+	case BatteryLow:
+		return "low"
+	case BatteryFlat:
+		return "flat"
+	}
+	return "unknown"
+}
+
+// BatteryFrom reads the battery state from one telemetry frame: flat while
+// the low-battery fault is latched, low while the flag is set, off without
+// a measurement, ok otherwise. The fault and the warning win over an absent
+// measurement: the robot keeps a latched warning while the reading drops
+// out, and a build without a measurement never sets either.
+func BatteryFrom(t protocol.Telemetry) Battery {
+	switch {
+	case t.Faults&FaultLowBattery != 0:
+		return BatteryFlat
+	case t.Flags&protocol.TelemetryBatteryLow != 0:
+		return BatteryLow
+	case t.SensorsAvailable&protocol.SensorBattery == 0:
+		return BatteryOff
+	}
+	return BatteryOK
 }
 
 // Source is the operator source the robot follows.

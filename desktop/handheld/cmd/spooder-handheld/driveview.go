@@ -250,7 +250,8 @@ func driveViewTitle(sc app.Screen) (string, sdl.Color) {
 
 // driveViewCells is the robot's state beside the driving view: its body
 // mode and the gesture it plays (design D1 of handheld-observations), gait,
-// output and supply, the supply in its band's colour.
+// output, supply and battery, the supply in its band's colour and the battery
+// in its state's.
 func driveViewCells(rb app.Robot, val sdl.Color) []cell {
 	body, gesture, gait, out, supply := "No telemetry", "—", "—", "—", "—"
 	if rb.Have {
@@ -273,6 +274,7 @@ func driveViewCells(rb app.Robot, val sdl.Color) []cell {
 		{"GAIT", gait, val, false, nil},
 		{"OUTPUT", out, val, false, nil},
 		{"SUPPLY", supply, vc, true, nil},
+		batteryCell(rb, val),
 	}
 }
 

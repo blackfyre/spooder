@@ -17,6 +17,7 @@ import (
 	"github.com/blackfyre/spooder/desktop/handheld/internal/supplyband"
 	"github.com/blackfyre/spooder/desktop/handheld/internal/wlan"
 	"github.com/blackfyre/spooder/desktop/internal/legview"
+	"github.com/blackfyre/spooder/desktop/internal/session"
 )
 
 // walkingPose is a standing pose with the legs swung as in a stride, one
@@ -56,7 +57,7 @@ var screenshotCases = []struct {
 	open time.Duration
 }{
 	{"driving", app.Screen{
-		Robot:     app.Robot{Have: true, Body: "Walk", Gait: "Tripod", OutputsOn: true, Gesture: "", VoltageMv: 6040, CurrentMa: 3420, Source: "bridge", SupplyLimits: exampleLimits},
+		Robot:     app.Robot{Have: true, Body: "Walk", Gait: "Tripod", OutputsOn: true, Gesture: "", VoltageMv: 6040, CurrentMa: 3420, Source: "bridge", SupplyLimits: exampleLimits, Battery: session.BatteryOK, BatteryMeasured: true, BatteryMv: 7840},
 		Requested: app.Requested{Mode: "Walk", Height: 120, Speed: 44, Gait: "Tripod", Stride: "Dynamic", StickMode: "Steer"},
 		Link:      app.LinkView{Telemetry: 25, Pose: 25, Diagnostics: 25, HaveFrame: true, SinceLast: 40 * time.Millisecond, SignalKnown: true, SignalDBm: -33, Sent: 18250},
 		State:     app.Driving,
@@ -64,7 +65,7 @@ var screenshotCases = []struct {
 		Held:      padmap.HandUp,
 	}, 0},
 	{"fault", app.Screen{
-		Robot:     app.Robot{Have: true, Body: "Sleep", Gait: "Tripod", Faults: []string{"emergency stop", "undervoltage"}, VoltageMv: 50, Source: "none", SupplyLimits: exampleLimits},
+		Robot:     app.Robot{Have: true, Body: "Sleep", Gait: "Tripod", Faults: []string{"emergency stop", "undervoltage"}, VoltageMv: 50, Source: "none", SupplyLimits: exampleLimits, Battery: session.BatteryOK, BatteryMeasured: true, BatteryMv: 7840},
 		Requested: app.Requested{Mode: "Sleep", Height: 0, Speed: 44, Gait: "Tripod", Stride: "Dynamic", StickMode: "Steer", EStop: true},
 		Link:      app.LinkView{Telemetry: 25, Pose: 25, Diagnostics: 25, Lost: 3, HaveFrame: true, SinceLast: 60 * time.Millisecond, SignalKnown: true, SignalDBm: -71, Sent: 402},
 		State:     app.Driving,
@@ -73,7 +74,7 @@ var screenshotCases = []struct {
 		Clearing:  0.6,
 	}, 0},
 	{"stale", app.Screen{
-		Robot:     app.Robot{Have: true, Stale: true, Body: "Stand", Gait: "Ripple", OutputsOn: true, VoltageMv: 5950, CurrentMa: 1200, Source: "bridge", SupplyLimits: exampleLimits},
+		Robot:     app.Robot{Have: true, Stale: true, Body: "Stand", Gait: "Ripple", OutputsOn: true, VoltageMv: 5950, CurrentMa: 1200, Source: "bridge", SupplyLimits: exampleLimits, Battery: session.BatteryOK, BatteryMeasured: true, BatteryMv: 7840},
 		Requested: app.Requested{Mode: "Stand", Height: 80, Speed: 44, Gait: "Ripple", Stride: "Fixed", StickMode: "Crab"},
 		Link:      app.LinkView{HaveFrame: true, SinceLast: 2300 * time.Millisecond, Sent: 9120, SendErrors: 4},
 		State:     app.Driving,
@@ -82,14 +83,14 @@ var screenshotCases = []struct {
 		SoundOn: false,
 	}, 0},
 	{"offnetwork", app.Screen{
-		Robot:     app.Robot{Have: true, Stale: true, Body: "Walk", Gait: "Tripod", OutputsOn: true, VoltageMv: 6020, CurrentMa: 1800, Source: "bridge", SupplyLimits: exampleLimits},
+		Robot:     app.Robot{Have: true, Stale: true, Body: "Walk", Gait: "Tripod", OutputsOn: true, VoltageMv: 6020, CurrentMa: 1800, Source: "bridge", SupplyLimits: exampleLimits, Battery: session.BatteryOK, BatteryMeasured: true, BatteryMv: 7840},
 		Requested: app.Requested{Mode: "Walk", Height: 40, Speed: 44, Gait: "Tripod", Stride: "Dynamic", StickMode: "Steer"},
 		Link:      app.LinkView{HaveFrame: true, SinceLast: 1400 * time.Millisecond, SignalKnown: true, SignalDBm: -44, Sent: 6120, OffNetwork: true, Network: "spooder-drive-1a2b", NowOn: "Home WiFi"},
 		State:     app.Driving,
 		SoundOn:   true,
 	}, 0},
 	{"leaving", app.Screen{
-		Robot:     app.Robot{Have: true, Body: "Walk", Gait: "Tripod", OutputsOn: true, VoltageMv: 6020, CurrentMa: 2900, Source: "bridge", SupplyLimits: exampleLimits},
+		Robot:     app.Robot{Have: true, Body: "Walk", Gait: "Tripod", OutputsOn: true, VoltageMv: 6020, CurrentMa: 2900, Source: "bridge", SupplyLimits: exampleLimits, Battery: session.BatteryOK, BatteryMeasured: true, BatteryMv: 7840},
 		Requested: app.Requested{Mode: "Sleep", Height: 120, Speed: 44, Gait: "Tripod", Stride: "Dynamic", StickMode: "Steer"},
 		Link:      app.LinkView{Telemetry: 25, Pose: 25, Diagnostics: 25, HaveFrame: true, SinceLast: 20 * time.Millisecond, SignalKnown: true, SignalDBm: -40, Sent: 30111},
 		State:     app.Leaving,
@@ -97,7 +98,7 @@ var screenshotCases = []struct {
 		Leave:     app.ActionExit,
 	}, 0},
 	{"driveview", app.Screen{
-		Robot:     app.Robot{Have: true, Body: "Walk", Gait: "Tripod", OutputsOn: true, Faults: []string{"undervoltage"}, VoltageMv: 5150, CurrentMa: 6420, Source: "bridge", SupplyLimits: exampleLimits},
+		Robot:     app.Robot{Have: true, Body: "Walk", Gait: "Tripod", OutputsOn: true, Faults: []string{"undervoltage"}, VoltageMv: 5150, CurrentMa: 6420, Source: "bridge", SupplyLimits: exampleLimits, Battery: session.BatteryOK, BatteryMeasured: true, BatteryMv: 7840},
 		Pose:      walkingPose(),
 		Requested: app.Requested{Mode: "Walk", Height: 120, Speed: 44, Gait: "Tripod", Stride: "Dynamic", StickMode: "Steer"},
 		Link:      app.LinkView{Telemetry: 25, Pose: 25, Diagnostics: 25, HaveFrame: true, SinceLast: 40 * time.Millisecond, SignalKnown: true, SignalDBm: -33, Sent: 18250},
@@ -113,9 +114,39 @@ var screenshotCases = []struct {
 		DriveView: true,
 	}, 0},
 	{"simulation", app.Screen{
-		Robot:     app.Robot{Have: true, Body: "Walk", Gait: "Tripod", OutputsOn: true, VoltageMv: 6000, CurrentMa: 2160, Source: "bridge", Simulated: true, SupplyLimits: exampleLimits},
+		Robot:     app.Robot{Have: true, Body: "Walk", Gait: "Tripod", OutputsOn: true, VoltageMv: 6000, CurrentMa: 2160, Source: "bridge", Simulated: true, SupplyLimits: exampleLimits, Battery: session.BatteryOK, BatteryMeasured: true, BatteryMv: 7840},
 		Pose:      walkingPose(),
 		Requested: app.Requested{Mode: "Walk", Height: 120, Speed: 44, Gait: "Tripod", Stride: "Dynamic", StickMode: "Steer"},
+		Link:      app.LinkView{Telemetry: 25, Pose: 25, Diagnostics: 25, HaveFrame: true, SinceLast: 40 * time.Millisecond, SignalKnown: true, SignalDBm: -33, Sent: 18250},
+		State:     app.Driving,
+		SoundOn:   true,
+	}, 0},
+	{"battery-low", app.Screen{
+		Robot:     app.Robot{Have: true, Body: "Walk", Gait: "Tripod", OutputsOn: true, VoltageMv: 6010, CurrentMa: 3100, Source: "bridge", SupplyLimits: exampleLimits, Battery: session.BatteryLow, BatteryMeasured: true, BatteryMv: 7120},
+		Requested: app.Requested{Mode: "Walk", Height: 120, Speed: 44, Gait: "Tripod", Stride: "Dynamic", StickMode: "Steer"},
+		Link:      app.LinkView{Telemetry: 25, Pose: 25, Diagnostics: 25, HaveFrame: true, SinceLast: 40 * time.Millisecond, SignalKnown: true, SignalDBm: -33, Sent: 18250},
+		State:     app.Driving,
+		SoundOn:   true,
+	}, 0},
+	{"battery-flat", app.Screen{
+		Robot:     app.Robot{Have: true, Body: "Sleep", Gait: "Tripod", Faults: []string{"low battery: unplug the battery"}, FaultBits: session.FaultLowBattery, VoltageMv: 6070, CurrentMa: 90, Source: "bridge", SupplyLimits: exampleLimits, Battery: session.BatteryFlat, BatteryMeasured: true, BatteryMv: 6980},
+		Requested: app.Requested{Mode: "Walk", Height: 120, Speed: 44, Gait: "Tripod", Stride: "Dynamic", StickMode: "Steer"},
+		Link:      app.LinkView{Telemetry: 25, Pose: 25, Diagnostics: 25, HaveFrame: true, SinceLast: 40 * time.Millisecond, SignalKnown: true, SignalDBm: -33, Sent: 18250},
+		State:     app.Driving,
+		SoundOn:   true,
+	}, 0},
+	{"battery-flat-driveview", app.Screen{
+		Robot:     app.Robot{Have: true, Body: "Sleep", Gait: "Tripod", Faults: []string{"low battery: unplug the battery"}, FaultBits: session.FaultLowBattery, VoltageMv: 6070, CurrentMa: 90, Source: "bridge", SupplyLimits: exampleLimits, Battery: session.BatteryFlat, BatteryMeasured: true, BatteryMv: 6980},
+		Pose:      walkingPose(),
+		Requested: app.Requested{Mode: "Walk", Height: 120, Speed: 44, Gait: "Tripod", Stride: "Dynamic", StickMode: "Steer"},
+		Link:      app.LinkView{Telemetry: 25, Pose: 25, Diagnostics: 25, HaveFrame: true, SinceLast: 40 * time.Millisecond, SignalKnown: true, SignalDBm: -33, Sent: 18250},
+		State:     app.Driving,
+		SoundOn:   true,
+		DriveView: true,
+	}, 0},
+	{"battery-off", app.Screen{
+		Robot:     app.Robot{Have: true, Body: "Stand", Gait: "Tripod", OutputsOn: true, VoltageMv: 6040, CurrentMa: 900, Source: "bridge", SupplyLimits: exampleLimits, Battery: session.BatteryOff},
+		Requested: app.Requested{Mode: "Stand", Height: 120, Speed: 44, Gait: "Tripod", Stride: "Dynamic", StickMode: "Steer"},
 		Link:      app.LinkView{Telemetry: 25, Pose: 25, Diagnostics: 25, HaveFrame: true, SinceLast: 40 * time.Millisecond, SignalKnown: true, SignalDBm: -33, Sent: 18250},
 		State:     app.Driving,
 		SoundOn:   true,
@@ -142,7 +173,7 @@ var screenshotCases = []struct {
 		Log:       recorder.Status{State: recorder.Stopped, Reason: "write: input/output error on the card"},
 	}, 0},
 	{"gestures", app.Screen{
-		Robot:     app.Robot{Have: true, Body: "Perform", Gait: "Tripod", OutputsOn: true, Gesture: "wiggle", GestureID: 2, VoltageMv: 6010, CurrentMa: 2300, Source: "bridge", SupplyLimits: exampleLimits},
+		Robot:     app.Robot{Have: true, Body: "Perform", Gait: "Tripod", OutputsOn: true, Gesture: "wiggle", GestureID: 2, VoltageMv: 6010, CurrentMa: 2300, Source: "bridge", SupplyLimits: exampleLimits, Battery: session.BatteryOK, BatteryMeasured: true, BatteryMv: 7840},
 		Requested: app.Requested{Mode: "Stand", Height: 0, Speed: 44, Gait: "Tripod", Stride: "Dynamic", StickMode: "Steer", Gesture: 2, GestureSeq: 3},
 		Link:      app.LinkView{Telemetry: 25, Pose: 25, Diagnostics: 25, HaveFrame: true, SinceLast: 30 * time.Millisecond, SignalKnown: true, SignalDBm: -48, Sent: 12040},
 		State:     app.Driving,
@@ -150,7 +181,7 @@ var screenshotCases = []struct {
 		Held:      padmap.HandL2,
 	}, 650 * time.Millisecond},
 	{"gestures-stand-first", app.Screen{
-		Robot:     app.Robot{Have: true, Body: "Sleep", Gait: "Tripod", OutputsOn: true, VoltageMv: 6080, CurrentMa: 400, Source: "bridge", SupplyLimits: exampleLimits},
+		Robot:     app.Robot{Have: true, Body: "Sleep", Gait: "Tripod", OutputsOn: true, VoltageMv: 6080, CurrentMa: 400, Source: "bridge", SupplyLimits: exampleLimits, Battery: session.BatteryOK, BatteryMeasured: true, BatteryMv: 7840},
 		Pose:      walkingPose(),
 		Requested: app.Requested{Mode: "Sleep", Speed: 44, Gait: "Tripod", Stride: "Dynamic", StickMode: "Steer"},
 		Link:      app.LinkView{Telemetry: 25, Pose: 25, Diagnostics: 25, HaveFrame: true, SinceLast: 30 * time.Millisecond, SignalKnown: true, SignalDBm: -48, Sent: 2040},
