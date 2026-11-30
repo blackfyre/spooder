@@ -261,6 +261,22 @@ Where the study departs from the decisions above, recorded for the tasks that de
 
 The renders sent with the study are `images/footprint-study-top.png` and `images/footprint-study-side.png` (held parts coloured; the converter's air, the recess and the terminal spaces hidden).
 
+#### What task group 5 found: the study leaves no room for some routes
+
+Recorded on 2026-11-30, unattended, before any of group 5 was modelled. The study packed the held boxes with 1 mm gaps and reserved no routes. Checking the routes that task 5.3 must draw against its boxes (`layout.json`'s `held`, and the Servo 2040's drawing in `hardware/pimoroni-servo2040/`) shows runs that cannot be drawn in this layout. Group 5 stopped for the user rather than redraw the layout unasked.
+
+- **The servo converter's output to the EXT terminal.** EXT is on the Servo 2040's right edge, 3.90 mm in and 14.00 mm down from its front edge: at (2.7, 31.6) in the frame top's coordinates, its wires entering from +x (v1's `S2040_EXT_WIRE_SIDE`). The inlet's held box starts at x 7.65 over y 18.8 to 40.5 and z 31.0 to 58.1, so 1.05 mm of free space lies between the board's edge (x 6.6) and the inlet over the EXT's whole y span. A 12 AWG wire (`WIRE_12AWG_OD` 4.5) turning at `WIRE_12AWG_BEND_R` (13.5) needs about 18 mm beyond the board's edge, in x, in y or in z. Turning down, 10.6 mm lies between the EXT's height and the deck. Turning up, the inlet's box lies in the way. The output end of the converter is also on the far side (−x, at x −30), and the band in front of the converter is 12.9 mm deep.
+- **The buck's pads.** The XL4005-M (54 mm long, along y) stands on its shelf from the rear wall's inside (y −63.3, `FIT` from the wall) to y −9.3. Its pads are at its two short ends, so one pair faces the wall across 0.3 mm. Its top is 1.85 mm below the lid's underside (77.55 against 79.4), so no wire leaves those pads upwards. Moving the buck forward puts it into the board (y ≥ −8.3 from z 66.3) and into J8's jumper space.
+- **The buck's shelf.** The shelf spans the converter's input end. Its supports would stand in gaps of 1 to 2 mm: between the converter's input wire space (to x 40) and the + splitter (from x 42), and between the converter (to y −9.3) and the switch's clear space (from y −7.5).
+
+A layout that carries the routes involves choices that this design does not settle. Some candidate moves, each with a cost:
+- swap the servo converter's ends, so that its output faces the + splitter's side;
+- seat the Servo 2040 lower and further back (on standoffs of about 3.5 mm, under J8's jumper space), with the IMU moved out from under it. That gives up v1's 9 mm standoffs over the IMU;
+- turn the buck or move it, at a cost to the converter's air;
+- take the converter's output as 14 AWG with a radius of its own (now held to the 12 AWG radius, "The new checks (task group 4)", Routes).
+
+The task 3.1 study should be rerun with the routes reserved as boxes, together with the held parts: `check.py`'s route table, and each terminal's wire side (EXT and the sensor header +x, J6 −y, the buck's and the converter's terminals at both ends). Tasks 5.1 and 5.3 wait for that rerun, and task 5.2 waits for `waveshare-bridge` task 8.1.
+
 ### Layout follows the power flow
 
 As in v1, parts sit by their connections, now along the new chain:
