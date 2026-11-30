@@ -107,7 +107,7 @@ Mesh checks are approximate where v1's were exact on B-rep faces: a curved face 
 
 **Exports.**
 - Print files: `mitcad cli export build/.../mount.mitcad print/<part>.stl --bodies <part>` per single-colour part. The cover and the power panel each go to a 3MF with their body and inlay bodies (`--bodies cover,cover-inlays`): MitCad's 3MF holds the listed bodies as parts of one object, with names and colours, which is what v1 built by hand for the AMS.
-- CAD files: `export … step/<part>.step --bodies <part>[,<inlay bodies>] --schema ap242`, body names kept: a part with inlays (the cover, the power panel) is exported with its inlay bodies after its own. The STEP file holds the part's own solid first, then each inlay entry's solids, in the order of `layout.json`'s `inlays` list. One inlay entry usually exports as many disconnected solids (letters, the bezel line, the stripes), so each entry records how many (`solids`), and the file holds 1 + the sum of the entries' `solids`. `mitcad-assembly` colours each run of solids from its entry. `check.py` re-reads each STEP file and fails, naming the part, when its solid count differs from that sum. `compare-step` checks every body of the file, in the frame top's coordinates (below). Every exported solid carries its body's name (the part's, or its inlay entry's `body`); `check.py` re-reads each STEP file and fails, naming the part, if a solid's name is neither, or if an entry's named solids number other than its `solids`. The order in the file is not part of the interface: `mitcad-assembly` colours by name.
+- CAD files: `export … step/<part>.step --bodies <part>[,<inlay bodies>] --schema ap242`, body names kept: a part with inlays (the cover, the power panel) is exported with its inlay bodies after its own. The STEP file holds the part's own solid first, then each inlay entry's solids, in the order of `layout.json`'s `inlays` list. One inlay entry usually exports as many disconnected solids (letters, the bezel line, the stripes), so each entry records how many (`solids`), and the file holds 1 + the sum of the entries' `solids`. `mitcad-assembly` colours each run of solids from its entry. `check.py` re-reads each STEP file and fails, naming the part, when its solid count differs from that sum. `compare-step` checks every body of the file, in the frame top's coordinates (below). Every exported solid carries its body's name (the part's, or its inlay entry's `body`); `check.py` re-reads each STEP file and fails, naming the part, if a solid's name is neither, if an entry's named solids number other than its `solids`, or if the solids are not in that order (the part's own first, then each entry's run in list order). The producer guarantees both the order, which `mitcad-assembly`'s spec ("Source parts as valid solids in their own coordinates") reads, and the names, by which its generator also accepts another order; neither is optional on this side.
 - The build writes into a staging folder, re-reads and compares (`compare-step`, mesh re-read, one file per distinct part) and only then replaces `print/` and `step/`, as v1 did. Byte-for-byte repeatability is checked in task 1.0; if MitCad's exports carry timestamps or vary, the gate compares geometry instead of bytes.
 - `layout.json`: the wrapper also writes the mount's published description, the interface its consumers read instead of a Python layout (schema below).
 
@@ -218,8 +218,8 @@ flowchart LR
     BUCK --> VBUS["Bridge 5 V (VBUS)<br/>via a disconnect plug"]
     WAGO --> DIV["Divider<br/>(telemetry-v5 values)"] --> SENS["J6 pin 8, A2 (GPIO28)<br/>GND: J6 pin 16"]
     NEG["WAGO 221-420<br/>− splitter"] --> BEC
-    NEG --> BUCK
     XT -- "−" --> NEG
+    BUCK -- "IN− and OUT−" --> LGND["J6 logic GND"]
 ```
 
 - **Short heavy runs:** the panel, the fuse, the two splitters and the servo converter's input end lie together, so the 12–14 AWG runs stay short and their bends are drawn at the documented radius.
@@ -246,7 +246,7 @@ flowchart LR
 - **The fuse stays.** The brief's chain (inlet → Wago → switch → BEC) names no fuse. The memory and the v1 BOM call the inline fuse essential, because the 100C pack can deliver hundreds of amps into a short and the firmware cannot catch a short. The design keeps v1's inline 15 A ATO fuse (on hand) between the inlet and the + splitter, so that it protects every branch, including the buck and the divider. Dropping it is a user decision (Open Questions).
 - **The splitters: one WAGO 221-420 per polarity.** WAGO lists the 221-420 as ten conductors with one potential: all ten clamps are common, whatever the 2 × 5 layout suggests. One block carrying both polarities would short the pack through the fuse. So the two ordered blocks are used one per polarity, and a continuity check before the first wiring confirms each block's ten clamps are common (spec, "Splitter polarity").
   - **+ splitter:** in from the fuse; out to the switch (and on to the BEC), the buck's input and the divider's top resistor; six spare.
-  - **− splitter:** in from the inlet's negative; out to the BEC's input and the buck's input; seven spare.
+  - **− splitter:** in from the inlet's negative; out to the BEC's input only; eight spare (see "One ground path" below for why the buck's negative does not land here).
   - **Keeping them apart:**
     - two pockets, each seating its block only with its levers towards the access side (a rib or wall matched to the block's lever side, chosen once the block is measured);
     - a printed wall between the pockets, at least as high as the blocks, so a stray strand or a dropped tool cannot bridge them;
@@ -254,6 +254,7 @@ flowchart LR
     - the layout declares each block's polarity, and a check fails if a positive route ends at the − block or the reverse.
   - A tie-down crosses each block's wires behind the levers.
   - With both blocks in use there is no spare 221-420. The two WAGO 221-413s (three-way) are for small taps (for example the fans' supply), used only if a tap cannot land on a spare clamp of the right block, each in a pocket of its own.
+- **One ground path (v1's rule kept).** The Servo 2040's schematic (`hardware/pimoroni-servo2040/`, sheet 2) has the screw terminal's negative reach the board's ground through the reverse-polarity FET Q2, and the servo connectors' ground reach it through the 3 mΩ shunt R10; J6's GND pins are the board's ground. The servo converter (SZBK07) and the XL4005-M are non-isolated bucks, each with its input and output negatives common. Landing the buck's input negative on the − splitter would join the pack's negative to the board's ground a second time, through the buck and the J6 ground wire, in parallel with the servo converter, the terminal and Q2: part of the servo return current (up to the fuse's 15 A) would then flow through the thin J6 ground wire and the link's ground reference. So, as in v1 (`docs/wiring.md`, "One ground point"), the buck's input and output negatives, the bridge's GND, the divider's ground and the fans' negatives all go to J6 logic GND, and the pack's negative reaches the board only through the − splitter, the servo converter and the screw terminals. The buck's input current returns through J6, the board's ground, Q2 and the servo converter, which stays under 1 A. A check fails when any route other than the inlet's negative and the servo converter's input ends at the − splitter, and the fit check confirms with a meter that the − splitter has no continuity to J6 GND with the servo converter's input wires out of it.
 - **Back-feed.** v1's Schottky diode stays on the buck's feed to J6 pin 17. It stops a computer on the Servo 2040's USB from back-feeding the buck's output through the board's 5 V rail.
   - On the 3.5" board, nothing blocks back-feed into its USB-C: D3 is a bidirectional TVS diode to ground, not a series diode, and the USB-C VBUS joins the board's VBUS through the ferrite bead L9 only (`waveshare-bridge` design, "Contradictions with the notes"). 5 V fed into the header therefore reaches a computer on the USB-C port, and a diode in the buck's feed would not prevent it.
   - **Rule:** the bridge's 5 V feed is disconnected, by a plug or connector on that route, before the USB-C port goes to a computer. This matches `waveshare-bridge`'s plan of flashing with the feed disconnected. The simplest plug is the 5 V lead's own Dupont jumper on the header, so the route keeps that jumper reachable and labelled with the cover off, with slack to pull it. A better hardware remedy is an open question.
@@ -269,7 +270,7 @@ It is held against v1's criteria:
 - solder pads and no USB: met.
 
 Still unknown, so they are measurement tasks (1.4):
-- its dropout at 6 V in, measured at the expected load (about 1 A). The aim is at most 1 V; the LM2596's 1.5 V was v1's documented weakness;
+- its dropout at 6 V in, measured at the expected load (about 1 A). The aim is at most 1 V; the LM2596's 1.5 V was v1's documented weakness. Acceptance (task 2.4): at 1 A the output stays at or above 4.75 V with 6.0 V in (3.0 V per cell, the pack's floor). If it does not, the lowest input at which it holds 4.75 V is recorded; that input must be at most 7.00 V (`low-battery-shutdown`'s shutdown level), and the hardware-check skill states it. If it is above 7.00 V, the module is not fitted and a different buck is surfaced to the user;
 - its outline;
 - its mounting holes. If it has none, a printed clamp holds it by its board's edges.
 
@@ -331,8 +332,8 @@ Where each check runs is in "Built in MitCad". Against v1's catalogue:
 
 - **Kept (ported):**
   - one solid;
-  - fit and keep-clear;
-  - the insert holes;
+  - fit and keep-clear, and the deck's eight clear M3 holes on the frame top's measured insert positions;
+  - the frame inserts' holes (v1's `M3_INSERT`); the M3 × 4.6 × 4.0 insert cavities get a new check (below);
   - overlaps;
   - routes and route ends (now allowing two or three inline parts, each in its own route);
   - frame clearance;
@@ -356,6 +357,8 @@ Where each check runs is in "Built in MitCad". Against v1's catalogue:
   - the bezel (active area visible, `BEZEL_DEPTH`);
   - the BOOT plunger's travel;
   - the USB-C and TF access envelopes;
+  - the heat-set insert cavities (taper, relief hole, no mouth chamfer, 2.0 mm of material, teardrop when horizontal);
+  - the route ends of the link wires (the bridge's GPIO17 TX at J6 pin 13, GPIO21, the robot's RX; GPIO18 RX at pin 14, GPIO20, TX; GND at pin 16), of the sense lead and of the end-stop wires, and the − splitter taking only the inlet's negative and the servo converter's input;
   - the markings' stroke widths: each inlay's and engraving's narrowest section is at least 0.8 mm, and on bed faces engravings are at most 3 mm wide.
 
   Each new check is first shown failing on a deliberately bad design, as the skill requires.
@@ -385,7 +388,9 @@ Several v2 changes touch the same documents. This change owns:
 - **[Back-feed into a USB host]** The bridge's USB-C VBUS and its header's 5 V are joined through a ferrite bead only. → The feed's disconnect plug, reachable with the cover off, the rule in the README and the hardware-check skill, and the flashing scenario checked on the boards. A hardware remedy is an open question.
 - **[5 V on the wrong header pin]** Waveshare's pinout image and the Rev 2.0 schematic number J8 differently (the columns swapped), and 5 V on the BAT pin would feed the battery input. → The mount and its docs name the header connections by signal only (5 V (VBUS), GPIO17 TX, GPIO18 RX, GND), never by pin number, and `waveshare-bridge` task 8.1 finds the 5 V pin with a meter before any wire goes on.
 - **[A wire in the wrong splitter]** The two blocks are identical, so a wire landed in the wrong one shorts the pack or reverses a converter. → One block per polarity, the separating wall, the polarity marks by each pocket and on the + block, the route check per block, and the continuity check before wiring.
-- **[Buck dropout]** The XL4005-M's dropout at 6 V is unknown. → Measured in task 2.4; if the 5 V rail sags near the shutdown threshold, the hardware-check skill states the pack voltage below which the logic is not guaranteed.
+- **[Buck dropout]** The XL4005-M's dropout at 6 V is unknown. → Measured in task 2.4 against the acceptance in "The buck: XL4005-M" (4.75 V out at 1 A, at 6.0 V in or at least down to 7.00 V); a module that fails it is not fitted.
+- **[No assembly gate between this change and `mitcad-assembly`]** Removing `layout.py` breaks the FreeCAD assembly build, so task 9.1 retires it. Until `mitcad-assembly` lands, no gate places the mount in the robot assembly. → Accepted: the agreed order lands `mitcad-assembly` next, the mount's own checks (keep-clear region, frame clearance, deck on the inserts) still run, and porting the FreeCAD build to `layout.json` would be thrown away when `mitcad-assembly` replaces it.
+- **[A second ground path]** The buck's negative on the − splitter would carry servo return current through the J6 ground wire. → "One ground path": the buck's negatives go to J6 logic GND, a route check, and a continuity check at the fit check.
 - **[Logic stays on, pack runs flat]** With the switch off, the buck, the Servo 2040 and the bridge keep drawing current. → `low-battery-shutdown` tells the operator to unplug the battery. The mount's markings put the inlet in plain sight.
 - **[Screwed bumpers lose the no-tool removal]** → Accepted: a screwdriver is at hand whenever the cover is serviced, and a screw is positive where v1's detents were untested (v1 task 7.2).
 - **[Orange tint in the guide versus red parts on the robot]** → Stated in the guide's leg note and the assembly README until the user reprints the accents.

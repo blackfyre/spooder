@@ -50,20 +50,24 @@ No held part SHALL have a micro-USB connector.
 Each cable run SHALL have a reserved route that no printed or held part enters, except an inline part lying inside its own route. The Schottky diode SHALL lie inside the route of the buck's output to J6, and the divider inside the route of the sense lead, and neither anywhere else. Each of those routes SHALL be wide enough along its length to carry its part in heat-shrink. The runs are:
 - the inlet's positive to the fuse and on to the + splitter, and the inlet's negative to the − splitter;
 - the + splitter to the switch, and the switch to the servo converter's input;
-- the − splitter to the servo converter's input and to the buck's input;
+- the − splitter to the servo converter's input;
 - the servo converter's output to the Servo 2040's EXT terminal;
-- the + splitter to the buck's input;
+- the + splitter to the buck's input, and the buck's input and output negatives to a J6 logic GND pin;
 - the buck's output to J6 pin 17 (through the Schottky diode) and to the bridge's 5 V (VBUS) header pin;
-- the bridge's GPIO17 TX, GPIO18 RX and GND header pins to J6;
+- the bridge's GPIO17 TX header pin to J6 pin 13 (GPIO21, the robot's RX), its GPIO18 RX header pin to J6 pin 14 (GPIO20, the robot's TX), and its GND header pin to J6 pin 16;
 - the sense lead from the + splitter through the divider to J6's A2 (GPIO28) pin, with the divider's ground from J6's GND pin 16;
 - the 18 servo leads from below the deck to their headers;
 - the sensor wires: the six end-stop signal wires and their ground to the sensor header, and the I²C sensors' wires to J6.
 
-Each route SHALL reach its terminal from the side that terminal takes its wires from; at the bridge's header, that is the space behind the board, where the jumpers' plugs stand straight out of the header with their wires bent. Wherever a 12 AWG wire turns in its route, the bend's inner radius SHALL be at least the radius the documentation states for that wire. Every cable-tie hole and wire slot through the deck SHALL open onto at least 1.5 mm of free space under the deck, measured on the frame top's model.
+Each route SHALL end at the terminals this list names, and the build SHALL fail, naming the route, when a route ends elsewhere. Each route SHALL reach its terminal from the side that terminal takes its wires from; at the bridge's header, that is the space behind the board, where the jumpers' plugs stand straight out of the header with their wires bent. Wherever a 12 AWG wire turns in its route, the bend's inner radius SHALL be at least the radius the documentation states for that wire. Every cable-tie hole and wire slot through the deck SHALL open onto at least 1.5 mm of free space under the deck, measured on the frame top's model.
 
 #### Scenario: Routes kept clear
 - **WHEN** the routes are checked
 - **THEN** no printed or held part overlaps a reserved route, apart from the Schottky diode wholly inside the buck's output route to J6 and the divider wholly inside the sense lead's route
+
+#### Scenario: Link wires crossed
+- **WHEN** the layout ends the bridge's GPIO17 TX route at J6 pin 14 instead of pin 13
+- **THEN** the build fails and names that route
 
 #### Scenario: Ties over open frame
 - **WHEN** each tie hole and slot is checked against the frame top's model
@@ -125,6 +129,24 @@ Bumpers at the corners SHALL stand proud of the cover's sides and of the lid, so
 - **WHEN** a bumper is broken
 - **THEN** its screw is undone, it comes off and its replacement is fitted and screwed on, with the cover in place
 
+### Requirement: Printability
+Every part SHALL print in PETG on a 256 x 256 mm bed, in the print orientation the documentation states, without support:
+- no face SHALL look down more steeply than 45° unless it is at most 3 mm wide;
+- every hole running horizontally as printed SHALL be a teardrop pointing up as printed;
+- every part's body SHALL be a single solid. A part with inlays (the cover, the power panel) SHALL hold them as further bodies of the same print file, flush with the body's face; an inlay may be several disconnected solids, and its solids do not count against the body's.
+
+#### Scenario: Overhang check
+- **WHEN** each part is checked in its print orientation
+- **THEN** no face needs support
+
+#### Scenario: Bed size
+- **WHEN** each part is checked
+- **THEN** it fits within 256 x 256 x 256 mm
+
+#### Scenario: Body of more than one solid
+- **WHEN** a part's body, without its inlays, is more than one solid
+- **THEN** the build fails and names the part
+
 ### Requirement: Colours
 The cover and the power panel SHALL each be produced as a multi-part print file, with flush inlays in a second colour on the outer face. Each other part SHALL be a single colour. The robot's scheme is black with orange accents. The documentation SHALL state each part's colour:
 - the cover black, with orange inlays;
@@ -182,11 +204,19 @@ The battery inlet and the servo power switch SHALL be held in a power panel. The
 - **THEN** they lie inside the legs' keep-clear region
 
 ### Requirement: Power chain with the servos switched off
-The mount's routes and terminals SHALL carry this power chain: the inlet, the fuse, the + splitter, the switch, the servo converter, and the Servo 2040's servo terminals, with the pack's negative through the − splitter. The buck converter SHALL take its input from the two splitters, before the switch. It SHALL feed both the Servo 2040's logic, on J6 pin 17 through the Schottky diode, and the bridge's 5 V (VBUS) header pin. The bridge board joins its USB-C VBUS to that header pin with nothing to block back-feed, so the bridge's 5 V feed SHALL have a plug or connector on its route that disconnects it, reachable with the cover off, and the documentation SHALL state that the feed is disconnected before the bridge's USB-C port goes to a computer. The divider SHALL take the pack voltage from the + splitter, before the switch. With the battery plugged in and the switch off, the Servo 2040 and the bridge SHALL stay powered, and the servo terminals SHALL carry no voltage.
+The mount's routes and terminals SHALL carry this power chain: the inlet, the fuse, the + splitter, the switch, the servo converter, and the Servo 2040's servo terminals, with the pack's negative through the − splitter. The buck converter SHALL take its input from the + splitter, before the switch, and SHALL return its input and output negatives to the Servo 2040's logic ground on J6. The pack's negative SHALL reach the Servo 2040 only through the − splitter, the servo converter and the screw terminals, so that no logic wire carries servo return current; the build SHALL fail, naming the route, when any route other than the inlet's negative and the servo converter's input ends at the − splitter. The buck SHALL feed both the Servo 2040's logic, on J6 pin 17 through the Schottky diode, and the bridge's 5 V (VBUS) header pin. The bridge board joins its USB-C VBUS to that header pin with nothing to block back-feed, so the bridge's 5 V feed SHALL have a plug or connector on its route that disconnects it, reachable with the cover off, and the documentation SHALL state that the feed is disconnected before the bridge's USB-C port goes to a computer. The divider SHALL take the pack voltage from the + splitter, before the switch. With the battery plugged in and the switch off, the Servo 2040 and the bridge SHALL stay powered, and the servo terminals SHALL carry no voltage.
 
 #### Scenario: Servos switched off
 - **WHEN** the battery is plugged in and the switch is off
 - **THEN** the Servo 2040 and the bridge run and link, the robot's telemetry still reports the pack voltage, and the servo terminals read 0 V
+
+#### Scenario: Logic negative on the − splitter
+- **WHEN** the layout ends the buck's negative route at the − splitter
+- **THEN** the build fails and names that route
+
+#### Scenario: One ground path
+- **WHEN** the battery is unplugged and the servo converter's input wires are taken out of the − splitter
+- **THEN** a meter in continuity mode shows no continuity between the − splitter and J6's GND
 
 #### Scenario: Computer on the Servo 2040's USB, battery out
 - **WHEN** the battery is unplugged and a computer is connected to the Servo 2040's USB-C port
@@ -204,8 +234,8 @@ The bridge's screen SHALL show through a window in the lid, recessed below the l
 - **THEN** rays straight up from every point of the active area leave the cover without meeting it
 
 #### Scenario: Pressing the screen
-- **WHEN** a finger presses the screen's centre with the cover on
-- **THEN** the board does not move on its supports
+- **WHEN** a 5 N press (about a firm touch) is applied to the screen's centre with the cover on
+- **THEN** the board does not move on its supports: no gap opens between the board and any standoff that admits a 0.2 mm feeler gauge, and the screen's centre deflects by at most 0.5 mm
 
 ### Requirement: Markings
 The mount's markings SHALL be flush inlays or engravings, never raised on a face that prints on the bed. Their strokes SHALL be at least 0.8 mm wide, and no stroke engraved into a face that prints on the bed SHALL be wider than 3 mm. The markings SHALL include:
