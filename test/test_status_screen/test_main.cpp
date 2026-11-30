@@ -15,7 +15,6 @@ static View view;
 static Inputs healthy()
 {
   Inputs in = {};
-  in.gamepadConnected = true;
   in.desired.height = 40;
   in.desired.speed = 44;
   in.desired.stride = StrideMode::Dynamic;
@@ -61,7 +60,7 @@ void test_healthy_header_and_strip()
   TEST_ASSERT_EQUAL_STRING("WALK \xc2\xb7 WAVE", view.header.mode.text);
   TEST_ASSERT_EQUAL_STRING("OUT ON", view.drive.output.text);
   TEST_ASSERT_TRUE(view.drive.output.tone == Tone::Good);
-  TEST_ASSERT_EQUAL_STRING("PAD", view.header.gamepad.text);
+  TEST_ASSERT_EQUAL_STRING("WF NONE", view.header.gamepad.text);
   TEST_ASSERT_EQUAL_STRING("LINK", view.header.link.text);
   TEST_ASSERT_TRUE(view.header.link.tone == Tone::Good);
   TEST_ASSERT_EQUAL_STRING("NO FAULTS", view.strip.lines[0]);
@@ -94,27 +93,6 @@ void test_every_mode_and_gait_fits_the_header()
   in.telemetry.gait = 99;
   composePage(in, Page::Drive, view);
   TEST_ASSERT_EQUAL_STRING("? \xc2\xb7 ?", view.header.mode.text);
-}
-
-// The spec's battery scenarios.
-void test_gamepad_battery()
-{
-  Inputs in = healthy();
-  in.gamepadBattery = 255;
-  composePage(in, Page::Drive, view);
-  TEST_ASSERT_EQUAL_STRING("PAD 100%", view.header.gamepad.text);
-  in.gamepadBattery = 1;
-  composePage(in, Page::Drive, view);
-  TEST_ASSERT_EQUAL_STRING("PAD 0%", view.header.gamepad.text);
-  TEST_ASSERT_TRUE(view.header.gamepad.tone == Tone::Warn);
-  in.gamepadBattery = 0; // not reported
-  composePage(in, Page::Drive, view);
-  TEST_ASSERT_EQUAL_STRING("PAD", view.header.gamepad.text);
-  TEST_ASSERT_TRUE(view.header.gamepad.tone == Tone::Good);
-  in.gamepadConnected = false;
-  composePage(in, Page::Drive, view);
-  TEST_ASSERT_EQUAL_STRING("NO PAD", view.header.gamepad.text);
-  TEST_ASSERT_TRUE(view.header.gamepad.tone == Tone::Warn);
 }
 
 // The spec's fault scenario: the strip names it on every page.
@@ -241,7 +219,7 @@ void test_drive_page_values_and_bars()
   TEST_ASSERT_FLOAT_WITHIN(0.001f, 0.4f, view.drive.heightBar.fraction);
   TEST_ASSERT_EQUAL_STRING("SPD 44", view.drive.speed.text);
   TEST_ASSERT_FLOAT_WITHIN(0.001f, 0.44f, view.drive.speedBar.fraction);
-  TEST_ASSERT_EQUAL_STRING("FIXED \xc2\xb7 CRAB", view.drive.modes.text);
+  TEST_ASSERT_EQUAL_STRING("FIXED", view.drive.modes.text); // no stick mode
 }
 
 void test_held_extremes_mark_the_bars()
@@ -433,7 +411,6 @@ void test_healthy_link_rates()
 
   Inputs in = healthy();
   in.rates = m.rates;
-  in.gamepadBattery = 205;
   composePage(in, Page::Link, view);
   char expected[32];
   snprintf(expected, sizeof(expected), "ROBOT %u/S REJ 0/S", m.rates.robotAccepted);
@@ -444,7 +421,7 @@ void test_healthy_link_rates()
   TEST_ASSERT_TRUE(view.link.bridge.tone == Tone::Normal);
   TEST_ASSERT_EQUAL_STRING("AGE 40 MS", view.link.age.text);
   TEST_ASSERT_EQUAL_STRING("SOURCE BRIDGE", view.link.source.text);
-  TEST_ASSERT_EQUAL_STRING("PAD CONNECTED 80%", view.link.gamepad.text);
+  TEST_ASSERT_EQUAL_STRING("HANDHELD NONE", view.link.handheld.text);
 }
 
 void test_rejected_frames_warn()
@@ -473,13 +450,6 @@ void test_robot_rates_need_fresh_telemetry_at_both_ends()
   updateRates(m, 2000, true, t, 20, 0);
   TEST_ASSERT_TRUE(m.rates.robotValid);
   TEST_ASSERT_EQUAL_UINT16(50, m.rates.robotAccepted);
-}
-
-void test_battery_percent()
-{
-  TEST_ASSERT_EQUAL_INT(-1, batteryPercent(0));
-  TEST_ASSERT_EQUAL_INT(0, batteryPercent(1));
-  TEST_ASSERT_EQUAL_INT(100, batteryPercent(255));
 }
 
 // --- setup screen --------------------------------------------------------------
@@ -546,7 +516,7 @@ void test_setup_screen_states()
 {
   SetupInputs in = setupHealthy();
   in.portalConnected = false;
-  in.emergencyStop = true;
+  in.telemetry.faults = protection::EMERGENCY_STOP;
   composeSetup(in, out);
   TEST_ASSERT_EQUAL_STRING("Portal: no", out[4].text);
   TEST_ASSERT_TRUE(out[4].tone == Tone::Warn);
@@ -591,11 +561,38 @@ void test_every_setup_line_fits_at_the_widest()
       {
         in.telemetry.flags = flags[f];
         in.telemetry.bodyMode = (uint8_t)(m == 5 ? 200 : m);
-        in.emergencyStop = e != 0;
+        in.telemetry.faults = e ? protection::EMERGENCY_STOP : 0;
         in.portalConnected = e == 0;
         composeSetup(in, out);
         assertSetupLinesFit();
+        in.telemetryFresh = false;
+        composeSetup(in, out);
+        assertSetupLinesFit();
+        in.telemetryFresh = true;
       }
+}
+
+// The setup screen's e-stop line: the bridge has no stop of its own, so the
+// line shows the robot's latched emergency-stop fault in fresh telemetry.
+void test_setup_e_stop_line_from_the_robots_fault()
+{
+  SetupInputs in = setupHealthy();
+  composeSetup(in, out);
+  TEST_ASSERT_EQUAL_STRING("E-stop: off", out[6].text);
+  TEST_ASSERT_TRUE(out[6].tone == Tone::Normal);
+  in.telemetry.faults = protection::UNDERVOLTAGE; // another fault: no e-stop
+  composeSetup(in, out);
+  TEST_ASSERT_EQUAL_STRING("E-stop: off", out[6].text);
+  in.telemetry.faults = protection::EMERGENCY_STOP | protection::UNDERVOLTAGE;
+  composeSetup(in, out);
+  TEST_ASSERT_EQUAL_STRING("E-STOP", out[6].text);
+  TEST_ASSERT_TRUE(out[6].tone == Tone::Bad);
+  // Stale telemetry: the fault is not known, neither shown nor denied.
+  in.telemetryFresh = false;
+  composeSetup(in, out);
+  TEST_ASSERT_EQUAL_STRING("E-stop: --", out[6].text);
+  TEST_ASSERT_TRUE(out[6].tone == Tone::Muted);
+  assertSetupLinesFit();
 }
 
 void test_setup_screen_cuts_overlong_text()
@@ -608,20 +605,18 @@ void test_setup_screen_cuts_overlong_text()
   TEST_ASSERT_EQUAL_STRING("", out[2].text);
 }
 
-// --- WiFi drive and the drive mode switch notice --------------------------------
+// --- the handheld ---------------------------------------------------------------
 
 using handheld_controller::State;
 
 static Inputs wifi(State handheld)
 {
   Inputs in = healthy();
-  in.gamepadConnected = false;
-  in.driveMode = drive_mode::Mode::Wifi;
   in.handheld = handheld;
   in.network = "spooder-drive-ab0f";
   in.password = "abcdefgh23";
   in.desired.stride = StrideMode::Fixed;
-  in.desired.stickMode = gamepad_mapping::StickMode::Crab; // never shown in WiFi drive
+  in.desired.stickMode = gamepad_mapping::StickMode::Crab; // never shown
   return in;
 }
 
@@ -635,24 +630,16 @@ void test_wifi_drive_header_names_the_handheld_state()
   for (int i = 0; i < 3; i++)
   {
     Inputs in = wifi(states[i]);
-    in.gamepadBattery = 255; // a stale gamepad reading is never shown
     composePage(in, Page::Drive, view);
     TEST_ASSERT_EQUAL_STRING(header[i], view.header.gamepad.text);
     TEST_ASSERT_TRUE(view.header.gamepad.tone == tones[i]);
     TEST_ASSERT_LESS_OR_EQUAL_INT(HEADER_CONTROLLER_CHARS, (int)strlen(view.header.gamepad.text));
-    TEST_ASSERT_NULL(strchr(view.header.gamepad.text, '%'));
+    TEST_ASSERT_NULL(strchr(view.header.gamepad.text, '%')); // no gamepad battery
+    TEST_ASSERT_NULL(strstr(view.header.gamepad.text, "PAD"));
     composePage(in, Page::Link, view);
     TEST_ASSERT_EQUAL_STRING(link[i], view.link.handheld.text);
     TEST_ASSERT_TRUE(view.link.handheld.tone == tones[i]);
   }
-}
-
-void test_bluetooth_header_fits_the_controller_field()
-{
-  Inputs in = healthy();
-  in.gamepadBattery = 255;
-  composePage(in, Page::Drive, view);
-  TEST_ASSERT_EQUAL_INT(HEADER_CONTROLLER_CHARS, (int)strlen(view.header.gamepad.text)); // "PAD 100%"
 }
 
 void test_wifi_drive_shows_no_stick_mode()
@@ -660,6 +647,9 @@ void test_wifi_drive_shows_no_stick_mode()
   composePage(wifi(State::InControl), Page::Drive, view);
   TEST_ASSERT_EQUAL_STRING("FIXED", view.drive.modes.text);
   Inputs in = wifi(State::InControl);
+  in.desired.stickMode = gamepad_mapping::StickMode::Steer;
+  composePage(in, Page::Drive, view);
+  TEST_ASSERT_EQUAL_STRING("FIXED", view.drive.modes.text);
   in.desired.stride = StrideMode::Dynamic;
   composePage(in, Page::Drive, view);
   TEST_ASSERT_EQUAL_STRING("DYNAMIC", view.drive.modes.text);
@@ -676,7 +666,6 @@ void test_wifi_drive_link_page_shows_the_network_to_join()
     TEST_ASSERT_EQUAL_STRING("NET spooder-drive-ab0f", view.link.network.text);
     TEST_ASSERT_EQUAL_STRING("PASS abcdefgh23", view.link.password.text);
     TEST_ASSERT_EQUAL_STRING("HANDHELD NONE", view.link.handheld.text);
-    TEST_ASSERT_EQUAL_STRING("", view.link.gamepad.text); // in place of the gamepad line
   }
   Inputs in = wifi(State::None);
   in.network = nullptr;
@@ -695,7 +684,6 @@ void test_every_wifi_drive_line_fits_its_field()
     Inputs in = wifi(st);
     in.network = "spooder-drive-ffff";
     in.password = "wwwwwwwwww";
-    in.switchNotice = true;
     for (Page p : {Page::Drive, Page::Power, Page::Link})
     {
       composePage(in, p, view);
@@ -709,114 +697,6 @@ void test_every_wifi_drive_line_fits_its_field()
     for (const Text *t : {&view.link.network, &view.link.password, &view.link.handheld})
       TEST_ASSERT_LESS_THAN_INT(TEXT_CHARS, (int)strlen(t->text));
   }
-}
-
-void test_bluetooth_drive_pages_are_unchanged()
-{
-  // Zero drive mode fields: Bluetooth drive, as before WiFi drive existed.
-  Inputs in = healthy();
-  in.desired.stickMode = gamepad_mapping::StickMode::Crab;
-  in.handheld = State::InControl; // ignored outside WiFi drive
-  in.network = "spooder-drive-ab0f";
-  composePage(in, Page::Drive, view);
-  TEST_ASSERT_EQUAL_STRING("PAD", view.header.gamepad.text);
-  TEST_ASSERT_EQUAL_STRING("DYNAMIC \xc2\xb7 CRAB", view.drive.modes.text);
-  TEST_ASSERT_EQUAL_STRING("NO FAULTS", view.strip.lines[0]);
-  composePage(in, Page::Link, view);
-  TEST_ASSERT_EQUAL_STRING("PAD CONNECTED", view.link.gamepad.text);
-  TEST_ASSERT_EQUAL_STRING("", view.link.network.text);
-  TEST_ASSERT_EQUAL_STRING("", view.link.password.text);
-  TEST_ASSERT_EQUAL_STRING("", view.link.handheld.text);
-}
-
-// The spec's switch notice scenarios.
-void test_switch_notice_alone_warns()
-{
-  for (drive_mode::Mode m : {drive_mode::Mode::Bluetooth, drive_mode::Mode::Wifi})
-  {
-    Inputs in = m == drive_mode::Mode::Wifi ? wifi(State::InControl) : healthy();
-    in.switchNotice = true;
-    for (Page p : {Page::Drive, Page::Power, Page::Link})
-    {
-      composePage(in, p, view);
-      TEST_ASSERT_EQUAL_STRING(SWITCH_NOTICE, view.strip.lines[0]);
-      TEST_ASSERT_FALSE(stripHas("NO FAULTS"));
-      TEST_ASSERT_TRUE(view.strip.tone == Tone::Warn);
-    }
-    in.switchNotice = false; // moved back
-    composePage(in, Page::Drive, view);
-    TEST_ASSERT_FALSE(stripHas(SWITCH_NOTICE));
-    TEST_ASSERT_EQUAL_STRING("NO FAULTS", view.strip.lines[0]);
-  }
-}
-
-void test_switch_notice_beside_a_fault_in_the_faults_tone()
-{
-  Inputs in = healthy();
-  in.switchNotice = true;
-  in.telemetry.faults = protection::UNDERVOLTAGE;
-  composePage(in, Page::Drive, view);
-  TEST_ASSERT_TRUE(stripHas("LOW V"));
-  TEST_ASSERT_TRUE(stripHas(SWITCH_NOTICE));
-  TEST_ASSERT_TRUE(view.strip.tone == Tone::Bad);
-  // After the faults and the source state.
-  TEST_ASSERT_TRUE(strstr(view.strip.lines[0], "LOW V") == view.strip.lines[0]);
-  in.telemetry.faults = 0;
-  in.telemetry.flags = protocol::TELEMETRY_USB_IN_CONTROL;
-  composePage(in, Page::Drive, view);
-  TEST_ASSERT_EQUAL_STRING("USB IN CONTROL  SWITCH MOVED: RESTART", view.strip.lines[0]);
-  TEST_ASSERT_TRUE(view.strip.tone == Tone::Warn);
-  in.telemetryFresh = false;
-  composePage(in, Page::Drive, view);
-  TEST_ASSERT_TRUE(stripHas("LINK LOST"));
-  TEST_ASSERT_TRUE(stripHas(SWITCH_NOTICE));
-  TEST_ASSERT_TRUE(view.strip.tone == Tone::Bad);
-}
-
-void test_switch_notice_never_cuts_a_fault()
-{
-  const uint16_t bits[] = {protection::OVERCURRENT, protection::SUSTAINED_CURRENT, protection::UNDERVOLTAGE,
-                           protection::BROWNOUT,    protection::OVERVOLTAGE,       protection::EMERGENCY_STOP};
-  const char *names[] = {"OVERCURRENT", "OVERLOAD", "LOW V", "BROWN-OUT", "HIGH V", "E-STOP"};
-  const uint8_t flags[] = {0, protocol::TELEMETRY_SOURCE_CONFLICT, protocol::TELEMETRY_USB_IN_CONTROL};
-  bool leftOut = false;
-  for (uint8_t f : flags)
-    for (uint16_t combo = 0; combo < 64; combo++)
-    {
-      Inputs in = healthy();
-      in.switchNotice = true;
-      in.telemetry.flags = f;
-      for (int i = 0; i < 6; i++)
-        if (combo & (1u << i))
-          in.telemetry.faults |= bits[i];
-      composePage(in, Page::Drive, view);
-      assertStripFits();
-      for (int i = 0; i < 6; i++)
-        if (combo & (1u << i))
-          TEST_ASSERT_TRUE_MESSAGE(stripHas(names[i]), names[i]);
-      if (f == protocol::TELEMETRY_SOURCE_CONFLICT)
-        TEST_ASSERT_TRUE(stripHas("SOURCE CONFLICT"));
-      if (f == protocol::TELEMETRY_USB_IN_CONTROL)
-        TEST_ASSERT_TRUE(stripHas("USB IN CONTROL"));
-      // The notice is whole or absent, never cut.
-      bool whole = stripHas(SWITCH_NOTICE);
-      bool part = stripHas("SWITCH");
-      TEST_ASSERT_EQUAL(whole, part);
-      leftOut |= !whole;
-      TEST_ASSERT_FALSE(stripHas("NO FAULTS"));
-    }
-  TEST_ASSERT_TRUE(leftOut); // the full strip happens
-  // The spec's full strip: every named fault and the source conflict.
-  Inputs in = healthy();
-  in.switchNotice = true;
-  in.telemetry.flags = protocol::TELEMETRY_SOURCE_CONFLICT;
-  for (uint16_t b : bits)
-    in.telemetry.faults |= b;
-  composePage(in, Page::Drive, view);
-  for (const char *n : names)
-    TEST_ASSERT_TRUE_MESSAGE(stripHas(n), n);
-  TEST_ASSERT_TRUE(stripHas("SOURCE CONFLICT"));
-  TEST_ASSERT_FALSE(stripHas("SWITCH"));
 }
 
 // --- bench simulation ------------------------------------------------------------
@@ -1258,7 +1138,6 @@ int main()
   RUN_TEST(test_healthy_header_and_strip);
   RUN_TEST(test_playing_gesture_replaces_the_gait);
   RUN_TEST(test_every_mode_and_gait_fits_the_header);
-  RUN_TEST(test_gamepad_battery);
   RUN_TEST(test_undervoltage_is_named_on_every_page);
   RUN_TEST(test_emergency_stop_on_another_page);
   RUN_TEST(test_robot_e_stop_fault_is_named_once);
@@ -1277,20 +1156,15 @@ int main()
   RUN_TEST(test_healthy_link_rates);
   RUN_TEST(test_rejected_frames_warn);
   RUN_TEST(test_robot_rates_need_fresh_telemetry_at_both_ends);
-  RUN_TEST(test_battery_percent);
   RUN_TEST(test_setup_screen_shows_every_item);
   RUN_TEST(test_setup_screen_states);
   RUN_TEST(test_every_setup_line_fits_at_the_widest);
+  RUN_TEST(test_setup_e_stop_line_from_the_robots_fault);
   RUN_TEST(test_setup_screen_cuts_overlong_text);
   RUN_TEST(test_wifi_drive_header_names_the_handheld_state);
-  RUN_TEST(test_bluetooth_header_fits_the_controller_field);
   RUN_TEST(test_wifi_drive_shows_no_stick_mode);
   RUN_TEST(test_wifi_drive_link_page_shows_the_network_to_join);
   RUN_TEST(test_every_wifi_drive_line_fits_its_field);
-  RUN_TEST(test_bluetooth_drive_pages_are_unchanged);
-  RUN_TEST(test_switch_notice_alone_warns);
-  RUN_TEST(test_switch_notice_beside_a_fault_in_the_faults_tone);
-  RUN_TEST(test_switch_notice_never_cuts_a_fault);
   RUN_TEST(test_simulation_is_named_on_every_page);
   RUN_TEST(test_simulation_needs_fresh_telemetry);
   RUN_TEST(test_simulation_supply_fault_is_named_beside_sim);

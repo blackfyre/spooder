@@ -211,3 +211,11 @@ Deferrable unknowns (answered on the board, group 8, without changing the specs 
 - **Flash part.** The listing says W25Q128JVSIQ, the schematic XM25QH128: both 16 MB, so the configuration is unaffected.
 
 - Terminology: other specs (usb-link, desktop-calibrator, pose-telemetry, the virtual robot's simulated bridge) still say "gamepad" for the bridge's controller. They describe the robot's view of a connected controller, which is unchanged, so they are left as they are.
+
+## Implementation assumptions
+
+Decisions taken during implementation where the artefacts left a detail open.
+
+- **Group 1 lands before its consumers (task group 1).** Group 1 changes `core/` only, as `tasks.md` orders it. Until group 2's commit, the bridge firmware (`bridge.cpp`, `link.cpp`, `wifi_drive.cpp`, `display.cpp`), the virtual robot's `wifi_bridge` and `tools/bridge-screenshots` still call the removed `rumble`, `drive_mode::Mode::Bluetooth`, `Notice`, the three-argument `commandStop` and the gamepad and switch fields of `status_screen::Inputs`, so `mise run build-bridge`, `mise run virtual-robot`, `mise run e2e` and `mise run bridge-screenshots` do not build between the two commits on the delivery branch. That is acceptable only because stage 1 merges after task 3.3's gates. For the same reason, tasks 1.1's and 1.2's whole-repository `git grep`s still find the uses in `firmware/bridge/main/` and `spooder-hardware-check`'s rumble paragraph, which tasks 2.1–2.3 and 3.1 remove. In group 1 the greps were run over `core/ test/ desktop/ platformio.ini` and found nothing.
+- **The setup screen's e-stop line while the link is down (task 1.4).** D4 says the line shows `E-STOP` while fresh telemetry reports the robot's emergency-stop fault. Without fresh telemetry the fault is unknown, so the line shows `E-stop: --` in the muted tone, the placeholder used for every absent robot value. It shows neither `E-STOP` nor `E-stop: off`.
+- **Field names kept (task 1.4).** `status_screen::Header::gamepad` keeps its name, now commented as the controller field (the handheld's state). Renaming it would touch `display.cpp` and the screenshots for no change in behaviour. `LinkBody::gamepad`, which held only Bluetooth drive content, is removed.

@@ -81,13 +81,6 @@ static const char *stripName(uint16_t bit)
   }
 }
 
-int batteryPercent(uint8_t battery)
-{
-  if (battery == 0)
-    return -1;
-  return (battery - 1) * 100 / 254;
-}
-
 static void text(Text &t, Tone tone, const char *fmt, ...) __attribute__((format(printf, 3, 4)));
 static void text(Text &t, Tone tone, const char *fmt, ...)
 {
@@ -153,19 +146,6 @@ static void stripAdd(Strip &s, int &line, const char *word)
   }
 }
 
-// True if stripAdd would place @p word whole, without cutting it.
-static bool stripFits(const Strip &s, int line, const char *word)
-{
-  for (; line < STRIP_LINES; line++)
-  {
-    int used = (int)strlen(s.lines[line]);
-    int need = used ? used + 2 + (int)strlen(word) : (int)strlen(word);
-    if (need <= STRIP_LINE_CHARS)
-      return true;
-  }
-  return false;
-}
-
 static void composeStrip(const Inputs &in, Strip &s)
 {
   int line = 0;
@@ -214,14 +194,7 @@ static void composeStrip(const Inputs &in, Strip &s)
     stripAdd(s, line, "LINK LOST");
     bad = true;
   }
-  // The switch notice follows the faults and the source state, and is left
-  // out rather than cut one of them.
-  if (in.switchNotice && stripFits(s, line, SWITCH_NOTICE))
-  {
-    stripAdd(s, line, SWITCH_NOTICE);
-    warn = true;
-  }
-  if (!bad && !warn && !in.switchNotice)
+  if (!bad && !warn)
     stripAdd(s, line, "NO FAULTS");
   s.tone = bad ? Tone::Bad : (warn ? Tone::Warn : Tone::Good);
 }
@@ -238,28 +211,18 @@ static void composeHeader(const Inputs &in, Header &h)
   else
     text(h.mode, Tone::Normal, "%s " DOT " %s", name(BODY_MODE_LABELS, 6, t.bodyMode), name(GAIT_LABELS, 6, t.gait));
 
-  int battery = batteryPercent(in.gamepadBattery);
-  if (in.driveMode == drive_mode::Mode::Wifi)
+  switch (in.handheld)
   {
-    switch (in.handheld)
-    {
-    case handheld_controller::State::InControl:
-      text(h.gamepad, Tone::Good, "WF CTRL");
-      break;
-    case handheld_controller::State::Idle:
-      text(h.gamepad, Tone::Warn, "WF IDLE");
-      break;
-    default:
-      text(h.gamepad, Tone::Warn, "WF NONE");
-      break;
-    }
+  case handheld_controller::State::InControl:
+    text(h.gamepad, Tone::Good, "WF CTRL");
+    break;
+  case handheld_controller::State::Idle:
+    text(h.gamepad, Tone::Warn, "WF IDLE");
+    break;
+  default:
+    text(h.gamepad, Tone::Warn, "WF NONE");
+    break;
   }
-  else if (!in.gamepadConnected)
-    text(h.gamepad, Tone::Warn, "NO PAD");
-  else if (battery < 0)
-    text(h.gamepad, Tone::Good, "PAD");
-  else
-    text(h.gamepad, battery < 20 ? Tone::Warn : Tone::Good, "PAD %d%%", battery);
 
   if (!in.telemetryFresh)
     text(h.link, Tone::Bad, "LOST");
@@ -278,12 +241,8 @@ static void composeDrive(const Inputs &in, DriveBody &d)
   d.heightBar = {true, fraction(want.height, 0, 100), false, 0.0f};
   text(d.speed, Tone::Normal, "SPD %u", want.speed);
   d.speedBar = {true, fraction(want.speed, 0, 100), false, 0.0f};
-  const char *stride = want.stride == StrideMode::Fixed ? "FIXED" : "DYNAMIC";
-  if (in.driveMode == drive_mode::Mode::Wifi)
-    text(d.modes, Tone::Muted, "%s", stride); // command frames carry no stick mode
-  else
-    text(d.modes, Tone::Muted, "%s " DOT " %s", stride,
-         want.stickMode == gamepad_mapping::StickMode::Crab ? "CRAB" : "STEER");
+  // Command frames carry no stick mode: the stride mode alone.
+  text(d.modes, Tone::Muted, "%s", want.stride == StrideMode::Fixed ? "FIXED" : "DYNAMIC");
 
   if (!in.telemetryFresh)
   {
@@ -407,37 +366,26 @@ static void composeLink(const Inputs &in, LinkBody &l)
       text(l.source, Tone::Good, "SOURCE BRIDGE");
   }
 
-  if (in.driveMode == drive_mode::Mode::Wifi)
-  {
-    if (in.network)
-      text(l.network, Tone::Normal, "NET %s", in.network);
-    else
-      none(l.network, "NET");
-    if (in.password)
-      text(l.password, Tone::Normal, "PASS %s", in.password);
-    else
-      none(l.password, "PASS");
-    switch (in.handheld)
-    {
-    case handheld_controller::State::InControl:
-      text(l.handheld, Tone::Good, "HANDHELD IN CONTROL");
-      break;
-    case handheld_controller::State::Idle:
-      text(l.handheld, Tone::Warn, "HANDHELD IDLE");
-      break;
-    default:
-      text(l.handheld, Tone::Warn, "HANDHELD NONE");
-      break;
-    }
-    return;
-  }
-  int battery = batteryPercent(in.gamepadBattery);
-  if (!in.gamepadConnected)
-    text(l.gamepad, Tone::Warn, "PAD NONE");
-  else if (battery < 0)
-    text(l.gamepad, Tone::Good, "PAD CONNECTED");
+  if (in.network)
+    text(l.network, Tone::Normal, "NET %s", in.network);
   else
-    text(l.gamepad, battery < 20 ? Tone::Warn : Tone::Good, "PAD CONNECTED %d%%", battery);
+    none(l.network, "NET");
+  if (in.password)
+    text(l.password, Tone::Normal, "PASS %s", in.password);
+  else
+    none(l.password, "PASS");
+  switch (in.handheld)
+  {
+  case handheld_controller::State::InControl:
+    text(l.handheld, Tone::Good, "HANDHELD IN CONTROL");
+    break;
+  case handheld_controller::State::Idle:
+    text(l.handheld, Tone::Warn, "HANDHELD IDLE");
+    break;
+  default:
+    text(l.handheld, Tone::Warn, "HANDHELD NONE");
+    break;
+  }
 }
 
 void composePage(const Inputs &in, page_button::Page page, View &out)
@@ -515,7 +463,15 @@ void composeSetup(const SetupInputs &in, Line out[LINE_COUNT])
   else
     setShort(out[5], Tone::Good, "Link: ok");
 
-  setShort(out[6], in.emergencyStop ? Tone::Bad : Tone::Normal, in.emergencyStop ? "E-STOP" : "E-stop: off");
+  // The bridge has no stop of its own (its frames carry none in setup mode):
+  // the line shows the robot's latched emergency-stop fault, unknown while
+  // the link is down.
+  if (!in.telemetryFresh)
+    setShort(out[6], Tone::Muted, "E-stop: --");
+  else if (in.telemetry.faults & protection::EMERGENCY_STOP)
+    setShort(out[6], Tone::Bad, "E-STOP");
+  else
+    setShort(out[6], Tone::Normal, "E-stop: off");
 
   // The body mode, or Stopped while the body is not running, red while any
   // fault is latched; nothing while the link is down, as on the normal screen.

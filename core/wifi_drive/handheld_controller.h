@@ -148,13 +148,13 @@ gamepad_mapping::Desired desired(Controller &c, uint32_t nowMs);
 bool emergencyStop(const Controller &c);
 
 /**
- * @brief The emergency stop the bridge's command frames carry in drive mode
- * @p mode, given the bridge's own GPIO35 toggle @p bridgeStop: in Bluetooth
- * drive and setup mode the toggle alone; in WiFi drive the toggle or the
- * handheld's flag (emergencyStop(), kept through a lapse). The one rule the
- * bridge's frames, its screen and the virtual robot's WiFi bridge share.
+ * @brief The emergency stop the bridge's command frames carry in boot mode
+ * @p mode: in WiFi drive the handheld's flag (emergencyStop(), kept through
+ * a lapse); in setup mode none, since the bridge has no stop of its own. The
+ * one rule the bridge's frames, its screen and the virtual robot's WiFi
+ * bridge share.
  */
-bool commandStop(drive_mode::Mode mode, const Controller &c, bool bridgeStop);
+bool commandStop(drive_mode::Mode mode, const Controller &c);
 
 /**
  * @brief The handheld's state at @p nowMs, for the screen.

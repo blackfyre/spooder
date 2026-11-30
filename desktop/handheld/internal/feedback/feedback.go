@@ -1,8 +1,7 @@
 // Package feedback is the pak's sound feedback (openspec change
 // handheld-observations, design D4): which events sound, judged from the
-// drive screen's model as the bridge's rumble judges them
-// (core/gamepad_mapping/rumble), the tone each plays, the 1 s repeat guard
-// and the priorities, and the tones rendered as 16-bit PCM. The audio output
+// drive screen's model, the tone each plays, the 1 s repeat guard and the
+// priorities, and the tones rendered as 16-bit PCM. The audio output
 // is the Player interface: cmd/spooder-handheld plays through SDL, the tests
 // through a recorder, so nothing here needs a device.
 package feedback
@@ -36,11 +35,10 @@ func (e Event) String() string {
 
 const (
 	// RepeatAfter is the shortest time between two plays of one event, and
-	// how long a detected event waits to play before it is dropped (rumble's
-	// REPEAT_MS).
+	// how long a detected event waits to play before it is dropped.
 	RepeatAfter = time.Second
 	// RefusedAfter is how long a gesture request may go without the robot
-	// playing it (rumble's GESTURE_REFUSED_MS).
+	// playing it before it counts as refused.
 	RefusedAfter = 600 * time.Millisecond
 	// faultEstop is protection::EMERGENCY_STOP, which has its own sound.
 	faultEstop = 0x20

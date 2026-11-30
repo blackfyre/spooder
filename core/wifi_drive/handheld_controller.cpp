@@ -167,16 +167,15 @@ bool emergencyStop(const Controller &c)
   return c.emergencyStop;
 }
 
-bool commandStop(drive_mode::Mode mode, const Controller &c, bool bridgeStop)
+bool commandStop(drive_mode::Mode mode, const Controller &c)
 {
-  // No default: a new drive mode fails the build (-Wswitch) until it has a rule.
+  // No default: a new boot mode fails the build (-Wswitch) until it has a rule.
   switch (mode)
   {
-  case drive_mode::Mode::Bluetooth:
-  case drive_mode::Mode::Setup:
-    return bridgeStop;
   case drive_mode::Mode::Wifi:
-    return bridgeStop || emergencyStop(c);
+    return emergencyStop(c);
+  case drive_mode::Mode::Setup:
+    return false;
   }
   return true; // unreachable for a valid mode; an invalid one stops
 }

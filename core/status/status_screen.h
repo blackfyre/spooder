@@ -12,7 +12,6 @@
 #include "status/peak_hold.h"
 #include "status/power_history.h"
 #include "status/supply_band.h"
-#include "wifi_drive/drive_mode.h"
 #include "wifi_drive/handheld_controller.h"
 
 namespace status_screen
@@ -42,11 +41,9 @@ constexpr int TEXT_CHARS = 28; // one field of a page
 constexpr int SENSOR_LINE_CHARS = 38;
 constexpr int STRIP_LINE_CHARS = 37; // the status strip: 222 px at its 6 px font
 constexpr int STRIP_LINES = 2;
-// The header's controller field: as wide as its widest Bluetooth drive text,
-// "PAD 100%", so the mode chip keeps its room.
+// The header's controller field (the handheld's state) holds at most this
+// many characters, so the mode chip keeps its room.
 constexpr int HEADER_CONTROLLER_CHARS = 8;
-// The status strip's drive mode switch notice.
-constexpr char SWITCH_NOTICE[] = "SWITCH MOVED: RESTART";
 
 struct Text
 {
@@ -75,10 +72,6 @@ constexpr uint16_t BAR_MAX_MA = 15000; // the board's measurable range
 // least this span.
 constexpr uint16_t TRACE_MIN_MA = 2000;
 constexpr uint16_t TRACE_MIN_SPAN_MV = 500;
-
-// What a gamepad battery of Bluepad32's 1 (empty) to 255 (full) shows as;
-// 0 is not reported.
-int batteryPercent(uint8_t battery);
 
 // Frame rates over about a second, from the counters' differences.
 struct Rates
@@ -111,9 +104,7 @@ void updateRates(RateMeter &m, uint32_t nowMs, bool telemetryFresh, const protoc
 
 struct Inputs
 {
-  bool gamepadConnected;
-  uint8_t gamepadBattery; // Bluepad32's level, 0 = not reported
-  bool emergencyStop;     // the stop the command frames carry (handheld_controller::commandStop)
+  bool emergencyStop; // the stop the command frames carry (handheld_controller::commandStop)
   gamepad_mapping::Desired desired;
   bool telemetryFresh; // robot values are current only while fresh
   protocol::Telemetry telemetry;
@@ -125,19 +116,16 @@ struct Inputs
   // The robot's protection limits from its diagnostics, for the supply
   // values' bands; zero (not valid: no bands) until reported.
   supply_band::Limits supplyLimits;
-  // The running drive mode (zero: Bluetooth drive, the gamepad fields above).
-  drive_mode::Mode driveMode;
-  // WiFi drive only: the handheld, and the network to join.
+  // The handheld, and the network to join.
   handheld_controller::State handheld;
   const char *network;  // may be null
   const char *password; // may be null
-  bool switchNotice;    // the drive mode switch selects the other drive mode
 };
 
 struct Header
 {
   Text mode;    // body mode and gait, the gesture playing, or STOPPED
-  Text gamepad; // connection and battery; in WiFi drive, the handheld
+  Text gamepad; // the controller: the handheld's state
   Text link;    // link state
 };
 
@@ -153,7 +141,7 @@ struct DriveBody
   Bar voltageBar, currentBar;
   Text height, speed;
   Bar heightBar, speedBar;
-  Text modes;         // stride and stick mode (stride alone in WiFi drive)
+  Text modes;         // the stride mode (command frames carry no stick mode)
   Text output;        // servo output on or off
   SensorLine sensors; // empty until telemetry reports sensors (the battery first)
 };
@@ -169,12 +157,11 @@ struct PowerBody
 
 struct LinkBody
 {
-  Text robot;   // the robot's decoder, accepted and rejected per second
-  Text bridge;  // the bridge's decoder
-  Text age;     // of the newest telemetry
-  Text source;  // which operator source the robot follows
-  Text gamepad; // connection and battery (Bluetooth drive)
-  // WiFi drive, in place of the gamepad line, whether or not the link is up.
+  Text robot;  // the robot's decoder, accepted and rejected per second
+  Text bridge; // the bridge's decoder
+  Text age;    // of the newest telemetry
+  Text source; // which operator source the robot follows
+  // Whether or not the link is up.
   Text network;  // the network name
   Text password; // its password
   Text handheld; // the handheld's state
@@ -208,15 +195,15 @@ struct SetupInputs
   const char *password;
   const char *address;  // the portal's address
   bool portalConnected; // a portal page polled within the last second
-  bool emergencyStop;   // the bridge's own e-stop toggle
   bool telemetryFresh;
   protocol::Telemetry telemetry;
 };
 
 /**
  * @brief The setup screen: SETUP MODE, network name, password, address,
- * portal client, link state, e-stop and, while the link is up, the body mode
- * (Stopped while the body is not running).
+ * portal client, link state, e-stop (the robot's latched emergency-stop
+ * fault in fresh telemetry; the bridge has no stop of its own) and, while
+ * the link is up, the body mode (Stopped while the body is not running).
  */
 void composeSetup(const SetupInputs &in, Line out[LINE_COUNT]);
 

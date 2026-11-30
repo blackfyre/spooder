@@ -547,17 +547,18 @@ void test_handheld_e_stop_is_carried()
   p.flags |= protocol::FLAG_EMERGENCY_STOP;
   TEST_ASSERT_TRUE(send(p, 0, 0) == Outcome::Accepted);
   TEST_ASSERT_TRUE(emergencyStop(c));
-  protocol::Command out = gamepad_mapping::toCommand(desired(c, 0), false || emergencyStop(c));
+  protocol::Command out = gamepad_mapping::toCommand(desired(c, 0), commandStop(drive_mode::Mode::Wifi, c));
   TEST_ASSERT_TRUE(out.flags & protocol::FLAG_EMERGENCY_STOP);
 }
 
-void test_bridge_button_with_the_handheld_flag_clear()
+void test_no_stop_with_the_handheld_flag_clear()
 {
+  // The bridge has no stop of its own: the frames carry none unless the
+  // handheld's flag is set.
   TEST_ASSERT_TRUE(send(pad(), 0, 0) == Outcome::Accepted);
   TEST_ASSERT_FALSE(emergencyStop(c));
-  bool button = true; // the link task ORs its GPIO35 toggle in
-  protocol::Command out = gamepad_mapping::toCommand(desired(c, 0), button || emergencyStop(c));
-  TEST_ASSERT_TRUE(out.flags & protocol::FLAG_EMERGENCY_STOP);
+  protocol::Command out = gamepad_mapping::toCommand(desired(c, 0), commandStop(drive_mode::Mode::Wifi, c));
+  TEST_ASSERT_FALSE(out.flags & protocol::FLAG_EMERGENCY_STOP);
 }
 
 void test_e_stop_is_kept_through_a_lapse_until_a_frame_clears_it()
@@ -588,44 +589,35 @@ using drive_mode::Mode;
 
 void test_command_stop_in_wifi_drive()
 {
-  // The toggle on with no handheld frame: stop.
-  TEST_ASSERT_TRUE(commandStop(Mode::Wifi, c, true));
-  // Neither: no stop.
-  TEST_ASSERT_FALSE(commandStop(Mode::Wifi, c, false));
-  // The toggle off with an accepted frame carrying the flag: stop.
+  // No handheld frame yet: no stop.
+  TEST_ASSERT_FALSE(commandStop(Mode::Wifi, c));
+  // An accepted frame carrying the flag: stop.
   protocol::Command p = pad();
   p.flags |= protocol::FLAG_EMERGENCY_STOP;
   TEST_ASSERT_TRUE(send(p, 0, 0) == Outcome::Accepted);
-  TEST_ASSERT_TRUE(commandStop(Mode::Wifi, c, false));
+  TEST_ASSERT_TRUE(commandStop(Mode::Wifi, c));
   // The flag kept after a 151 ms lapse: stop.
   TEST_ASSERT_FALSE(live(c, 151));
-  TEST_ASSERT_TRUE(commandStop(Mode::Wifi, c, false));
+  TEST_ASSERT_TRUE(commandStop(Mode::Wifi, c));
   // A later accepted frame without the flag: no stop.
   TEST_ASSERT_TRUE(send(pad(), 1, 151) == Outcome::Accepted);
-  TEST_ASSERT_FALSE(commandStop(Mode::Wifi, c, false));
-  TEST_ASSERT_TRUE(commandStop(Mode::Wifi, c, true));
+  TEST_ASSERT_FALSE(commandStop(Mode::Wifi, c));
 }
 
-// In Bluetooth drive and setup mode there is no handheld: its flag, even
-// carried by an accepted frame, is not part of the stop.
-static void assertToggleAlone(Mode mode)
+// In setup mode there is no handheld and the bridge has no stop of its own:
+// the handheld's flag, even carried by an accepted frame and kept through a
+// lapse, never stops.
+void test_command_stop_in_setup_mode_never_stops()
 {
+  TEST_ASSERT_FALSE(commandStop(Mode::Setup, c));
   protocol::Command p = pad();
   p.flags |= protocol::FLAG_EMERGENCY_STOP;
   TEST_ASSERT_TRUE(send(p, 0, 0) == Outcome::Accepted);
   TEST_ASSERT_TRUE(emergencyStop(c));
-  TEST_ASSERT_FALSE(commandStop(mode, c, false));
-  TEST_ASSERT_TRUE(commandStop(mode, c, true));
-}
-
-void test_command_stop_in_bluetooth_drive_is_the_toggle()
-{
-  assertToggleAlone(Mode::Bluetooth);
-}
-
-void test_command_stop_in_setup_mode_is_the_toggle()
-{
-  assertToggleAlone(Mode::Setup);
+  TEST_ASSERT_FALSE(commandStop(Mode::Setup, c));
+  TEST_ASSERT_FALSE(live(c, 151));
+  TEST_ASSERT_TRUE(emergencyStop(c));
+  TEST_ASSERT_FALSE(commandStop(Mode::Setup, c));
 }
 
 // --- relay target and session epoch ------------------------------------------------
@@ -688,11 +680,10 @@ int main()
   RUN_TEST(test_restarted_app_from_a_new_port);
   RUN_TEST(test_restarted_app_after_a_lapse_on_the_same_port);
   RUN_TEST(test_handheld_e_stop_is_carried);
-  RUN_TEST(test_bridge_button_with_the_handheld_flag_clear);
+  RUN_TEST(test_no_stop_with_the_handheld_flag_clear);
   RUN_TEST(test_e_stop_is_kept_through_a_lapse_until_a_frame_clears_it);
   RUN_TEST(test_command_stop_in_wifi_drive);
-  RUN_TEST(test_command_stop_in_bluetooth_drive_is_the_toggle);
-  RUN_TEST(test_command_stop_in_setup_mode_is_the_toggle);
+  RUN_TEST(test_command_stop_in_setup_mode_never_stops);
   RUN_TEST(test_relay_target_follows_the_session);
   RUN_TEST(test_jump_ends_the_relay_at_once);
   return UNITY_END();
