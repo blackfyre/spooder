@@ -50,11 +50,15 @@ Aecert's parts SHALL come from the parametric STEP files, except Tibia Left, Tib
 - **THEN** the assembly places an occurrence of that part at each copy's placement
 
 ### Requirement: Source parts as valid solids in their own coordinates
-Every Aecert part and the MG996R SHALL import as exactly one closed solid with a positive volume. An electronics mount part SHALL import as its solids, the part and any inlays, each closed with a positive volume. Where MitCad reports a body's validity, every body SHALL be valid. A STEP file SHALL be imported with any placement it stores kept in the part's geometry, so the part sits in its file's own coordinates. Each tibia STL SHALL be converted to a faceted solid. It SHALL be one closed solid with a volume within the conversion's tolerance of the mesh's. Each of Aecert's STEP parts, as imported, SHALL have a bounding box within 0.15 mm of its reference STL's on every face.
+Every Aecert part and the MG996R SHALL import as exactly one closed solid with a positive volume. An electronics mount part SHALL import as its solids, the part's own followed by each inlay the mount's layout lists for it, each closed with a positive volume. The number of solids SHALL be one plus the number of listed inlays. Where MitCad reports a body's validity, every body SHALL be valid. A STEP file SHALL be imported with any placement it stores kept in the part's geometry, so the part sits in its file's own coordinates. Each tibia STL SHALL be converted to a faceted solid. It SHALL be one closed solid with a volume within the conversion's tolerance of the mesh's. Each of Aecert's STEP parts, as imported, SHALL have a bounding box within 0.15 mm of its reference STL's on every face.
 
 #### Scenario: A part is not one solid
 - **WHEN** an Aecert part or the servo imports as more than one solid or as an open shell, a body MitCad reports as invalid, or a tibia mesh does not convert
 - **THEN** the build fails naming the part and what was found, and writes no design
+
+#### Scenario: A mount part without its inlays
+- **WHEN** a mount part's STEP file holds fewer or more solids than the part plus the inlays its layout lists
+- **THEN** the build fails naming the part, the solids found and the number expected, and writes no design
 
 #### Scenario: A stored placement is dropped
 - **WHEN** an Aecert STEP part that stores its position as a placement (Coxa Horn Connector, Coxa Bearing Connector, Foot Right) imports without that placement

@@ -23,7 +23,7 @@ The bridge SHALL log only while a usable microSD card is in its TF slot. Without
 While logging, the bridge SHALL record, each with the time it was taken in milliseconds since the file's header was written:
 - every frame its decoder accepts from the robot, byte for byte as received, with the time of the link poll that decoded it;
 - every frame it sends to the robot (command frames, and calibration sets in setup mode), byte for byte as sent, with the time it was sent;
-- its decoder's accepted and rejected frame counts, at most once a second and only when they changed since the last such record;
+- its decoder's accepted and rejected frame counts: once at the first link poll after the file starts, and afterwards at a link poll only when the counts differ from the last recorded ones and at least 1 second has passed since that record, holding the counts of that poll;
 - the log's own events: the start of the file with the boot mode and the bridge's time since power-up, the number of records dropped since the last record that was written (see Logging never delays control), and the orderly end of the file.
 
 It SHALL NOT record the handheld's datagrams, bytes its decoder rejected, or anything about the WiFi network.
@@ -39,6 +39,14 @@ It SHALL NOT record the handheld's datagrams, bytes its decoder rejected, or any
 #### Scenario: Corrupted frame
 - **WHEN** a frame from the robot arrives with a bad CRC
 - **THEN** the frame is not recorded, and the next decoder count record shows the rejected count one higher
+
+#### Scenario: Unchanged counts
+- **WHEN** the decoder's counts do not change for 10 seconds after a decoder count record
+- **THEN** no further decoder count record is written in those 10 seconds
+
+#### Scenario: Several changes within a second
+- **WHEN** the counts change at every link poll for 3 seconds, starting just after a decoder count record
+- **THEN** three decoder count records are written in those 3 seconds, 1 second apart, each holding the counts of the link poll that wrote it
 
 ### Requirement: Log file format
 The log file SHALL be a session log in the format of the `session-log` capability, written by the bridge (writer 2), with the bridge's link protocol version, its build identity, the file's session number as the session counter, and the wall-clock start marked as not known. It SHALL use the record kinds and event codes that capability defines for robot frames, sent frames (command frames and calibration sets), the bridge's link counts, the bridge's log start, records dropped and the log end, so that the one reader and converter read both the handheld's and the bridge's logs. The bridge SHALL NOT write a record kind or event code that the `session-log` capability does not define.
@@ -75,18 +83,26 @@ The bridge SHALL detect a card inserted while it runs, and start a new file with
 
 #### Scenario: Card pulled while logging
 - **WHEN** the card is pulled out while a file is being written
-- **THEN** within 5 seconds the screen shows the log as absent, and when the card is read on a computer the file holds every record up to at most 2 seconds before the removal
+- **THEN** within 5 seconds the screen shows the log as absent, and, unless the removal fell during a sync (see Flush policy), the file read on a computer holds every record committed by the last completed sync before the removal
 
 #### Scenario: Card put back
 - **WHEN** the same card is put back after being pulled out
 - **THEN** a new file with the next session number is started, and the cut-short file is left as it was
 
 ### Requirement: Flush policy
-The bridge SHALL write the recorded data to the card at least once a second, and SHALL make it durable on the card (the file's data and size committed to the file system) at least every 2 seconds, so that a sudden loss of power loses at most the last 2 seconds of records and never the file. When a file ends in order (its size limit reached), it SHALL be closed with an end record.
+The bridge SHALL write the recorded data to the card at least once a second, and SHALL sync the file (its data and size committed to the file system) at least every 2 seconds. Every record that a completed sync committed SHALL read back after a sudden loss of power or a removal of the card, provided the cut did not fall while the card or the file system was updating its data or metadata; records after the last completed sync, at most the last 2 seconds, MAY be lost. A cut during a sync or a card's internal update MAY damage the file or the volume: the bridge SHALL NOT repair, reformat or rewrite a card at the next start, SHALL mount it as it does any card, SHALL show a card error if it does not mount, and SHALL otherwise start a new file and leave the earlier files as they are. When a file ends in order (its size limit reached), it SHALL be closed with an end record.
 
-#### Scenario: Power cut while logging
-- **WHEN** the bridge's power is cut while it logs
-- **THEN** the card's file reads back, with the same decoder, every record up to at most 2 seconds before the cut
+#### Scenario: Power cut between syncs
+- **WHEN** the bridge's power is cut while it logs, outside a sync
+- **THEN** the card's file reads back, with the same decoder, every record committed by the last completed sync, which was at most 2 seconds before the cut, and the reader reports the file as cut off
+
+#### Scenario: Card damaged by a cut
+- **WHEN** a cut during a sync has left a card that no longer mounts
+- **THEN** at the next start the bridge shows a card error and changes nothing on the card
+
+#### Scenario: Next start after a cut
+- **WHEN** the bridge starts with a card that mounts and whose newest file was cut off
+- **THEN** it starts a new file with the next session number and does not open, extend or repair the cut-off file
 
 ### Requirement: File size limit
 A log file SHALL NOT grow beyond 64 MiB. When the next records would take it past the limit, the bridge SHALL end the file and continue in a new file with the next session number, losing no record between the two.
@@ -96,15 +112,19 @@ A log file SHALL NOT grow beyond 64 MiB. When the next records would take it pas
 - **THEN** the log continues in a file with the next session number, and the records of both files together are complete and in order
 
 ### Requirement: Logging never delays control
-Logging SHALL NOT delay command frames beyond their 20 ms interval, whatever the card does, including a card that stalls a write for a second or more. The link SHALL hand records to the log without waiting. When the log cannot take a record, the record SHALL be dropped and counted, and the next record written SHALL be preceded by a record of how many were dropped. The screen SHALL show that records were dropped.
+Logging SHALL NOT delay command frames, whatever the card does, including a card that stalls a write for a second or more: while logging, the longest interval between two consecutive command frames SHALL NOT exceed 21 ms (the 20 ms period plus one 1 ms scheduler tick). The link SHALL hand records to the log without waiting: handing over a record SHALL return at once, whether or not the log can take it. When the log cannot take a record, the record SHALL be dropped and counted, and the next record written SHALL be preceded by a record of how many were dropped. The screen SHALL show that records were dropped.
 
 #### Scenario: Slow card
 - **WHEN** the card stalls a write for 1 second while the bridge drives the robot
-- **THEN** command frames keep leaving every 20 ms, and no record is dropped
+- **THEN** no two consecutive command frames are more than 21 ms apart, and no record is dropped
+
+#### Scenario: Log refuses every record
+- **WHEN** the log can take no record at all for 10 seconds
+- **THEN** every hand-over returns at once, each refused record is counted, and the link's period is unchanged
 
 #### Scenario: Card stalls too long
 - **WHEN** the card accepts no data for long enough that the log cannot hold the records
-- **THEN** command frames keep leaving every 20 ms, the records that do not fit are dropped, the file shows how many were dropped at that point, and the screen shows that records were dropped
+- **THEN** no two consecutive command frames are more than 21 ms apart, the records that do not fit are dropped, the file shows how many were dropped at that point, and the screen shows that records were dropped
 
 ### Requirement: Full and failing cards
 When the card has no room for the next write, the bridge SHALL make the records it already wrote durable, stop logging on that card and show that the card is full. When the card cannot be read as a FAT16 or FAT32 file system, or a write fails while the card is still present, it SHALL stop logging on that card and show a card error. In both cases it SHALL NOT retry on that card until the card has been removed, and SHALL return to its state without a card on removal. Neither SHALL appear in the status strip or affect command frames.

@@ -17,7 +17,7 @@ The user has decided that Spooder's parametric CAD work is done in MitCad. The w
 
   The checks that MitCad's script expectations cannot express run in a stdlib-only Python wrapper. It reads `mitcad cli info --json` and MitCad's `interference` query.
 - **Colours: black and orange for the whole robot**, replacing black with red accents. Two MitCad materials, PETG Black and PETG Orange, each with the density of solid PETG and its filament colour, replace the FreeCAD cards `PETG-Black.FCMat` and `PETG-Red.FCMat`. The same leg parts take the accent as today. The electronics mount's parts take the colours the mount gives them.
-- **The electronics mount comes from `electronics-mount-v2`.** The port places the v2 mount from that change's outputs (`step/` in robot-frame coordinates and `layout.json`). The v1 mount is not ported: it stays recoverable, with the FreeCAD assembly, from the `v1.0.0` tag.
+- **The electronics mount comes from `electronics-mount-v2`, which lands first.** The port places the v2 mount from that change's outputs: `step/` in the frame top's coordinates, each part with its inlay solids, and `layout.json` in the schema that change's design defines. The v1 mount is not ported: it stays recoverable, with the FreeCAD assembly, from the `v1.0.0` tag. `electronics-mount-v2` retires the FreeCAD `cad-assembly` task, and this change puts it back, building in MitCad.
 - **MitCad is pinned:** the 0.77.0 AppImage by its release URL and SHA-256, through the shared `tools/mitcad.sh` that `electronics-mount-v2` also specifies, with a `mitcad cli --version` check before every use.
 - **FreeCAD is retired from the reference parts too.** The parametric reference parts' FreeCAD import check (`freecad_import.py`, the FreeCAD half of `import_check.py`) is replaced by a MitCad import check. MitCad is now the consumer of those STEP files, so the check follows the port. The solidcraft check stays.
 - **No CI change.** `cad-assembly` and `cad-reference` stay outside CI. The MitCad import check reports `SKIPPED` where MitCad is absent, as the FreeCAD check does.
@@ -59,12 +59,12 @@ The user has decided that Spooder's parametric CAD work is done in MitCad. The w
   - `hardware/parametric-reference-parts/freecad_import.py`.
 - **Changed:**
   - `hardware/parametric-reference-parts/import_check.py`, `test_build.py` and `README.md`;
-  - `mise.toml` (`cad-assembly`);
+  - `mise.toml`: `cad-assembly` added back, building in MitCad;
   - `.gitignore` (`spooder.mitcad` for `spooder.FCStd`);
-  - `CLAUDE.md` and `tools/CLAUDE.md`;
+  - `CLAUDE.md` (the `cad-assembly` command and gate entry, and the layout entries) and `tools/CLAUDE.md`;
   - the docstrings of `tools/assembly-page/extract.py` and `solve.py` that name the FreeCAD assembly or `assembly.py`;
   - `CHANGELOG.md`.
-- **Shared with `electronics-mount-v2`:** `tools/mitcad.sh`, which whichever change lands first adds. The mount's `step/` and `layout.json` are the interface between the two changes.
+- **Shared with `electronics-mount-v2`, which lands first:** `tools/mitcad.sh`, which that change adds and this one extends with `--locate`. The mount's `step/` and `layout.json` (its design's schema 1) are the interface between the two changes.
 - **Unchanged:** `geometry.py` and `test_geometry.py`. The assembly guide reads `geometry.py` and the part files, not the assembly document.
 - **Dependencies:**
   - MitCad 0.77.0 (AppImage, pinned by SHA-256) is added for the assembly and the import check;

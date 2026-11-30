@@ -18,7 +18,7 @@ While battery protection is active, the firmware SHALL average the battery volta
 - If the average stays below the warning voltage for the debounce time, a low-battery warning SHALL be raised.
 - If the average stays below the shutdown voltage for the debounce time, a low-battery fault SHALL latch. The low-battery fault SHALL force Sleep and SHALL NOT inhibit output by itself: the body folds its legs and servo output then stops, as for the undervoltage fault. A low-battery fault SHALL also raise the warning.
 - An average at or above the threshold SHALL restart that threshold's debounce.
-The check SHALL run whether or not servo output has been allowed, so a battery already flat at power-up keeps the body from starting.
+The check SHALL run whether or not servo output has been allowed. While battery protection is active and a battery is connected, the body SHALL NOT start (from power-up, or restart after a stop) until a full 1 s average is available and it is at or above the shutdown voltage per cell, so a battery already flat at power-up keeps the body from starting whatever is requested.
 
 #### Scenario: Battery runs down while walking
 - **WHEN** the averaged battery voltage of a 2S pack stays below 7.20 V for 5 s while the body walks
@@ -37,8 +37,12 @@ The check SHALL run whether or not servo output has been allowed, so a battery a
 - **THEN** no low-battery fault latches
 
 #### Scenario: Flat battery at power-up
-- **WHEN** the robot starts with a battery whose averaged voltage stays below the shutdown voltage for the debounce time
-- **THEN** the low-battery fault latches and the body does not start, whatever is requested
+- **WHEN** the robot starts with a battery whose averaged voltage stays below the shutdown voltage for the debounce time, and Walk is requested from the first tick
+- **THEN** the body never starts and stays in Sleep with servo output off, and the low-battery fault latches once the debounce completes
+
+#### Scenario: Start waits for the first average
+- **WHEN** the robot starts with a charged battery and the supply settles, and Walk is requested from the first tick
+- **THEN** the body starts only once a full 1 s battery average at or above the shutdown voltage is available, and then follows the request
 
 ### Requirement: Low-battery recovery
 The low-battery warning SHALL stay raised, and the low-battery fault's condition SHALL count as present for clearing, until the averaged battery voltage reaches the restore voltage per cell. The warning SHALL then end by itself; the fault SHALL clear only on a clear request, as every fault does (Fault latching and clearing), and the body SHALL resume only after a new movement request. A restart SHALL end both. A battery reading that falls below the no-battery level (Battery protection inactive or idle) SHALL NOT end either.

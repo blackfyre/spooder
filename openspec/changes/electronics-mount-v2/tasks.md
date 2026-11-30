@@ -1,8 +1,9 @@
 ## 0. Before apply
 
 - [ ] 0.1 Confirm with the user the open questions that affect the spec or the layout:
-  - the fuse stays between the inlet and the splitter's + row;
-  - the 20 A BEC is the SZBK07.
+  - the fuse stays between the inlet and the + splitter;
+  - the 20 A BEC is the SZBK07;
+  - the sensor inputs (blocks apply): the divider takes one of the six, so which input it takes and how the planned end-stops use the five left (design, Open Questions). Do not start group 3 until the user has decided.
 
   Record the answers in design.md. Verify that design.md's Open Questions no longer lists them as open.
 - [ ] 0.2 Check the sequencing: `waveshare-bridge`, `telemetry-v5` and `low-battery-shutdown` are merged, or their divider, board and VBus decisions are fixed in their artifacts. `add-electronics-mount` is archived before this change's archive. Verify with `openspec list` and the other changes' design files.
@@ -25,7 +26,7 @@
     - the KCD4 (cut-out 30.2 × 22.2, clip grip 1.0, clear depth 47);
     - the Waveshare ESP32-S3-Touch-LCD-3.5 from its dimension drawing (glass 92.44 × 61, R6, 1.10 thick, 11.50 overall; active area 73.44 × 48.96 centred; four M2 holes on 72.00 × 48.50 centred; PWR, RESET and BOOT on one long edge 11.00 from the hole then 8.50 apart; the TF slot, USB-C and J8 header positions), each sourced to the drawing and listed as to confirm;
     - the depth behind J8 for straight Dupont jumpers with their wires bent (nominal);
-    - the WAGO 221-420 (nominal outline; its row assignment as a constant the route check reads) and the 221-413 (nominal, if used);
+    - the WAGO 221-420 (nominal outline; each block's polarity as a constant the route check reads) and the 221-413 (nominal, if used);
     - the XL4005-M (nominal outline and holes);
     - the cavity for the ordered M3 × 4.6 × 4.0 heat-set inserts (spec: Heat-set insert holes, after Markforged's guide): a test print of tapered cavities 4.0 mm deep with mouth/bottom Ø3.9/3.8, Ø4.0/3.9 and Ø4.1/4.0, each with a Ø3.4 relief hole 1.0 mm deeper and 2.0 mm of wall, vertical and as a teardrop; install with the iron (the guide gives 343–399 °C; start at the low end for PETG and record the temperature used) and set the cavity to the one whose insert sits flush, straight and holds an M3 at hand torque (v1's `M3_INSERT` Ø4.4 × 5 holes for the frame's inserts stay);
     - `WIRE_12AWG_BEND_R`;
@@ -37,7 +38,7 @@
 - [ ] 2.2 Measure the XT60E-M (requires the user with calipers and the part): its screw size and thread, the panel cut-out its housing needs, and the flange's thickness. Record them in the table, with the method and date. Verify that the panel's cut-out and screw checks pass with the measured values.
 - [ ] 2.3 Confirm the Waveshare ESP32-S3-Touch-LCD-3.5's drawing on the board (requires the board): the four M2 holes, the height above and below the PCB with the tallest back-side part, the PWR, RESET and BOOT positions and which way they press, the TF slot and USB-C positions, the J8 header's position, and the revision on the back label (V1 or V2). Take the 5 V (VBUS), GPIO17 TX, GPIO18 RX and GND pins from `waveshare-bridge` task 8.1, which finds the 5 V pin with a meter before any wire goes on (5 V on the BAT pin would feed the battery input). Name them by signal only, never by pin number, in the layout, the README and the docs. Use the reference folder that `waveshare-bridge` adds (the 2D/3D zip from Waveshare, with its drawing and STEP model), or add it with its source and licence if that change has not. Verify that each value has a constant and a source, and that `compare-step` against the board's STEP model, imported into the design's `reference` component, finds the held board box within 0.2 mm of it.
 - [ ] 2.4 Measure the XL4005-M (requires the user and the module): its outline, mounting holes (or their absence), pad positions and height. Set it to 5.0 V, measure its dropout at 6.0 V in at about 1 A, and seal the trimmer. Record the values in the table and the dropout in design.md ("The buck: XL4005-M"). Verify that the table holds measured values and that the measurements check passes.
-- [ ] 2.4a Measure the WAGO 221-420 (requires the user and the block): its outline with the levers closed and open, the clamps' entry positions, and any asymmetry the pocket's key can use. Run the continuity check between rows and within each row, and record the result. Verify that the pocket and row checks pass with the measured values.
+- [ ] 2.4a Measure the WAGO 221-420 (requires the user and both blocks): its outline with the levers closed and open, the clamps' entry positions, and the lever side the pocket's key can use. Run the continuity check on each block: every pair of its ten clamps conducts (one potential). Record the results. Verify that the pocket and splitter checks pass with the measured values.
 - [ ] 2.5 Measure the servo converter (BEC) (requires the user): its outline, which ends its terminals are on, and its heatsinks' height. Verify that the table and the measurements check pass.
 - [ ] 2.6 Measure the clearance under the lid (requires the board and the buck): the stack behind the bridge (its holder and standoffs, the tallest back-side part, the Dupont jumpers in J8 with their wires bent) and above it (the screen to the bezel). Record the result as the constants the cover's height is drawn from. Verify that the cover check's "screen below the cover's top" and the new bezel check pass.
 - [ ] 2.7 Carry v1's still-open measurements into this table, with their v1 status: the fans, the servo plug, the Schottky sleeve, the LSM6DSO and the fuse holder. Verify that the table names each one.
@@ -58,12 +59,12 @@
   Verify each failing on a bad shape and passing on a good one in `check.py --test`, each bad case a `test/` script.
 - [ ] 4.2 Add the 12 AWG bend-radius check along the heavy routes, and route checks that allow several inline parts, each only in its own route (the Schottky diode and the divider). Verify each against a bad and a good case.
 - [ ] 4.3 Add the bezel check (rays up from the active area leave the cover; the screen at least `BEZEL_DEPTH` below the lid's top), the BOOT plunger's travel check (it meets BOOT, clears it at rest, stays at least 3 mm from RESET and PWR), and the USB-C and TF access envelopes. Verify each against a bad and a good case.
-- [ ] 4.3a Add the splitter checks: the pocket admits the block only the declared way round, and each route ends at a clamp of its own polarity's row. Verify that a block declared turned 180° and a positive route moved to a − clamp each fail.
+- [ ] 4.3a Add the splitter checks: each block's pocket seats it only with its levers towards the access side, a wall at least as high as the blocks separates the two pockets, and each route ends at the block of its own polarity. Verify that a positive route moved to the − block fails naming the route, and that a wall lower than the blocks fails.
 - [ ] 4.4 Add the markings check: each inlay's and engraving's narrowest section at least 0.8 mm, and engravings on bed faces at most 3 mm wide. Verify that it fails on a 0.6 mm stroke and on a 3.5 mm engraving.
 
 ## 5. Deck and holders
 
-- [ ] 5.1 Lay out the deck by the power flow: the Servo 2040 on its standoffs; the servo converter's stops; the buck screwed down or clamped; the keyed pocket for the WAGO 221-420 with its + row towards the inlet's + terminal and a tie-down, and pockets for the 221-413s if used; tie points for the fuse, the diode or diodes and the divider; the IMU pad, the pass-through and the end-stop entry kept; posts with inserts for the lid's four screws; the power panel's seat. Verify that all checks pass, and send a render.
+- [ ] 5.1 Lay out the deck by the power flow: the Servo 2040 on its standoffs; the servo converter's stops; the buck screwed down or clamped; the two keyed pockets for the + and − WAGO 221-420s, each on the side of the inlet's terminal of its polarity, with a wall between them, the `+` (orange) and `−` marks and a tie-down each, and pockets for the 221-413s if used; tie points for the fuse, the diode or diodes and the divider; the IMU pad, the pass-through and the end-stop entry kept; posts with inserts for the lid's four screws; the power panel's seat. Verify that all checks pass, and send a render.
 - [ ] 5.2 Add the bridge's holder: four standoffs with M2 pilots on a frame bridging over the parts below, the board screwed down, the lid within `FIT` of the glass border outside the active area, and space behind J8 for the jumpers. Verify that the support check (bearing only round the four M2 holes; moved 1 mm the board meets the holder), the overhang check and the screwdriver paths for its M2 screws pass.
 - [ ] 5.3 Add the cable routes for every run in the spec's "Cable routes", with their tie holes and slots. Verify that the route, route-end, sleeve, bend-radius and frame-clearance checks pass.
 
@@ -90,10 +91,10 @@
 
 ## 9. Assembly and assembly guide
 
-- [ ] 9.1 Conditional, on the order of landing: if `mitcad-assembly` has not landed when this change merges, retire the FreeCAD assembly build, whose `build.py` imports the removed `layout.py`: remove the `cad-assembly` task from `mise.toml` and its gate entry from `CLAUDE.md`, leave `hardware/spooder-assembly/` itself untouched, and state in `CHANGELOG.md` that the assembly build is retired until `mitcad-assembly` reintroduces it, and that the FreeCAD assembly is recoverable from `v1.0.0`. Leave the parametric reference parts' FreeCAD import check untouched. If `mitcad-assembly` has landed, do nothing here. Do not port `build.py` to `layout.json`. Verify that `mise tasks` lists no `cad-assembly` and that `CLAUDE.md`'s gates do not name it (first case), or that `mise run cad-assembly` passes with the v2 mount (second case).
+- [ ] 9.1 Retire the FreeCAD assembly build (this change lands before `mitcad-assembly`, the agreed order; the task is conditional only in case that order is broken): if `mitcad-assembly` has not landed when this change merges, retire the FreeCAD assembly build, whose `build.py` imports the removed `layout.py`: remove the `cad-assembly` task from `mise.toml` and its gate entry from `CLAUDE.md`, leave `hardware/spooder-assembly/` itself untouched, and state in `CHANGELOG.md` that the assembly build is retired until `mitcad-assembly` reintroduces it, and that the FreeCAD assembly is recoverable from `v1.0.0`. Leave the parametric reference parts' FreeCAD import check untouched. If `mitcad-assembly` has landed, do nothing here. Do not port `build.py` to `layout.json`. Verify that `mise tasks` lists no `cad-assembly` and that `CLAUDE.md`'s gates do not name it (first case), or that `mise run cad-assembly` passes with the v2 mount (second case).
 - [ ] 9.2 Update the assembly guide (`tools/assembly-page/`):
   - the accent tint and the leg note in orange;
-  - the wiring figure (`wiring.mjs`) redrawn for the v2 chain (inlet, fuse, WAGO 221-420 rows, switch, servo converter, XL4005-M, diodes, divider) and the Waveshare 3.5" board, from the mount's measurements;
+  - the wiring figure (`wiring.mjs`) redrawn for the v2 chain (inlet, fuse, + and − WAGO 221-420s, switch, servo converter, XL4005-M, diodes, divider) and the Waveshare 3.5" board, from the mount's measurements;
   - `extract.py` reading the mount's `layout.json` and `step/` instead of importing `layout.py`.
 
   Run `mise run assembly-page`. Verify that it passes, and that a second run leaves `docs/assembly/` unchanged.
@@ -124,7 +125,8 @@
   - with the cover off, USB-C plugs into both boards and a TF card goes in and out;
   - with the cover on, BOOT enters setup mode at the boot logo and changes pages after it;
   - battery in and switch off: both boards run and link, telemetry reports the pack voltage, and the servo terminals read 0 V;
-  - before wiring, the WAGO 221-420's rows are confirmed independent (task 2.4a), and after wiring the + row's orange mark faces the inlet's + terminal;
+  - before wiring, each WAGO 221-420's ten clamps are confirmed common (task 2.4a); after wiring, every positive wire is in the orange-marked + block and every negative wire in the − block;
+  - with the cover fitted, the battery's XT60 plug is pushed into the inlet and pulled out ten times: the inlet does not move in the power panel, and its solder joints carry no load from the wires;
   - battery out, a computer on the Servo 2040's USB: no current into the buck's output (measured at its output);
   - the bridge's 5 V feed is disconnected at its plug with the cover off and no tools, a computer flashes the bridge over USB-C, and the feed is reconnected;
   - upside down, the robot rests on its bumpers with the screen, the BOOT plunger and the rocker clear, and a flat plate pressed on the panel does not switch the rocker;

@@ -36,10 +36,11 @@ See proposal.md for the motivation. The current state that shapes the approach:
 - **The pin:**
   - The AppImage's SHA-256 `086464a484ec87c5a4b5d31fc31b36765fc18183c7c3a24979f4fde55d27c9f5` equals the digest GitHub publishes for the release asset `Mitcad-0.77.0-x86_64.AppImage` (324 934 136 bytes).
   - The release was published on 2026-11-29.
-- **`electronics-mount-v2`** (in progress, retooled to MitCad in parallel):
-  - It specifies `tools/mitcad.sh` with the same URL and checksum.
-  - It exports each distinct mount part once to `step/` in the frame top's coordinates, and writes `layout.json` for the guide and the assembly.
-  - It removes `layout.py`, which the FreeCAD `build.py` imports today.
+- **`electronics-mount-v2`** lands first (the delivery order is decided: that change, then this one). When it lands:
+  - it adds `tools/mitcad.sh` with the same URL and checksum;
+  - it exports each distinct mount part once to `step/` in the frame top's coordinates, the part's solid followed by its inlay solids;
+  - it writes `layout.json` (schema 1, its design's "`layout.json` schema") for the guide and the assembly;
+  - it removes `layout.py`, which the FreeCAD `build.py` imports, and so retires the FreeCAD assembly build: the `cad-assembly` task leaves `mise.toml` and its gate entry leaves `CLAUDE.md`. The FreeCAD sources stay in `hardware/spooder-assembly/`, unbuilt, until this change replaces them.
 
 ## Goals / Non-Goals
 
@@ -156,23 +157,27 @@ Each tibia STL is imported as a mesh body, then `mesh_convert` with `"mode": "fa
   - `petg_orange`: based on `filament_orange`, with the base colour set to the robot's orange;
   - materials `PETG Black` and `PETG Orange`: density 1.27 g/cm³ (solid PETG, as the FreeCAD cards had), the matching appearance, and `filament: {"filament_type": "PETG"}`.
 - **`finish.py`** keeps the per-part table: the same accent parts as today, keyed `black` and `orange`. It holds the materials' ids, names, density and sRGB colours, and the servo's colour (0.08, 0.08, 0.09) as an appearance without a material. MitCad then gives the servos no mass, which is right: their mass is not the PETG's.
-- **The robot's orange** is the same sRGB as the mount's accent, with one value for both. `electronics-mount-v2` records "a representative PETG orange chosen to sit with the Blackfyre accent". Until it fixes a value, `finish.py` uses the Blackfyre accent `#e2551d` (0.886, 0.333, 0.114) and names its source.
-- **Mount parts** take their colour from `layout.json`. Each body or inlay is mapped black → PETG Black and orange → PETG Orange. Any other colour fails the build, so a renamed colour cannot silently fall back to a default.
+- **The robot's orange** is the one `electronics-mount-v2` fixes for both changes: the Blackfyre accent `#e2551d` (sRGB 0.886, 0.333, 0.114). `finish.py` holds it with that source.
+- **Mount parts** take their colours from `layout.json`: the part's own solid its `colour`, and each inlay solid its entry's `colour` in `inlays`. Each is mapped black → PETG Black and orange → PETG Orange. Any other colour fails the build, so a renamed colour cannot silently fall back to a default.
 - **Alternative: appearances only, without materials.** Rejected: the spec keeps the material and its density, as the FreeCAD cards did. MitCad's Physical Properties then give an upper-bound mass for the printed parts, with no infill.
 
 ### The electronics mount: v2's outputs, not v1
 
-The assembly reads the mount through two files `electronics-mount-v2` produces:
-- `hardware/spooder-electronics-mount/step/<part>.step`, each distinct part once, in the frame top's coordinates;
-- `layout.json`.
+The assembly reads the mount through the outputs `electronics-mount-v2` publishes, as its design defines them ("Coordinate frame: the frame top's" and "`layout.json` schema"):
+- `hardware/spooder-electronics-mount/step/<part>.step`: each distinct part once, in the frame top's coordinates, exported with its inlay bodies, so the file's solids are the part's own followed by its inlays;
+- `hardware/spooder-electronics-mount/layout.json`, schema 1.
 
-From `layout.json`, the assembly needs per printed part:
-- its name;
-- its STEP file;
-- the colour of its body and of each inlay body;
-- the placements of its further copies relative to the exported one, as 3 × 4 rows. These are the shape the FreeCAD build's `mount.json` has today: the identity first, then each copy.
+From each entry of `layout.json`'s `parts`, the generator uses these fields:
+- `name`;
+- `step`, relative to the mount's folder;
+- `colour`, for the part's own solid;
+- `inlays`, each `{"body", "colour"}`, in the order of the STEP file's solids after the part's own;
+- `placements`: 3 × 4 row-major matrices, the identity first (the exported copy), then each further copy.
 
-- **Interface constraint.** This change requires those fields. `electronics-mount-v2`'s design currently lists only the held parts' boxes, terminals and routes for `layout.json`. Whichever change is delivered second adds what is missing. The generator fails, naming the field, when `layout.json` lacks one.
+The generator does not use `print`, `held`, `terminals` or `routes`, which are for the assembly guide.
+
+- **One schema.** This change does not define a schema of its own. The generator refuses a `schema` other than 1, a missing field, and a colour other than `black` or `orange`, naming the part and the field. `check.py` fails a mount part whose imported solids are not one plus the number of its `inlays`, so a STEP file exported without its inlays fails rather than coming in uncoloured.
+- Frame Top sits at the identity in the robot's Body, so each exported mount part is placed at the identity in `Electronics Mount`, and each further copy at its placement.
 - **Alternative: insert the mount's built design** (`insert_component` of `mount.mitcad`, linked or copied). Rejected:
   - it brings the mount's reference component (held parts, zones, terminals), which would have to be hidden and excluded from every check;
   - a link to a design in a sibling build folder is not followed outside a project;
@@ -188,7 +193,7 @@ From `layout.json`, the assembly needs per printed part:
 - `MITCAD` to point at an existing copy, checksum-checked;
 - `mitcad cli --version` must print `mitcad-cli 0.77.0`.
 
-Whichever change lands first adds the script, and the second reuses it. This change adds one mode: `--locate` finds a checksum-matching copy (from `MITCAD` or the cache) without downloading, and exits non-zero with the reason otherwise. The reference parts' import check needs it to report `SKIPPED` rather than fetch.
+`electronics-mount-v2` adds the script, and this change reuses it. This change adds one mode: `--locate` finds a checksum-matching copy (from `MITCAD` or the cache) without downloading, and exits non-zero with the reason otherwise. The reference parts' import check needs it to report `SKIPPED` rather than fetch.
 
 ### The reference parts' import check moves from FreeCAD to MitCad
 
@@ -226,7 +231,7 @@ The build no longer needs build123d (`layout.json` is plain JSON), so `build.py.
 - **[Interference is slow or unreachable from the wrapper]** → Candidate pairs come from bounding boxes, and the transport has two fallbacks (above). The spike measures time.
 - **[Weaker validity check]** MitCad's reports give `kind` and volume but no B-rep validity flag that was found, whereas FreeCAD gave `isValid()`. → The checks use validity wherever MitCad exposes it (the spike looks). Otherwise, closedness rests on `kind: solid` with matching volume, and the README states the gap.
 - **[Faceted tibia]** Planar faces approximate the STLs' curves exactly as the mesh does, so this is not worse than FreeCAD's sewn mesh. Faceted solids are larger and slower in booleans. → Only three source parts, each placed six times, are faceted.
-- **[Mount interface not yet agreed]** → The generator names any missing `layout.json` field. The fields are listed above for `electronics-mount-v2` to adopt.
+- **[Mount schema drift]** A later mount change could rename a field or drop the inlays from the STEP files. → The generator refuses an unknown `schema` and names any missing field. The solid-count check catches missing inlays.
 - **[Young release]** 0.77.0 was published on 2026-11-29. The project prefers releases at least seven days old, unless the update is a security fix. → The pin commit lands no earlier than 2026-12-06 unless the user waives the wait. The checksum is verified against GitHub's published digest.
 - **[Generated file churn]** `spooder.json` changes whenever a constant does, and may be a few hundred kilobytes. → Deterministic formatting keeps diffs to the changed numbers. The file is reviewed like `docs/assembly/index.html`, which is also generated and committed.
 
@@ -241,16 +246,14 @@ The build no longer needs build123d (`layout.json` is plain JSON), so `build.py.
    - the colours;
    - the reference parts' import check.
 
-   None of these needs the v2 mount, so they can proceed alongside `electronics-mount-v2`.
-2. Add the mount group once `electronics-mount-v2` publishes `step/` and `layout.json` with the fields above.
+   None of these needs the v2 mount, so their work can start while `electronics-mount-v2` is in progress. Until that change lands, a spike or a test may use any matching `layout.json` written by hand in `build/`.
+2. After `electronics-mount-v2` has landed, add the mount group from its committed `step/` and `layout.json`, and put `cad-assembly` back in `mise.toml`, now building in MitCad, with its gate entry in `CLAUDE.md`.
 3. Remove FreeCAD: `assembly.py`, the cards, `freecad_import.py`, the `.gitignore` line and the docs.
-4. Merge after `electronics-mount-v2`.
-   - Decided (coordinator, 2026-11-30): `electronics-mount-v2` does not edit the FreeCAD assembly. The FreeCAD assembly stays on the v1 mount, frozen, until this change replaces it; the robot's black and orange colours and the v2 mount's place in the assembly are this change's (group 5). No FreeCAD work is done only to be discarded.
+4. Merge after `electronics-mount-v2`. That change does not edit the FreeCAD assembly's sources. It retires only the FreeCAD `cad-assembly` task and gate entry, because `build.py` imports the `layout.py` it removes. So from its merge until this one, the repository has no assembly build. The robot's black and orange and the v2 mount's place in the assembly are this change's (group 5). No FreeCAD work is done only to be discarded.
 5. **Rollback:** revert the merge. The FreeCAD assembly comes back with its sources, and the v1 mount assembly stays reachable at `v1.0.0`.
 
 ## Open Questions
 
 - **Porting the parametric reference parts to MitCad.** The user did not name them. They stay build123d models that export STEP, which the assembly imports, so nothing here depends on the answer.
-- **The robot's orange.** Which sRGB `electronics-mount-v2` settles on. Until then this change uses the Blackfyre accent `#e2551d`, a single constant to change.
 - **A whole-robot STEP for other tools.** MitCad can export the design as a STEP assembly (`mitcad cli export spooder.mitcad spooder.step`). Writing one is a small addition to the build if someone without MitCad needs the assembly. It is not planned.
 - **Waiving the seven-day wait** for the 0.77.0 pin, if the work starts before 2026-12-06.

@@ -1,6 +1,6 @@
 ## 1. Spike and pin
 
-- [ ] 1.1 Add `tools/mitcad.sh` with the contract in design.md ("MitCad pin, shared with the mount"), or reuse it if `electronics-mount-v2` has added it. Its parts:
+- [ ] 1.1 Reuse the `tools/mitcad.sh` that `electronics-mount-v2` adds, which lands first, and extend it with this change's `--locate` mode. If the work starts before that change lands, write the script to the same contract (design.md, "MitCad pin, shared with the mount") and reconcile it with that change's version when rebasing. Its parts:
   - the release URL;
   - SHA-256 `086464a484ec87c5a4b5d31fc31b36765fc18183c7c3a24979f4fde55d27c9f5`;
   - `build/tools/` as the cache;
@@ -34,7 +34,7 @@
 
 - [ ] 2.1 Rewrite `finish.py` for MitCad:
   - the per-part table keyed `black` and `orange` (the same accent parts as today);
-  - the two materials' ids, names, density 1.27 g/cm³ and sRGB colours, the orange being `#e2551d` with its source until `electronics-mount-v2` fixes another;
+  - the two materials' ids, names, density 1.27 g/cm³ and sRGB colours, the orange being `#e2551d`, the value `electronics-mount-v2` fixes for both changes, with that source;
   - the servo's colour;
   - the mount colour map black → PETG Black and orange → PETG Orange.
 
@@ -110,20 +110,27 @@
   - publish `hardware/spooder-assembly/spooder.mitcad` only when every check passes;
   - `--check` writes nothing; `--test` runs the unit tests.
 
-  Delete `build.py.lock` and lock the new script. Change `mise.toml`'s `cad-assembly` description to MitCad (the run lines stay `build.py --test`, then `build.py`). In `.gitignore`, replace `spooder.FCStd` with `spooder.mitcad`. Verify:
+  Delete `build.py.lock` and lock the new script. Add the `cad-assembly` task back to `mise.toml`, which `electronics-mount-v2` removed: dir `hardware/spooder-assembly`, run `build.py --test`, then `build.py`, described as building in MitCad. In `.gitignore`, replace `spooder.FCStd` with `spooder.mitcad`. Verify:
   - `mise run cad-assembly` passes and writes `spooder.mitcad` and `preview.png`;
   - with one placement in `spooder.json` edited by hand, it fails at the freshness gate and leaves the previous `spooder.mitcad` in place;
   - `build.py --check` writes no design.
 
-## 5. Electronics mount (after `electronics-mount-v2` publishes `step/` and `layout.json`)
+## 5. Electronics mount (after `electronics-mount-v2` has landed)
 
-- [ ] 5.1 Read the mount from `hardware/spooder-electronics-mount/step/` and `layout.json` in `generate.py`. Each printed part's STEP is imported once and placed by occurrences in `Electronics Mount` at the identity and at each copy's placement. Each body and inlay takes the material of its layout colour. Agree the `layout.json` fields (each part's name, STEP file, body and inlay colours, and the copies' placements) with `electronics-mount-v2`, adding them there if that change has merged without them. Add `test_generate.py` cases:
-  - a `layout.json` without a part's copies, or with a colour other than black or orange, is refused, naming the part and the field;
-  - a part with two copies gives two occurrences.
+- [ ] 5.1 Read the mount in `generate.py` from `hardware/spooder-electronics-mount/layout.json` (schema 1, as `electronics-mount-v2`'s design defines it) and the `step/` files it names:
+  - each printed part's STEP is imported once;
+  - it is placed by occurrences in `Electronics Mount` at each of its `placements`, the identity first;
+  - its own solid takes the material of `colour`, and each following solid the material of its `inlays` entry, in order.
+
+  Add the mount solid count to `check.py`: one plus the number of `inlays`. Add `test_generate.py` and `test_check.py` cases:
+  - an unknown `schema`, a missing `placements` or `inlays` field, or a colour other than black or orange is refused, naming the part and the field;
+  - a part with two placements gives two occurrences;
+  - a cover with one inlay entry whose STEP holds only one solid fails the solid count.
 
   Verify with `build.py --test`.
 - [ ] 5.2 Regenerate `spooder.json` with the v2 mount and run `mise run cad-assembly`. Verify:
-  - every mount part is placed, and its solids pass the solid check;
+  - every mount part is placed, and its solids pass the solid check, the cover's and the power panel's inlays included;
+  - the inlays show their layout colours (the cover's orange, the power panel's black);
   - the interference check passes with the mount, or each new clash is reported to the mount's owner rather than added to `EXPECTED_OVERLAPS`;
   - `preview.png` shows the mount on the frame in black and orange.
 
@@ -171,7 +178,7 @@
 
   Verify that the README names every file in the folder, and that every command in it runs as written.
 - [ ] 7.3 Update the other documents:
-  - `CLAUDE.md`'s `cad-assembly` command line and the `spooder-assembly/` and `parametric-reference-parts/` layout entries (MitCad, black and orange);
+  - `CLAUDE.md`: the `cad-assembly` command line and its entry in the verification gates, both put back for MitCad, and the `spooder-assembly/` and `parametric-reference-parts/` layout entries (MitCad, black and orange);
   - `tools/CLAUDE.md`'s `extract.py` entry, which names `assembly.py`;
   - the docstrings of `tools/assembly-page/extract.py` and `solve.py` that name the FreeCAD assembly or `assembly.py`;
   - `CHANGELOG.md` under Unreleased: the assembly ported to MitCad, black and orange, the MitCad import check, FreeCAD removed.

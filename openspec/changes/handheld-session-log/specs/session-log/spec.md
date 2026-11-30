@@ -9,12 +9,16 @@ A session log SHALL be a binary file, all multi-byte integers little-endian, mad
 - 1, robot frame: exactly one link frame as the writer received it, byte for byte;
 - 2, sent frame: exactly one link frame as the writer sent it, byte for byte (the handheld's command frames; the bridge's command and calibration set frames);
 - 3, handheld link quality: the sent, send-error, invalid, lost, late and dropped counts since the run started (32 bits each), the robot frames received in the last whole second for telemetry, pose, diagnostics and calibration report (16 bits each), the WiFi signal level in dBm (signed 8 bits) and a flags byte (bit 0: the signal level is known; bit 1: `wlan0` is off the network the run started on);
-- 4, event: an event code (8 bits) and its detail. Codes 8 and 9 are every writer's: 8 records dropped (the count, 32 bits), 9 log end. Codes 1 to 7 and 10 to 127 are the handheld's: 1 leave started (the action: 1 exit, 2 suspend, 3 power off); 2 leave ended (the action, then 1 confirmed or 2 timed out); 3 resumed from suspend (the wall-clock time in milliseconds since the Unix epoch, 64 bits, 0 when not known); 4 network lost; 5 network regained; 6 gesture accepted (the gesture id); 7 gesture refused (the gesture id). Codes 128 to 255 are reserved for the bridge.
+- 4, event: an event code (8 bits) and its detail. Codes 8 and 9 are every writer's: 8 records dropped (the count, 32 bits), 9 log end. Codes 1 to 7 and 10 to 127 are the handheld's: 1 leave started (the action: 1 exit, 2 suspend, 3 power off); 2 leave ended (the action, then 1 confirmed or 2 timed out); 3 resumed from suspend (the wall-clock time in milliseconds since the Unix epoch, 64 bits, 0 when not known); 4 network lost; 5 network regained; 6 gesture accepted (the gesture id); 7 gesture refused (the gesture id); 10 sync timed out (the milliseconds waited, 16 bits). Codes 128 to 255 are reserved for the bridge.
 
 A writer SHALL write records in time order and SHALL end a log it closes normally with the log end event. New record kinds, event codes and fields appended to a payload SHALL NOT change the format version; a change that makes an existing log read differently SHALL.
 
-#### Scenario: Fixture bytes
-- **WHEN** the writer writes the header and records described in `test/golden/session_log.txt`
+#### Scenario: Common primitives
+- **WHEN** any writer encodes the headers and the record framings listed in `test/golden/session_log_common.txt` (each a header's fields, or a record's kind, time and payload bytes)
+- **THEN** its bytes equal the fixture's, byte for byte
+
+#### Scenario: Handheld log bytes
+- **WHEN** the handheld's writer writes the log described in `test/golden/session_log_handheld.txt`
 - **THEN** its bytes equal the fixture's, byte for byte
 
 #### Scenario: Record time
@@ -60,7 +64,7 @@ The desktop module SHALL have a command-line converter that takes one or more lo
 - **THEN** the CSV files hold every record before the cut, and the summary says the log was cut off and where
 
 ### Requirement: Fuzzed log reader
-The log reader SHALL have a fuzz test seeded with the fixture's log and its truncations. For any input it SHALL check that the reader does not panic, never holds more than one maximum-length record of undecided bytes, returns only records that lie wholly within the input in order, and stops at the first record that fails. `go test` SHALL replay its seeds and saved failures, and `mise run fuzz` SHALL fuzz it with random inputs.
+The log reader SHALL have a fuzz test seeded with the fixtures' logs and their truncations. For any input it SHALL check that the reader does not panic, never holds more than one maximum-length record of undecided bytes, returns only records that lie wholly within the input in order, and stops at the first record that fails. `go test` SHALL replay its seeds and saved failures, and `mise run fuzz` SHALL fuzz it with random inputs.
 
 #### Scenario: Seeds replayed
 - **WHEN** `mise run desktop-test` runs

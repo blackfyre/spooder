@@ -11,7 +11,7 @@ The v1 electronics mount (`add-electronics-mount`, released in v1.0.0) no longer
   - the Waveshare ESP32-S3-Touch-LCD-3.5 bridge board (92.44 × 61 × 11.5 mm, four M2 holes), screwed down, its 3.5" screen in a recessed bezel in the lid, its BOOT button usable with the cover on, and its 2×16 header wired with Dupont jumpers to its 5 V (VBUS), GPIO17 TX, GPIO18 RX and GND pins (named by signal: the pinout image and the schematic number the pins differently), with the 5 V feed disconnected before its USB-C goes to a computer;
   - the 20 A servo converter (the BEC, set to 6 V);
   - an XL4005-M 5 V buck converter (solder pads, no USB), its trimmer set to 5.0 V and sealed;
-  - one WAGO 221-420 splitter (two independent five-way rows: battery + on one, − on the other) in a keyed pocket with a wire tie-down, the + row marked orange and facing the inlet's + terminal;
+  - two WAGO 221-420 splitters, one for battery + and one for battery − (a 221-420's ten clamps are one potential), each in its own keyed pocket with a wire tie-down, a wall between them, and the + block and its pocket marked orange;
   - the battery sense divider;
   - the inline fuse;
   - the Schottky diode on the Servo 2040's 5 V feed.
@@ -20,7 +20,7 @@ The v1 electronics mount (`add-electronics-mount`, released in v1.0.0) no longer
 - **A power panel**, a separate printed part fixed to the deck and showing through an opening in the cover's wall, so that the cover still lifts off with nothing to unplug. It holds:
   - the Amass XT60E-M panel inlet, with its wires clamped behind it so that the solder joints carry no load;
   - the KCD4 rocker as the servo power switch, snapped into a 1 mm wall section, with 47 mm of clear depth behind it and a guard round the rocker.
-- **The power chain:** inlet → fuse → splitter (+ row) → KCD4 → BEC → the Servo 2040's servo terminals. The buck taps the chain before the switch and feeds the Servo 2040's logic (J6 pin 17) and the bridge's VBus. With the servos switched off, the electronics stay up and keep logging.
+- **The power chain:** inlet → fuse → + splitter → KCD4 → BEC → the Servo 2040's servo terminals. The buck taps the chain before the switch and feeds the Servo 2040's logic (J6 pin 17) and the bridge's VBus. With the servos switched off, the electronics stay up and keep logging.
 - **The style:** a chamfered, octagonal shell; corner bumpers held by visible screws; visible button-head screws on the lid; engraved panel lines; flush stencil labels; a hazard stripe at the power panel. The inspiration images become printable rules for FDM in PETG (design: "Style rules").
 - **The colours:** black and orange for the whole robot, replacing black with red accents. This change covers the mount's parts, the assembly guide and the docs; the robot's colours in the assembly belong to `mitcad-assembly`.
 - **Measurements still pending become tasks:**
@@ -28,6 +28,7 @@ The v1 electronics mount (`add-electronics-mount`, released in v1.0.0) no longer
   - the Waveshare board's holes and button, USB-C and TF positions (taken from Waveshare's drawing, confirmed on the board) and the depth its header's jumpers need;
   - the buck's size, holes and dropout at 6 V in;
   - the WAGO 221-420's size;
+- **Open question that blocks apply:** the divider takes one of the six sensor inputs, so only five are left for six planned end-stops. The mount reserves routes for the end-stop inputs left free; the user decides the assignment.
   - the BEC's size;
   - the clearance under the lid.
 - **Documentation:**
@@ -66,12 +67,12 @@ None.
 - **Hardware:**
   - the XT60E-M and the KCD4 (owned);
   - an XL4005-M buck (two ordered);
-  - two WAGO 221-420 (one fitted, one spare) and two 221-413 for small taps, if the layout uses them;
+  - two WAGO 221-420 (one per polarity) and two 221-413 for small taps, if the layout uses them;
   - the divider's resistors and capacitor (`telemetry-v5`);
   - M3 heat-set inserts and button-head screws for the lid, the bumpers and the panel.
 - **Sequencing:**
   - after `waveshare-bridge` (the board, its back-feed path, and its task 8.1, which finds the 5 V pin with a meter before any wire goes on);
   - after `low-battery-shutdown` and `telemetry-v5` (the divider's values and input);
   - `add-electronics-mount` must be archived before this change is archived;
-  - with `mitcad-assembly` (proposed in parallel): either order works. The interface is `step/` in the frame top's coordinates and `layout.json` (schema in design.md), which its tasks group 5 reads. If this change lands first, it retires the FreeCAD assembly build; if `mitcad-assembly` lands first, nothing is retired. This change never edits the FreeCAD assembly.
+  - before `mitcad-assembly` (one agreed order): it adds the v2 mount from `step/` (in the frame top's coordinates, each part with its inlay solids) and `layout.json` (schema in design.md) in its tasks group 5. This change retires the FreeCAD assembly build it leaves broken (task 9.1, conditional only in case the order is broken) and never edits the FreeCAD assembly.
 - **Risk:** medium for the hardware, none for firmware. A misfit costs a reprint. The power chain changes the battery wiring, and a wrong chain could leave the boards unpowered or back-feed a USB host. The checks and the on-board tasks cover both.

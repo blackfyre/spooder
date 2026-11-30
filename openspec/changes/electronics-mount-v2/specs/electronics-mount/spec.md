@@ -30,7 +30,7 @@ The mount's parts SHALL be generated from named measurements by a committed comm
 - **THEN** the build fails and names both values
 
 ### Requirement: What the mount holds
-The mount SHALL hold the Servo 2040, the Waveshare ESP32-S3-Touch-LCD-3.5 bridge board, the servo converter (the 20 A BEC set to 6 V), one XL4005-M 5 V buck converter, the inline fuse holder, one WAGO 221-420 splitter, the battery sense divider and the Schottky diode on the Servo 2040's 5 V feed. Each SHALL be located with clearance and retained so that it cannot shift in use. The bridge board SHALL be screwed down through its four M2 mounting holes. The buck converter SHALL be screwed down through its mounting holes, or held by a printed clamp where it has none; its output trimmer SHALL be set to 5.0 V and sealed before it is fitted. The splitter SHALL sit in a pocket that locates it on every side, with a tie-down holding its wires. The divider and the Schottky diode, each carried inline on its leads in heat-shrink, SHALL be tied down at a tie point on their own routes. No held part SHALL overlap a printed part or another held part. The cover SHALL enclose every held part except the faces that are meant to show through it:
+The mount SHALL hold the Servo 2040, the Waveshare ESP32-S3-Touch-LCD-3.5 bridge board, the servo converter (the 20 A BEC set to 6 V), one XL4005-M 5 V buck converter, the inline fuse holder, two WAGO 221-420 splitters (one per battery polarity), the battery sense divider and the Schottky diode on the Servo 2040's 5 V feed. Each SHALL be located with clearance and retained so that it cannot shift in use. The bridge board SHALL be screwed down through its four M2 mounting holes. The buck converter SHALL be screwed down through its mounting holes, or held by a printed clamp where it has none; its output trimmer SHALL be set to 5.0 V and sealed before it is fitted. Each splitter SHALL sit in its own pocket that locates it on every side, with a tie-down holding its wires. The divider and the Schottky diode, each carried inline on its leads in heat-shrink, SHALL be tied down at a tie point on their own routes. No held part SHALL overlap a printed part or another held part. The cover SHALL enclose every held part except the faces that are meant to show through it:
 - the bridge's screen;
 - its BOOT button, or the printed plunger that works it;
 - the inlet's mating face;
@@ -48,14 +48,14 @@ No held part SHALL have a micro-USB connector.
 
 ### Requirement: Cable routes
 Each cable run SHALL have a reserved route that no printed or held part enters, except an inline part lying inside its own route. The Schottky diode SHALL lie inside the route of the buck's output to J6, and the divider inside the route of the sense lead, and neither anywhere else. Each of those routes SHALL be wide enough along its length to carry its part in heat-shrink. The runs are:
-- the inlet's positive to the fuse and on to the splitter's + row, and the inlet's negative to the splitter's − row;
-- the + row to the switch, and the switch to the servo converter's input;
-- the − row to the servo converter's input and to the buck's input;
+- the inlet's positive to the fuse and on to the + splitter, and the inlet's negative to the − splitter;
+- the + splitter to the switch, and the switch to the servo converter's input;
+- the − splitter to the servo converter's input and to the buck's input;
 - the servo converter's output to the Servo 2040's EXT terminal;
-- the + row to the buck's input;
+- the + splitter to the buck's input;
 - the buck's output to J6 pin 17 (through the Schottky diode) and to the bridge's 5 V (VBUS) header pin;
 - the bridge's GPIO17 TX, GPIO18 RX and GND header pins to J6;
-- the sense lead from the + row through the divider to the Servo 2040's sensor header;
+- the sense lead from the + splitter through the divider to the Servo 2040's sensor header;
 - the 18 servo leads from below the deck to their headers;
 - the sensor wires.
 
@@ -140,7 +140,7 @@ The cover and the power panel SHALL each be produced as a multi-part print file,
 The mount SHALL reserve:
 - a flat pad with two screw bosses for the LSM6DSO IMU breakout that `add-body-sensing` reads, within 30 mm of the body's centre, with at least 10 mm between the breakout's outline and the servo converter's outline, and with a route to the Servo 2040's J6 header;
 - a pass-through for four wires from the inside of the mount to below the frame top, for a distance sensor under the body;
-- an entry for six end-stop signal wires and a shared ground, with a route to the Servo 2040's sensor header.
+- an entry for the end-stop signal wires of the sensor inputs left free (the battery sense divider takes one of the six) and a shared ground, with a route to the Servo 2040's sensor header.
 
 #### Scenario: IMU pad
 - **WHEN** the deck is checked
@@ -152,7 +152,7 @@ The mount SHALL reserve:
 
 #### Scenario: End-stop entry
 - **WHEN** the end-stop entry is checked
-- **THEN** it takes seven wires, and its reserved route reaches the Servo 2040's sensor header from the side the header takes its wires from
+- **THEN** it takes one wire for each sensor input left free and one for the ground, and its reserved route reaches the Servo 2040's sensor header from the side the header takes its wires from
 
 ## ADDED Requirements
 
@@ -178,7 +178,7 @@ The battery inlet and the servo power switch SHALL be held in a power panel. The
 - **THEN** they lie inside the legs' keep-clear region
 
 ### Requirement: Power chain with the servos switched off
-The mount's routes and terminals SHALL carry this power chain: the inlet, the fuse, the splitter's + row, the switch, the servo converter, and the Servo 2040's servo terminals, with the pack's negative through the splitter's − row. The buck converter SHALL take its input from the splitter, before the switch. It SHALL feed both the Servo 2040's logic, on J6 pin 17 through the Schottky diode, and the bridge's 5 V (VBUS) header pin. The bridge board joins its USB-C VBUS to that header pin with nothing to block back-feed, so the bridge's 5 V feed SHALL have a plug or connector on its route that disconnects it, reachable with the cover off, and the documentation SHALL state that the feed is disconnected before the bridge's USB-C port goes to a computer. The divider SHALL take the pack voltage from the splitter's + row, before the switch. With the battery plugged in and the switch off, the Servo 2040 and the bridge SHALL stay powered, and the servo terminals SHALL carry no voltage.
+The mount's routes and terminals SHALL carry this power chain: the inlet, the fuse, the + splitter, the switch, the servo converter, and the Servo 2040's servo terminals, with the pack's negative through the − splitter. The buck converter SHALL take its input from the two splitters, before the switch. It SHALL feed both the Servo 2040's logic, on J6 pin 17 through the Schottky diode, and the bridge's 5 V (VBUS) header pin. The bridge board joins its USB-C VBUS to that header pin with nothing to block back-feed, so the bridge's 5 V feed SHALL have a plug or connector on its route that disconnects it, reachable with the cover off, and the documentation SHALL state that the feed is disconnected before the bridge's USB-C port goes to a computer. The divider SHALL take the pack voltage from the + splitter, before the switch. With the battery plugged in and the switch off, the Servo 2040 and the bridge SHALL stay powered, and the servo terminals SHALL carry no voltage.
 
 #### Scenario: Servos switched off
 - **WHEN** the battery is plugged in and the switch is off
@@ -219,15 +219,19 @@ The mount's markings SHALL be flush inlays or engravings, never raised on a face
 - **THEN** the switch's on and off positions and the words for servo power are marked next to the rocker
 
 ### Requirement: Splitter polarity
-One WAGO 221-420 block SHALL carry both battery polarities: its two independent five-way rows, the + row and the − row. Before the first wiring, a continuity check SHALL confirm that the rows are independent. The + row SHALL be marked orange on the block. The pocket SHALL accept the block only one way round, with the + row on the side facing the inlet's + terminal. The build SHALL check that every positive route ends at a + row clamp and every negative route at a − row clamp, and SHALL fail when the block is declared the other way round or a route ends at the wrong row. The second 221-420 is a spare. It MAY split the servo converter's 6 V output if the layout needs it, in a pocket of its own, likewise keyed and marked.
+Battery + and battery − SHALL each have their own WAGO 221-420 block: the + splitter and the − splitter. All ten clamps of a 221-420 are one potential, so one block SHALL never carry both polarities. Before the first wiring, a continuity check SHALL confirm that all ten clamps of each block are common. Each block SHALL sit in its own pocket, which seats it only with its levers towards the access side. A printed wall at least as high as the blocks SHALL separate the two pockets. The deck SHALL be marked `+` in orange beside the + splitter's pocket and `−` beside the − splitter's, each pocket on the side of the inlet's terminal of the same polarity, and the + splitter SHALL also carry an orange mark. The build SHALL check that every positive route ends at the + splitter and every negative route at the − splitter, and SHALL fail, naming the route, when a route ends at the other block.
 
-#### Scenario: Block reversed
-- **WHEN** the layout places the splitter turned 180° in its pocket
-- **THEN** the pocket check fails, and the route check names each route that now ends at the wrong row
+#### Scenario: Route to the wrong block
+- **WHEN** the layout ends a positive route at a clamp of the − splitter
+- **THEN** the build fails and names that route
 
-#### Scenario: Rows confirmed independent
-- **WHEN** a meter in continuity mode is put between any + row clamp and any − row clamp of an unwired block
-- **THEN** it shows an open circuit, and every pair of clamps within one row shows continuity
+#### Scenario: Clamps confirmed common
+- **WHEN** a meter in continuity mode is put between any two clamps of one unwired block
+- **THEN** it shows continuity for every pair, confirming the block is one potential
+
+#### Scenario: Blocks kept apart
+- **WHEN** the deck is checked
+- **THEN** the two pockets are separated by a wall at least as high as the blocks, and each is marked with its polarity
 
 ### Requirement: Heat-set insert holes
 Every hole that takes one of the ordered M3 × 4.6 × 4.0 heat-set inserts (knurl Ø4.6, core Ø4.00, lead-in Ø3.9, length 4.0, per the insert's datasheet) SHALL be a tapered cavity, as Markforged's heat-set insert guide describes: the depth of the insert (4.0 mm), Ø4.00 at the mouth (the insert's core) narrowing to Ø3.90 at the bottom (its lead-in), so the plastic the insert melts and displaces is pushed in round its knurl. Below the cavity a relief hole of the screw's clearance diameter (Ø3.4) SHALL continue at least 1.0 mm, for the screw's tip and the excess plastic. The cavity's mouth SHALL have no chamfer, so the installed insert sits flush with the face. At least 2.0 mm of material SHALL surround the cavity on every side and below it; where a part cannot give 2.0 mm, the design SHALL say why and use a smaller insert. A cavity whose axis is vertical as printed SHALL be preferred; a cavity whose axis is horizontal as printed SHALL be a teardrop pointing up as printed, as every horizontal hole is. Where a joint is pulled hard, the insert SHOULD go in from the side away from the mating part, so the load seats the insert's taper against the cavity's. The diameters and depths SHALL be named measurements, so the test print in the hardware checks can correct them. The build SHALL check each insert cavity's mouth and bottom diameters, depth, relief hole and surrounding material, and SHALL fail naming the cavity that misses one.

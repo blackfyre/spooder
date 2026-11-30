@@ -3,6 +3,7 @@
 ## 0. Preconditions
 
 - [ ] 0.1 Before archiving this change, confirm that `add-bench-simulation`, `body-stopped-telemetry`, `relay-pose-diagnostics` and `add-wifi-drive` are archived (design, Sequencing). Archiving them is the operator's decision: if any is still open, surface it rather than archiving it here. Their two Link page texts need merging when they are archived. Verify that `openspec validate telemetry-v5 --strict` passes and no longer reports "Archive would refuse this delta".
+- [ ] 0.2 Blocks apply: confirm that the user has decided how the battery divider and the planned six end stops share the Servo 2040's six analogue sensor inputs (design, Open Questions), and that the decision is recorded in this design and in `electronics-mount-v2`. Do not start any other task until then; if the decision moves the divider off the sensor header, update the Battery voltage sensing requirement, D6 and group 3 first. Verify that the open question in design.md is marked resolved, with the decision stated.
 
 ## 1. Protocol version 5
 
@@ -41,7 +42,8 @@
   - the next window restarts;
   - a window refused on both links is not carried into the next frame;
   - the extremes bracket the point values in bench simulation.
-- [ ] 2.3 In `firmware/servo2040/src/link.cpp`, replace the transmit-queue `static_assert`s with "report + telemetry + diagnostics fit" and "report + pose fit", and update the comment's byte counts (design D2). Verify with `mise run build` and `mise run build --serial`.
+- [ ] 2.3 Add a `test/test_robot_tick` test of the lost-link path for a version mismatch: with the body walking under version 5 command frames on the bridge link, feed only version 4 command frames (otherwise valid, with the controller-connected flag set and Walk requested) for more than 1 s. Verify that the robot's discarded-frame count rises and its valid-frame count does not, that the command goes stale and the body is requested Sleep once the 1 s staleness time has passed, and that before 1 s it is still walking (controller-link, Link protocol version 5, scenario Mismatched versions).
+- [ ] 2.4 In `firmware/servo2040/src/link.cpp`, replace the transmit-queue `static_assert`s with "report + telemetry + diagnostics fit" and "report + pose fit", and update the comment's byte counts (design D2). Verify with `mise run build` and `mise run build --serial`.
 
 ## 3. Battery voltage
 

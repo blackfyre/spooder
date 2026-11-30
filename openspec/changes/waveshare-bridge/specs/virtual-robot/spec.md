@@ -21,7 +21,7 @@ On request the virtual robot SHALL run a virtual bridge in WiFi drive in place o
 
 #### Scenario: Sustained flood
 - **WHEN** the locked handheld sends valid datagrams as fast as it can for 1 s
-- **THEN** the session's end reports no interval between tick starts longer than 40 ms, and the handheld keeps receiving telemetry at about 10 frames a second
+- **THEN** the session's end reports no interval between tick starts longer than 40 ms, and the handheld keeps receiving telemetry at about the robot's telemetry rate
 
 #### Scenario: Second handheld
 - **WHEN** a second program sends valid frames from another port while the first one's session is live
