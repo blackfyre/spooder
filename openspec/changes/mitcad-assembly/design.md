@@ -171,7 +171,7 @@ From each entry of `layout.json`'s `parts`, the generator uses these fields:
 - `name`;
 - `step`, relative to the mount's folder;
 - `colour`, for the part's own solid;
-- `inlays`, each `{"body", "colour", "solids"}`: `solids` is how many solids the entry exported as (the cover's inlay group is many disconnected solids), and the entries' solids follow the part's own in the STEP file in list order;
+- `inlays`, each `{"body", "colour", "solids"}`: `solids` is how many solids the entry exported as (the cover's inlay group is many disconnected solids), and the entries' solids follow the part's own in the STEP file in list order; The assembly colours by the body names the STEP file keeps, not by position: the part's solid by the part's name, each inlay solid by its entry's `body`; `solids` is the cross-check that each entry's named solids are all there.
 - `placements`: 3 × 4 row-major matrices, the identity first (the exported copy), then each further copy.
 
 The generator does not use `print`, `held`, `terminals` or `routes`, which are for the assembly guide.

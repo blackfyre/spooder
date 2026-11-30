@@ -120,14 +120,15 @@
 - [ ] 5.1 Read the mount in `generate.py` from `hardware/spooder-electronics-mount/layout.json` (schema 1, as `electronics-mount-v2`'s design defines it) and the `step/` files it names:
   - each printed part's STEP is imported once;
   - it is placed by occurrences in `Electronics Mount` at each of its `placements`, the identity first;
-  - its own solid takes the material of `colour`, and each `inlays` entry, in list order, colours the next run of `solids` solids with the material of its `colour`.
+  - each imported solid is matched by the body name the STEP file keeps (MitCad's export keeps body names): the solid named after the part takes the material of `colour`, and the solids named after an `inlays` entry's `body` take that entry's `colour`. A solid whose name matches neither, a part solid missing, or an entry whose named solids number other than its `solids` fails, naming the part and the body. Position in the file is never used for colour.
 
   Add the mount solid count to `check.py`: 1 + the sum of the `inlays` entries' `solids`. Add `test_generate.py` and `test_check.py` cases:
   - an unknown `schema`, a missing `placements` or `inlays` field, an inlay entry without a positive `solids`, or a colour other than black or orange is refused, naming the part and the field;
   - a part with two placements gives two occurrences;
   - a cover with one inlay entry of `solids: 12` whose STEP holds 13 solids passes: solid 1 takes the cover's colour and solids 2–13 orange;
   - the same cover whose STEP holds 2 solids fails the solid count, naming the part, 2 found and 13 expected;
-  - a part with two inlay entries of 3 and 2 solids colours solids 2–4 and 5–6 by their entries.
+  - a part with two inlay entries of 3 and 2 solids colours each solid by its kept body name, also when the STEP file lists them in another order (a test file with the inlay solids before the part's own solid colours them the same);
+  - a solid with an unknown body name fails, naming it.
 
   Verify with `build.py --test`.
 - [ ] 5.2 Regenerate `spooder.json` with the v2 mount and run `mise run cad-assembly`. Verify:
