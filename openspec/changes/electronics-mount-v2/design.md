@@ -541,3 +541,7 @@ If one of those changes alters a decision above before it merges, this change's 
 - **TF card with the cover on.** The spec requires access with the cover off only. A slot through the wall could be added if the user wants to swap cards without opening.
 - **The legs' accents.** Reprinting the Servo Mounts, Supports, feet and Hubcaps in orange is the user's choice. The documents show orange either way.
 - **The orange filament.** Name the brand and colour if one is chosen, so that the material card matches it.
+
+#### Layout rerun: moves the user allowed (2026-11-30)
+
+After task group 5 stopped on the packed footprint, the user allowed all four candidate moves for the rerun (task 3.3): swap the servo converter's ends; seat the Servo 2040 lower and further back, with the IMU pad moved out from under it; move or turn the XL4005-M off its shelf over the converter, even at some cost to the converter's air (the cooling check in task 7.4 still applies); and run the converter's output to the Servo 2040's EXT terminal in 14 AWG with its own bend radius. The rerun reserves the routes before packing; the agent picks the combination and records why.
