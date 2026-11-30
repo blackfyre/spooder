@@ -379,6 +379,7 @@ void setup_mode_start(void)
   board_power::start();
   if (!board_power::ok())
   {
+    display::bootBuildMessage(build_identity::ID); // the log begins with the build
     display::bootMessage(robot_link::PINS_TEXT);
     board_power::showInStartupLog();
     display::setupShowStartupLog();

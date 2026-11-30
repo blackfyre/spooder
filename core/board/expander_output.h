@@ -28,6 +28,8 @@ using Transmit = int (*)(void *ctx, uint8_t value);
 // The expander's pins by owner, one bit each (EXIOn is bit n).
 constexpr uint8_t EXIO_LCD_RESET = 1u << 1; // output: the panel and touch reset (board bring-up)
 constexpr uint8_t EXIO_SD_DETECT = 1u << 3; // input: the TF card-detect contact (bridge-sd-log)
+// EXIO3 is the TF card detect (SD_CD) on V2 boards only; the V1 schematic
+// wires it to the card's SD_CS. bridge-sd-log handles both revisions.
 // Every pin an owner drives, and every pin an owner reads. A pin given to two
 // owners, or named both ways, fails the build here.
 constexpr uint8_t OUTPUT_PINS = EXIO_LCD_RESET;

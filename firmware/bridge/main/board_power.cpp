@@ -12,6 +12,7 @@
 
 static_assert(power_bringup::OK == ESP_OK, "power_bringup::OK must equal ESP_OK");
 static_assert(power_bringup::PANEL_RESET_PIN == board_i2c::EXIO_LCD_RESET, "the panel reset is EXIO1");
+static_assert(power_bringup::LOG_LINE_CHARS == status_screen::LINE_CHARS, "a bring-up line fits the start-up log");
 
 namespace board_power
 {
@@ -53,27 +54,6 @@ void delayMs(void *, uint32_t ms)
   vTaskDelay(ticks > 0 ? ticks : 1);
 }
 
-// One failed step as a start-up log line (status_screen::LINE_CHARS at most).
-void describe(power_bringup::Step step, const power_bringup::Outcome &o, char *line, size_t size)
-{
-  const char *name = power_bringup::stepName(step);
-  switch (o.result)
-  {
-  case power_bringup::Result::Ok:
-    snprintf(line, size, "%s ok", name);
-    return;
-  case power_bringup::Result::TransferError:
-    if (o.reg != 0)
-      snprintf(line, size, "%s: %02X err %d", name, o.reg, o.error);
-    else
-      snprintf(line, size, "%s: err %d", name, o.error);
-    return;
-  case power_bringup::Result::Mismatch:
-    snprintf(line, size, "%s: %02X w%02X r%02X", name, o.reg, o.written, o.read);
-    return;
-  }
-}
-
 } // namespace
 
 void start()
@@ -90,21 +70,9 @@ void start()
   for (int i = 0; i < power_bringup::STEP_COUNT; i++)
   {
     const power_bringup::Outcome &o = report.steps[i];
-    const char *name = power_bringup::stepName((power_bringup::Step)i);
-    switch (o.result)
-    {
-    case power_bringup::Result::Ok:
-      break;
-    case power_bringup::Result::TransferError:
-      if (o.reg != 0)
-        printf("board: %s failed: register 0x%02X, %s\n", name, o.reg, esp_err_to_name(o.error));
-      else
-        printf("board: %s failed: %s\n", name, esp_err_to_name(o.error));
-      break;
-    case power_bringup::Result::Mismatch:
-      printf("board: %s failed: register 0x%02X wrote 0x%02X, read back 0x%02X\n", name, o.reg, o.written, o.read);
-      break;
-    }
+    char line[96];
+    if (power_bringup::consoleLine((power_bringup::Step)i, o, esp_err_to_name(o.error), line, sizeof(line)))
+      printf("%s\n", line);
   }
   if (power_bringup::allOk(report))
     printf("board: AXP2101 set (DCDC1 3.3 V, VBUS 4.36 V / 1500 mA, camera rails off), panel reset\n");
@@ -133,7 +101,7 @@ void showInStartupLog()
     const power_bringup::Outcome &o = report.steps[i];
     if (o.result == power_bringup::Result::Ok)
       continue;
-    describe((power_bringup::Step)i, o, line, sizeof(line));
+    power_bringup::logLine((power_bringup::Step)i, o, line, sizeof(line));
     display::bootMessage(line, false);
   }
 }

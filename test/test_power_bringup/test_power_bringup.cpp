@@ -2,6 +2,7 @@
 // register bus: order, values, read-modify-write of each field, read-backs,
 // and every step running whatever the earlier ones did.
 #include <unity.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 #include "board/power_bringup.h"
@@ -364,6 +365,72 @@ void test_step_names()
   }
 }
 
+// The console and start-up log lines name the failed step with its register,
+// the value written and the value read (bridge-board: a failed power-manager
+// write, a read-back that differs).
+void test_log_and_console_lines_name_the_failure()
+{
+  char line[LOG_LINE_CHARS + 1];
+  char console[128];
+
+  Outcome transfer;
+  transfer.result = Result::TransferError;
+  transfer.error = ESP_ERR_TIMEOUT_CODE;
+  transfer.reg = REG_DCDC1_VOLTAGE;
+  logLine(Step::Dcdc1Voltage, transfer, line, sizeof(line));
+  TEST_ASSERT_EQUAL_STRING("DCDC1 3.3 V: 82 err 263", line);
+  TEST_ASSERT_TRUE(consoleLine(Step::Dcdc1Voltage, transfer, "ESP_ERR_TIMEOUT", console, sizeof(console)));
+  TEST_ASSERT_EQUAL_STRING("board: DCDC1 3.3 V failed: register 0x82, ESP_ERR_TIMEOUT", console);
+
+  Outcome expander;
+  expander.result = Result::TransferError;
+  expander.error = ESP_FAIL_CODE;
+  logLine(Step::PanelReset, expander, line, sizeof(line));
+  TEST_ASSERT_EQUAL_STRING("panel reset: err -1", line);
+  TEST_ASSERT_TRUE(consoleLine(Step::PanelReset, expander, "ESP_FAIL", console, sizeof(console)));
+  TEST_ASSERT_EQUAL_STRING("board: panel reset failed: ESP_FAIL", console);
+
+  Outcome mismatch;
+  mismatch.result = Result::Mismatch;
+  mismatch.reg = REG_LDO_ONOFF;
+  mismatch.written = 0x8C;
+  mismatch.read = 0xBF;
+  logLine(Step::CameraRails, mismatch, line, sizeof(line));
+  TEST_ASSERT_EQUAL_STRING("camera rails: 90 w8C rBF", line);
+  TEST_ASSERT_TRUE(consoleLine(Step::CameraRails, mismatch, "ESP_OK", console, sizeof(console)));
+  TEST_ASSERT_EQUAL_STRING("board: camera rails failed: register 0x90 wrote 0x8C, read back 0xBF", console);
+
+  Outcome ok;
+  TEST_ASSERT_FALSE(consoleLine(Step::VbusLimits, ok, "ESP_OK", console, sizeof(console)));
+  TEST_ASSERT_EQUAL_STRING("", console);
+  logLine(Step::VbusLimits, ok, line, sizeof(line));
+  TEST_ASSERT_EQUAL_STRING("VBUS limits ok", line);
+}
+
+// Every step's longest line fits the start-up log uncut, so the step name and
+// the values are never truncated.
+void test_log_lines_fit_the_startup_log()
+{
+  Outcome worst[3];
+  worst[0].result = Result::TransferError;
+  worst[0].error = INT32_MIN;
+  worst[0].reg = 0xFF;
+  worst[1].result = Result::TransferError;
+  worst[1].error = INT32_MIN;
+  worst[2].result = Result::Mismatch;
+  worst[2].reg = 0xFF;
+  worst[2].written = 0xFF;
+  worst[2].read = 0xFF;
+  for (int i = 0; i < STEP_COUNT; i++)
+    for (const Outcome &o : worst)
+    {
+      char line[128];
+      logLine((Step)i, o, line, sizeof(line));
+      TEST_ASSERT_LESS_OR_EQUAL_MESSAGE(LOG_LINE_CHARS, (int)strlen(line), line);
+      TEST_ASSERT_EQUAL_INT_MESSAGE(0, strncmp(line, stepName((Step)i), strlen(stepName((Step)i))), line);
+    }
+}
+
 int main()
 {
   UNITY_BEGIN();
@@ -378,5 +445,7 @@ int main()
   RUN_TEST(test_failed_reset_level_is_reported_and_the_pulse_ends_high);
   RUN_TEST(test_all_timeout_bus_reports_every_step);
   RUN_TEST(test_step_names);
+  RUN_TEST(test_log_and_console_lines_name_the_failure);
+  RUN_TEST(test_log_lines_fit_the_startup_log);
   return UNITY_END();
 }

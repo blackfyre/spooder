@@ -16,6 +16,7 @@
 //
 // Hardware-free: the bridge's board_power adapter binds the bus to its I2C
 // adapter (board_i2c) and vTaskDelay; host tests pass a fake bus.
+#include <stddef.h>
 #include <stdint.h>
 #include "board/expander_output.h"
 
@@ -126,6 +127,28 @@ bool allOk(const Report &report);
  * (printable ASCII, at most 14 characters).
  */
 const char *stepName(Step step);
+
+// The longest start-up log line logLine() writes, without the terminator
+// (the bridge's status_screen::LINE_CHARS).
+constexpr int LOG_LINE_CHARS = 38;
+
+/**
+ * @brief The start-up log line for @p step's outcome @p o: `<name> ok`,
+ * `<name>: <reg> err <status>` (`<name>: err <status>` for an expander
+ * transfer) or `<name>: <reg> w<written> r<read>`, registers and values in
+ * hex. At most LOG_LINE_CHARS characters, cut to @p size.
+ */
+void logLine(Step step, const Outcome &o, char *line, size_t size);
+
+/**
+ * @brief The console line for @p step's outcome @p o, without a newline:
+ * `board: <name> failed: register 0x<reg>, <errorName>` (no register for an
+ * expander transfer) or `board: <name> failed: register 0x<reg> wrote
+ * 0x<written>, read back 0x<read>`. @p errorName names o.error (on the
+ * bridge, esp_err_to_name). Returns false, writing an empty line, when the
+ * step succeeded.
+ */
+bool consoleLine(Step step, const Outcome &o, const char *errorName, char *line, size_t size);
 
 } // namespace power_bringup
 

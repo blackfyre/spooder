@@ -6,11 +6,13 @@ context: |
   built with CMake via `mise run build` (requires a power_limits.h, see firmware/servo2040/CLAUDE.md).
   Hardware-free logic lives in core/ and is host-tested with Unity via
   `mise run test` (PlatformIO native env); hardware adapters live in
-  firmware/servo2040/src/. A second firmware, firmware/bridge/ (TTGO T-Display,
-  ESP32, ESP-IDF + Arduino + Bluepad32, built with `mise run build-bridge`),
-  is the Bluetooth gamepad bridge; both share core/protocol over a UART link.
-  Live joint calibration runs on the robot, edited through the bridge's WiFi
-  setup portal or the Go (Gio) desktop calibrator over USB (desktop/); a
+  firmware/servo2040/src/. A second firmware, firmware/bridge/ (Waveshare
+  ESP32-S3-Touch-LCD-3.5, ESP-IDF + Arduino, no Bluetooth, built with
+  `mise run build-bridge`), is the WiFi drive bridge: at every power-up a
+  WiFi access point through which the handheld (desktop/handheld/) sends
+  command frames over UDP, or setup mode; both firmwares share core/protocol
+  over a UART link. Live joint calibration runs on the robot, edited through
+  the bridge's WiFi setup portal or the Go (Gio) desktop calibrator over USB (desktop/); a
   virtual robot (tools/virtual-robot) runs the shared control tick for tests.
   I2C sensors are suspended. Hardware behaviour is verified on the boards.
   Diagrams in artifacts are Mermaid code blocks, never ASCII art.

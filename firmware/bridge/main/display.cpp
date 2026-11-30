@@ -214,13 +214,18 @@ void setup(const char *buildId)
   drawLogo();
   phase = Phase::Logo;
   phaseSinceMs = millis();
+  bootBuildMessage(buildId);
+  bootMessage("Boot");
+}
+
+void bootBuildMessage(const char *buildId)
+{
   static const char BUILD_PREFIX[] = "Build ";
   constexpr int PREFIX_CHARS = sizeof(BUILD_PREFIX) - 1;
   char build[status_screen::LINE_CHARS + 1];
   memcpy(build, BUILD_PREFIX, PREFIX_CHARS);
   build_identity::fit(build + PREFIX_CHARS, status_screen::LINE_CHARS - PREFIX_CHARS, buildId);
   bootMessage(build);
-  bootMessage("Boot");
 }
 
 void bootMessage(const char *text, bool ok)

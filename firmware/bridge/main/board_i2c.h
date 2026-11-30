@@ -20,7 +20,8 @@
 // expander accepted it.
 //
 // Published for bridge-sd-log, which reads the TF card-detect input
-// (EXIO_SD_DETECT) with expanderReadInputs; a change to this interface is
+// (EXIO_SD_DETECT; on V2 boards only, EXIO3 is SD_CS on V1, see
+// expander_output.h) with expanderReadInputs; a change to this interface is
 // made in both changes together.
 #include <stdint.h>
 #include <esp_err.h>

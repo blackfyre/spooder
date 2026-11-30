@@ -1,5 +1,7 @@
 #include "power_bringup.h"
 
+#include <stdio.h>
+
 namespace power_bringup
 {
 
@@ -109,6 +111,54 @@ const char *stepName(Step step)
     return "panel reset";
   }
   return "?"; // unreachable: every step is named above
+}
+
+void logLine(Step step, const Outcome &o, char *line, size_t size)
+{
+  if (size == 0)
+    return;
+  const char *name = stepName(step);
+  switch (o.result)
+  {
+  case Result::Ok:
+    snprintf(line, size, "%s ok", name);
+    return;
+  case Result::TransferError:
+    if (o.reg != 0)
+      snprintf(line, size, "%s: %02X err %d", name, o.reg, o.error);
+    else
+      snprintf(line, size, "%s: err %d", name, o.error);
+    return;
+  case Result::Mismatch:
+    snprintf(line, size, "%s: %02X w%02X r%02X", name, o.reg, o.written, o.read);
+    return;
+  }
+  line[0] = '\0'; // unreachable: every result is handled above
+}
+
+bool consoleLine(Step step, const Outcome &o, const char *errorName, char *line, size_t size)
+{
+  if (size == 0)
+    return o.result != Result::Ok;
+  const char *name = stepName(step);
+  switch (o.result)
+  {
+  case Result::Ok:
+    line[0] = '\0';
+    return false;
+  case Result::TransferError:
+    if (o.reg != 0)
+      snprintf(line, size, "board: %s failed: register 0x%02X, %s", name, o.reg, errorName);
+    else
+      snprintf(line, size, "board: %s failed: %s", name, errorName);
+    return true;
+  case Result::Mismatch:
+    snprintf(line, size, "board: %s failed: register 0x%02X wrote 0x%02X, read back 0x%02X", name, o.reg, o.written,
+             o.read);
+    return true;
+  }
+  line[0] = '\0'; // unreachable: every result is handled above
+  return false;
 }
 
 } // namespace power_bringup

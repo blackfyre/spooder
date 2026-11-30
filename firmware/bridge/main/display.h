@@ -34,6 +34,13 @@ constexpr uint32_t BOOT_LOG_MS = 1500; // after the logo
 void setup(const char *buildId);
 
 /**
+ * @brief Adds `Build <buildId>` to the start-up log, the identity fitted to
+ * the line (build_identity::fit). setup() calls it; setup mode, which has no
+ * logo, calls it before its own start-up log lines.
+ */
+void bootBuildMessage(const char *buildId);
+
+/**
  * @brief Adds a line to the start-up log (shown after the logo).
  */
 void bootMessage(const char *text, bool ok = true);
