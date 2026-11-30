@@ -7,7 +7,7 @@
 
 ## 1. Protocol version 5
 
-- [ ] 1.1 In `core/protocol/protocol.h` and `protocol.cpp`:
+- [x] 1.1 In `core/protocol/protocol.h` and `protocol.cpp`:
   - set `VERSION = 5`;
   - set `TELEMETRY_PAYLOAD_SIZE = 40`;
   - add `windowMinVoltageMv`, `windowMaxCurrentMa` and `batteryMv` at bytes 27, 29 and 31, with bytes 33–39 reserved and zero (design D3);
@@ -15,8 +15,8 @@
   - update the rate comments ("every 40 ms", "at 25 Hz", "two ticks") and the golden file name in the header comment.
 
   Update the version comment in `core/wifi_drive/handheld_controller.h`. Verify with `test/test_protocol` that a telemetry frame with every new field set round-trips, and that bytes 33–39 encode as zero.
-- [ ] 1.2 Make the same change in `desktop/internal/protocol`: `Version = 5`, `TelemetryPayloadSize = 40`, the three fields, `SensorBattery`, and the field names in `fields.go`. Verify with `go test ./internal/protocol/...` in `desktop/` once 1.3 has written the golden file.
-- [ ] 1.3 Change `test/test_protocol_golden` to write and read `test/golden/protocol_v5.txt`, and add the D10 vectors:
+- [x] 1.2 Make the same change in `desktop/internal/protocol`: `Version = 5`, `TelemetryPayloadSize = 40`, the three fields, `SensorBattery`, and the field names in `fields.go`. Verify with `go test ./internal/protocol/...` in `desktop/` once 1.3 has written the golden file.
+- [x] 1.3 Change `test/test_protocol_golden` to write and read `test/golden/protocol_v5.txt`, and add the D10 vectors:
   - telemetry with a battery reading;
   - telemetry with the bit clear;
   - extremes at the 16-bit limits;

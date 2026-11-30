@@ -18,10 +18,10 @@ import (
 	"github.com/blackfyre/spooder/desktop/internal/session"
 )
 
-// golden reads one frame of test/golden/protocol_v4.txt by name.
+// golden reads one frame of test/golden/protocol_v5.txt by name.
 func golden(t *testing.T, name string) []byte {
 	t.Helper()
-	f, err := os.Open(filepath.Join("..", "..", "..", "test", "golden", "protocol_v4.txt"))
+	f, err := os.Open(filepath.Join("..", "..", "..", "test", "golden", "protocol_v5.txt"))
 	if err != nil {
 		t.Fatal(err)
 	}

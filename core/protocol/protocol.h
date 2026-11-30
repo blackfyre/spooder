@@ -3,7 +3,7 @@
 
 // The link between the robot and its front-ends (the gamepad bridge on UART1,
 // a computer on USB): frame layout, CRC, encoders and an incremental decoder,
-// shared by both firmwares. test/golden/protocol_v4.txt pins the encoding.
+// shared by both firmwares. test/golden/protocol_v5.txt pins the encoding.
 // Hardware-free: compiled for both boards and for host tests.
 //
 // Frame:
@@ -21,7 +21,7 @@ namespace protocol
 {
 
 constexpr uint8_t START = 0xA5;
-constexpr uint8_t VERSION = 4;
+constexpr uint8_t VERSION = 5;
 
 enum class FrameType : uint8_t
 {
@@ -36,7 +36,7 @@ enum class FrameType : uint8_t
 constexpr int HEADER_SIZE = 5;
 constexpr int CRC_SIZE = 2;
 constexpr int COMMAND_PAYLOAD_SIZE = 14;
-constexpr int TELEMETRY_PAYLOAD_SIZE = 32;
+constexpr int TELEMETRY_PAYLOAD_SIZE = 40;
 constexpr int CALIBRATION_JOINTS = 18;
 constexpr int CALIBRATION_JOINT_SIZE = 7;
 constexpr int CALIBRATION_SET_PAYLOAD_SIZE = 9;
@@ -51,7 +51,9 @@ constexpr int CALIBRATION_REPORT_FRAME_SIZE = HEADER_SIZE + CALIBRATION_REPORT_P
 constexpr int POSE_FRAME_SIZE = HEADER_SIZE + POSE_PAYLOAD_SIZE + CRC_SIZE;
 constexpr int DIAGNOSTICS_FRAME_SIZE = HEADER_SIZE + DIAGNOSTICS_PAYLOAD_SIZE + CRC_SIZE;
 constexpr int MAX_FRAME_SIZE = CALIBRATION_REPORT_FRAME_SIZE; // 135
-static_assert(POSE_FRAME_SIZE <= MAX_FRAME_SIZE && DIAGNOSTICS_FRAME_SIZE <= MAX_FRAME_SIZE,
+static_assert(COMMAND_FRAME_SIZE <= MAX_FRAME_SIZE && TELEMETRY_FRAME_SIZE <= MAX_FRAME_SIZE &&
+                  CALIBRATION_SET_FRAME_SIZE <= MAX_FRAME_SIZE && POSE_FRAME_SIZE <= MAX_FRAME_SIZE &&
+                  DIAGNOSTICS_FRAME_SIZE <= MAX_FRAME_SIZE,
               "every frame fits the decoder buffer");
 
 // Command flags.
@@ -88,6 +90,7 @@ constexpr uint8_t GESTURE_COUNT = 6; // ids 1..GESTURE_COUNT-1
 // Sensor availability bits.
 constexpr uint8_t SENSOR_TOF = 1u << 0;
 constexpr uint8_t SENSOR_ATTITUDE = 1u << 1;
+constexpr uint8_t SENSOR_BATTERY = 1u << 2; // batteryMv, from version 5
 
 // Telemetry flags.
 constexpr uint8_t TELEMETRY_SOURCE_CONFLICT = 1u << 0; // both links claim control: the robot sleeps
@@ -103,7 +106,7 @@ constexpr uint8_t TELEMETRY_SIMULATED = 1u << 5;
 // until it restarts. The body mode and gait are then its last ones, not live.
 constexpr uint8_t TELEMETRY_BODY_STOPPED = 1u << 6;
 
-// Robot to every link, every 100 ms.
+// Robot to every link, every 40 ms (every second control tick).
 struct Telemetry
 {
   uint8_t bodyMode; // body::Mode value
@@ -125,6 +128,12 @@ struct Telemetry
   // and zero before; an older robot reports zero).
   uint16_t bridgeValidFrames;
   uint16_t bridgeDiscardedFrames;
+  // Version 5 (bytes 27-32; bytes 33-39 are reserved and zero). The lowest
+  // supply voltage and the highest supply current over every control tick
+  // since the previous telemetry tick, this tick's included.
+  uint16_t windowMinVoltageMv;
+  uint16_t windowMaxCurrentMa;
+  uint16_t batteryMv; // meaningful only with SENSOR_BATTERY set; zero otherwise
 };
 
 // Calibration set flags and report joint flags.
@@ -176,15 +185,15 @@ struct PoseJoint
   uint16_t pulseUs;          // last pulse set for the output; 0 = never set
 };
 
-// Robot to every link, at 10 Hz: what the robot commands each joint.
+// Robot to every link, at 25 Hz: what the robot commands each joint.
 struct Pose
 {
   uint8_t flags;                        // POSE_* bits
   PoseJoint joints[CALIBRATION_JOINTS]; // servo output order
 };
 
-// Robot to every link, at 10 Hz: the robot's internals over the last
-// telemetry window (five ticks), and its configured limits.
+// Robot to every link, at 25 Hz: the robot's internals over the last
+// telemetry window (two ticks), and its configured limits.
 struct Diagnostics
 {
   uint16_t motionSharePermille; // smallest share the joint speed budget allowed; 1000 = full

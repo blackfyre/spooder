@@ -1,7 +1,7 @@
 // Package protocol is the Go implementation of the Spooder link protocol,
-// version 4: frame layout, CRC, encoders and an incremental decoder. It
+// version 5: frame layout, CRC, encoders and an incremental decoder. It
 // mirrors core/protocol/protocol.{h,cpp} byte for byte; both are pinned by
-// test/golden/protocol_v4.txt.
+// test/golden/protocol_v5.txt.
 //
 // Frame:
 //
@@ -17,7 +17,7 @@ package protocol
 
 const (
 	Start   = 0xA5
-	Version = 4
+	Version = 5
 )
 
 // FrameType is the frame's type byte.
@@ -36,7 +36,7 @@ const (
 	HeaderSize                   = 5
 	CRCSize                      = 2
 	CommandPayloadSize           = 14
-	TelemetryPayloadSize         = 32
+	TelemetryPayloadSize         = 40
 	CalibrationJoints            = 18
 	CalibrationJointSize         = 7
 	CalibrationSetPayloadSize    = 9
@@ -93,6 +93,7 @@ const (
 const (
 	SensorToF      uint8 = 1 << 0
 	SensorAttitude uint8 = 1 << 1
+	SensorBattery  uint8 = 1 << 2 // BatteryMv, from version 5
 )
 
 // Telemetry flags.
@@ -113,7 +114,8 @@ const (
 	TelemetryBodyStopped uint8 = 1 << 6
 )
 
-// Telemetry is sent by the robot to every link, every 100 ms.
+// Telemetry is sent by the robot to every link, every 40 ms (every second
+// control tick).
 type Telemetry struct {
 	BodyMode         uint8 // body::Mode value
 	Gait             uint8
@@ -134,6 +136,12 @@ type Telemetry struct {
 	// robot).
 	BridgeValidFrames     uint16
 	BridgeDiscardedFrames uint16
+	// Version 5 (bytes 27-32; bytes 33-39 are reserved and zero). The
+	// lowest supply voltage and the highest supply current over every
+	// control tick since the previous telemetry tick, this tick's included.
+	WindowMinVoltageMv uint16
+	WindowMaxCurrentMa uint16
+	BatteryMv          uint16 // meaningful only with SensorBattery set; zero otherwise
 }
 
 // CalibrationReversed is the calibration set flag and report joint flag for
@@ -188,14 +196,14 @@ type PoseJoint struct {
 	PulseUs           uint16 // last pulse set for the output; 0 = never set
 }
 
-// Pose is what the robot commands each joint, sent on every link at 10 Hz.
+// Pose is what the robot commands each joint, sent on every link at 25 Hz.
 type Pose struct {
 	Flags  uint8 // Pose* bits
 	Joints [CalibrationJoints]PoseJoint
 }
 
 // Diagnostics are the robot's internals over the last telemetry window
-// (five ticks) and its configured limits, sent on every link at 10 Hz.
+// (two ticks) and its configured limits, sent on every link at 25 Hz.
 type Diagnostics struct {
 	MotionSharePermille uint16 // smallest share the joint speed budget allowed; 1000 = full
 	BackstopTicks       uint16 // ticks the output rate backstop held a joint back (wraps)
@@ -324,6 +332,10 @@ func EncodeTelemetry(t Telemetry, seq uint8) []byte {
 	p[22] = t.Gesture
 	put16(p[23:], t.BridgeValidFrames)
 	put16(p[25:], t.BridgeDiscardedFrames)
+	put16(p[27:], t.WindowMinVoltageMv)
+	put16(p[29:], t.WindowMaxCurrentMa)
+	put16(p[31:], t.BatteryMv)
+	// p[33:40] reserved, zero
 	return finish(f)
 }
 
@@ -403,6 +415,8 @@ func parseTelemetry(p []byte) Telemetry {
 		PitchCentideg: int16(get16(p[17:])), RollCentideg: int16(get16(p[19:])),
 		Flags: p[21], Gesture: p[22],
 		BridgeValidFrames: get16(p[23:]), BridgeDiscardedFrames: get16(p[25:]),
+		WindowMinVoltageMv: get16(p[27:]), WindowMaxCurrentMa: get16(p[29:]),
+		BatteryMv: get16(p[31:]),
 	}
 }
 

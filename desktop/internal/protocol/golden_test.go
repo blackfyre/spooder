@@ -10,9 +10,9 @@ import (
 	"testing"
 )
 
-// goldenPath is test/golden/protocol_v4.txt, written by the C++ encoder
+// goldenPath is test/golden/protocol_v5.txt, written by the C++ encoder
 // (test/test_protocol_golden).
-var goldenPath = filepath.Join("..", "..", "..", "test", "golden", "protocol_v4.txt")
+var goldenPath = filepath.Join("..", "..", "..", "test", "golden", "protocol_v5.txt")
 
 type vector struct {
 	name   string
@@ -158,6 +158,7 @@ func TestGoldenBenchSimulation(t *testing.T) {
 	want := Telemetry{
 		BodyMode: 2, Gait: 1, OutputsOn: true, VoltageMv: 6000, CurrentMa: 2160,
 		ValidFrames: 812, DiscardedFrames: 3, BridgeValidFrames: 1207, BridgeDiscardedFrames: 1,
+		WindowMinVoltageMv: 5980, WindowMaxCurrentMa: 2210,
 		Flags: got.Flags, Faults: got.Faults,
 	}
 	if got != want {

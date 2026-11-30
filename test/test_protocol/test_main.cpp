@@ -45,7 +45,7 @@ static Telemetry sampleTelemetry()
   t.currentMa = 65535;
   t.validFrames = 1234;
   t.discardedFrames = 7;
-  t.sensorsAvailable = SENSOR_TOF | SENSOR_ATTITUDE;
+  t.sensorsAvailable = SENSOR_TOF | SENSOR_ATTITUDE | SENSOR_BATTERY;
   t.tofMm = 150;
   t.tofStatus = 11;
   t.pitchCentideg = -1000;
@@ -54,6 +54,9 @@ static Telemetry sampleTelemetry()
   t.gesture = GESTURE_DANCE;
   t.bridgeValidFrames = 64000;
   t.bridgeDiscardedFrames = 9;
+  t.windowMinVoltageMv = 5570;
+  t.windowMaxCurrentMa = 65535;
+  t.batteryMv = 7400;
   return t;
 }
 
@@ -130,7 +133,7 @@ void test_frame_sizes()
 {
   uint8_t buf[MAX_FRAME_SIZE];
   TEST_ASSERT_EQUAL(21, encodeCommand(sampleCommand(), 0, buf));
-  TEST_ASSERT_EQUAL(39, encodeTelemetry(sampleTelemetry(), 0, buf));
+  TEST_ASSERT_EQUAL(47, encodeTelemetry(sampleTelemetry(), 0, buf));
   TEST_ASSERT_EQUAL(16, encodeCalibrationSet(sampleSet(), 0, buf));
   TEST_ASSERT_EQUAL(135, encodeCalibrationReport(sampleReport(), 0, buf));
   TEST_ASSERT_EQUAL(117, encodePose(samplePose(), 0, buf));
@@ -168,6 +171,7 @@ void test_command_round_trip()
 void test_telemetry_round_trip()
 {
   uint8_t buf[MAX_FRAME_SIZE];
+  memset(buf, 0xA5, sizeof(buf)); // so the reserved bytes are zero only if the encoder writes them
   Telemetry t = sampleTelemetry();
   int n = encodeTelemetry(t, 9, buf);
   Frame f;
@@ -191,8 +195,24 @@ void test_telemetry_round_trip()
   TEST_ASSERT_EQUAL(t.gesture, f.telemetry.gesture);
   TEST_ASSERT_EQUAL_UINT16(t.bridgeValidFrames, f.telemetry.bridgeValidFrames);
   TEST_ASSERT_EQUAL_UINT16(t.bridgeDiscardedFrames, f.telemetry.bridgeDiscardedFrames);
+  TEST_ASSERT_EQUAL_UINT16(t.windowMinVoltageMv, f.telemetry.windowMinVoltageMv);
+  TEST_ASSERT_EQUAL_UINT16(t.windowMaxCurrentMa, f.telemetry.windowMaxCurrentMa);
+  TEST_ASSERT_EQUAL_UINT16(t.batteryMv, f.telemetry.batteryMv);
   // The flags are byte 21 of the payload.
   TEST_ASSERT_EQUAL_HEX8(t.flags, buf[HEADER_SIZE + 21]);
+  // Version 5: the payload is 40 bytes; the window extremes and the battery
+  // at bytes 27, 29 and 31, little-endian; bytes 33-39 reserved and zero.
+  TEST_ASSERT_EQUAL(40, TELEMETRY_PAYLOAD_SIZE);
+  TEST_ASSERT_EQUAL(HEADER_SIZE + 40 + CRC_SIZE, n);
+  TEST_ASSERT_EQUAL_HEX8(SENSOR_BATTERY, 1u << 2);
+  TEST_ASSERT_EQUAL_HEX8(5570 & 0xFF, buf[HEADER_SIZE + 27]);
+  TEST_ASSERT_EQUAL_HEX8(5570 >> 8, buf[HEADER_SIZE + 28]);
+  TEST_ASSERT_EQUAL_HEX8(0xFF, buf[HEADER_SIZE + 29]);
+  TEST_ASSERT_EQUAL_HEX8(0xFF, buf[HEADER_SIZE + 30]);
+  TEST_ASSERT_EQUAL_HEX8(7400 & 0xFF, buf[HEADER_SIZE + 31]);
+  TEST_ASSERT_EQUAL_HEX8(7400 >> 8, buf[HEADER_SIZE + 32]);
+  for (int i = 33; i < TELEMETRY_PAYLOAD_SIZE; i++)
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0, buf[HEADER_SIZE + i], "reserved byte");
 }
 
 void test_calibration_set_round_trip()
@@ -439,15 +459,17 @@ void test_version_1_frame_is_rejected()
 {
   uint8_t buf[MAX_FRAME_SIZE];
   Frame previous;
-  int n = commandWithVersion(VERSION - 1, buf); // the previous version, 3, is rejected too
-  TEST_ASSERT_EQUAL(3, VERSION - 1);
+  int n = commandWithVersion(VERSION - 1, buf); // the previous version, 4, is rejected too
+  TEST_ASSERT_EQUAL(4, VERSION - 1);
+  TEST_ASSERT_EQUAL(0, feedAndCount(buf, n, previous));
+  n = commandWithVersion(3, buf);
   TEST_ASSERT_EQUAL(0, feedAndCount(buf, n, previous));
   n = commandWithVersion(2, buf);
   TEST_ASSERT_EQUAL(0, feedAndCount(buf, n, previous));
   n = commandWithVersion(1, buf);
   Frame f;
   TEST_ASSERT_EQUAL(0, feedAndCount(buf, n, f));
-  TEST_ASSERT_EQUAL(3, dec.discardedFrames());
+  TEST_ASSERT_EQUAL(4, dec.discardedFrames());
 }
 
 // The mismatched-versions scenario on the telemetry side: a stopped-body
@@ -459,12 +481,21 @@ void test_other_version_telemetry_is_rejected()
   uint8_t buf[MAX_FRAME_SIZE];
   Telemetry t = sampleTelemetry();
   t.flags = TELEMETRY_BODY_STOPPED;
+  // The previous version, 4, with its own 32-byte payload; the next with this one's.
+  const int V4_TELEMETRY_PAYLOAD_SIZE = 32;
   const uint8_t versions[] = {(uint8_t)(VERSION - 1), (uint8_t)(VERSION + 1)};
   for (uint8_t version : versions)
   {
     int n = encodeTelemetry(t, 1, buf);
+    int payload = TELEMETRY_PAYLOAD_SIZE;
+    if (version == VERSION - 1)
+    {
+      payload = V4_TELEMETRY_PAYLOAD_SIZE;
+      buf[4] = (uint8_t)payload;
+      n = HEADER_SIZE + payload + CRC_SIZE;
+    }
     buf[1] = version;
-    uint16_t crc = crc16(buf + 1, HEADER_SIZE - 1 + TELEMETRY_PAYLOAD_SIZE);
+    uint16_t crc = crc16(buf + 1, HEADER_SIZE - 1 + payload);
     buf[n - 2] = (uint8_t)(crc & 0xFF);
     buf[n - 1] = (uint8_t)(crc >> 8);
     Frame f;
@@ -571,7 +602,7 @@ void test_back_to_back_frames()
 void test_raw_bytes_of_every_golden_frame()
 {
   static golden_frames::Set golden;
-  TEST_ASSERT_TRUE_MESSAGE(golden_frames::load(__FILE__, golden), "cannot read test/golden/protocol_v4.txt");
+  TEST_ASSERT_TRUE_MESSAGE(golden_frames::load(__FILE__, golden), "cannot read test/golden/protocol_v5.txt");
   TEST_ASSERT_EQUAL_INT(0, dec.frameLength());
   const uint8_t garbage[] = {0x00, START, 0x7F, START, VERSION, 0xEE, 0x13};
   for (int i = 0; i < golden.count; i++)
@@ -599,7 +630,7 @@ void test_raw_bytes_of_every_golden_frame()
 void test_bench_simulation_vector_decodes_every_other_field()
 {
   static golden_frames::Set golden;
-  TEST_ASSERT_TRUE_MESSAGE(golden_frames::load(__FILE__, golden), "cannot read test/golden/protocol_v4.txt");
+  TEST_ASSERT_TRUE_MESSAGE(golden_frames::load(__FILE__, golden), "cannot read test/golden/protocol_v5.txt");
   const golden_frames::Frame *g = nullptr;
   for (int i = 0; i < golden.count; i++)
     if (strcmp(golden.frames[i].name, "telemetry_bench_simulation") == 0)
@@ -637,7 +668,7 @@ void test_bench_simulation_vector_decodes_every_other_field()
 void test_body_stopped_vector_carries_the_flag_and_the_last_mode()
 {
   static golden_frames::Set golden;
-  TEST_ASSERT_TRUE_MESSAGE(golden_frames::load(__FILE__, golden), "cannot read test/golden/protocol_v4.txt");
+  TEST_ASSERT_TRUE_MESSAGE(golden_frames::load(__FILE__, golden), "cannot read test/golden/protocol_v5.txt");
   const golden_frames::Frame *g = nullptr;
   for (int i = 0; i < golden.count; i++)
     if (strcmp(golden.frames[i].name, "telemetry_body_stopped_walk") == 0)

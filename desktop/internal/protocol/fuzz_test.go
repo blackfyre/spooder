@@ -24,7 +24,7 @@ func canonicalSpan(span []byte) bool {
 		if p[2] > 1 { // outputsOn
 			return false
 		}
-		for _, b := range p[27:] { // unused
+		for _, b := range p[33:] { // reserved
 			if b != 0 {
 				return false
 			}
@@ -65,8 +65,8 @@ func nonCanonicalCases() []nonCanonicalCase {
 	return []nonCanonicalCase{
 		{"command_reserved_13", withPayload(Encode(command), func(p []byte) { p[13] = 0x5A }), command},
 		{"pose_reserved_1", withPayload(Encode(pose), func(p []byte) { p[1] = 0x80 }), pose},
-		{"telemetry_unused_27_31", withPayload(Encode(telemetry), func(p []byte) {
-			copy(p[27:], []byte{0x01, 0xA5, 0x7F, 0x80, 0xFF})
+		{"telemetry_reserved_33_39", withPayload(Encode(telemetry), func(p []byte) {
+			copy(p[33:], []byte{0x01, 0xA5, 0x7F, 0x80, 0xFF, 0x02, 0x40})
 		}), telemetry},
 		{"telemetry_outputs_on_2", withPayload(Encode(telemetry), func(p []byte) { p[2] = 2 }), telemetry},
 	}

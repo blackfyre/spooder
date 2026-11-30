@@ -207,6 +207,12 @@ flowchart LR
   - rejected version 4 command and telemetry frames.
 - The Go fuzz corpus holds no saved version 4 inputs (`desktop/**/testdata/fuzz` is empty), so nothing else moves.
 
+- **Implementation assumptions (task group 1).**
+  - The encoders, C++ and Go, write `batteryMv` as given, like the ToF and attitude fields, and do not zero it when `SENSOR_BATTERY` is clear: the sender keeps it zero (task 3.1). The fuzz test's canonical rule therefore counts only bytes 33–39 as reserved, as it counted only the unused bytes 27–31 in version 4.
+  - The new golden vectors are `telemetry_battery_7400`, `telemetry_battery_absent`, `telemetry_peak_window`, `telemetry_window_limits` (lowest voltage 0 and highest current 65535, with a 0 V battery reading present), `reject_version_4_command` and `reject_version_4_telemetry` (the version 4 length, 32 bytes). `telemetry_extremes` also sets the three new fields to 65535. The version 2 and 3 rejected vectors stay.
+  - Task 1.3's grep must find no `protocol_v4` outside `CHANGELOG.md`, so the file name in `core/CLAUDE.md`, `desktop/CLAUDE.md`, `test/CLAUDE.md` and the `spooder-firmware-shape` skill moves with it; their version and rate text is left to task 7.1.
+  - The robot console's expected lines for the new vectors keep the version 4 telemetry line format until task 5.2 adds the new fields.
+
 ### Sequencing
 
 ```mermaid

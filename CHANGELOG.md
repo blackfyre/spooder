@@ -8,6 +8,10 @@ All notable changes to Spooder are recorded here. The format follows [Keep a Cha
 
 - **Parametric tibias.** `hardware/parametric-reference-parts/aecert-hexapod-v1/` adds Aecert's tibia group: Tibia Left, Tibia Right and Tibia Support, each within the global gates against its STL and exported as STEP. The two plates are one plate in mirror image placed by a glide reflection, not a mirrored pair, so each is a part file of its own over the shared plate in `parts/_tibia.py`, with its own foot-end hole (countersunk in Tibia Left, an M3 insert hole in Tibia Right); Tibia Support is one valid solid across its STL's line contact at z 5.0 with no bridge. `test_tibia.py` checks the group, the shared plate and Tibia Right's own insert hole.
 
+### Changed
+
+- **Link protocol version 5.** The telemetry payload grows from 32 to 40 bytes: the window's lowest supply voltage and highest supply current (`windowMinVoltageMv`, `windowMaxCurrentMa`) and the battery voltage (`batteryMv`, with the new sensor bit `SENSOR_BATTERY`), then seven reserved bytes. The command, calibration, pose and diagnostics frames keep their layouts. The golden file is now `test/golden/protocol_v5.txt`, with battery, peak-window and 16-bit-limit telemetry vectors and rejected version 4 command and telemetry frames. A version 4 peer's frames are discarded, so flash both boards together and reinstall the handheld pak and the desktop calibrator.
+
 ### Fixed
 
 - **Parametric parts' deviation gate meshes to its stated tolerance.** `hardware/parametric-reference-parts/gates.py` meshed each part through build123d's `tessellate`, whose 0.005 mm tolerance is relative to each edge's size, so on long arc walls the part's mesh stood up to 0.09 mm inside the true surface and the gate measured its own mesh. It now meshes with an absolute 0.005 mm deflection, which a unit test on an r 250 mm arc holds; every existing part still passes, and the folder README's mirrored-pair example, worst chord error and exception format are corrected.

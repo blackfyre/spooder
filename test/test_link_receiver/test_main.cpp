@@ -70,7 +70,7 @@ void test_previous_version_frames_alone_leave_the_link_unseen()
     TEST_ASSERT_TRUE(in.command.mode == RequestedMode::Sleep);
     TEST_ASSERT_FALSE(isFresh(in, now));
   }
-  TEST_ASSERT_EQUAL_UINT8(3, protocol::VERSION - 1);
+  TEST_ASSERT_EQUAL_UINT8(4, protocol::VERSION - 1);
   TEST_ASSERT_EQUAL_UINT32(0, dec.validFrames());
   TEST_ASSERT_TRUE(dec.discardedFrames() >= 100); // a resync can discard a false start too
 }

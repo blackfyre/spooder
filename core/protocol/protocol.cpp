@@ -100,6 +100,9 @@ int encodeTelemetry(const Telemetry &t, uint8_t seq, uint8_t *out)
   p[22] = t.gesture;
   put16(p + 23, t.bridgeValidFrames);
   put16(p + 25, t.bridgeDiscardedFrames);
+  put16(p + 27, t.windowMinVoltageMv);
+  put16(p + 29, t.windowMaxCurrentMa);
+  put16(p + 31, t.batteryMv);
   return finishFrame(FrameType::Telemetry, seq, out);
 }
 
@@ -200,6 +203,9 @@ static void parseTelemetry(const uint8_t *p, Telemetry &t)
   t.gesture = p[22];
   t.bridgeValidFrames = get16(p + 23);
   t.bridgeDiscardedFrames = get16(p + 25);
+  t.windowMinVoltageMv = get16(p + 27);
+  t.windowMaxCurrentMa = get16(p + 29);
+  t.batteryMv = get16(p + 31);
 }
 
 static void parseCalibrationSet(const uint8_t *p, CalibrationSet &c)

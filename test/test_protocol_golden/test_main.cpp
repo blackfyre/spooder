@@ -1,6 +1,6 @@
-// Golden frame vectors for protocol version 4: a fixed set of frames of every
+// Golden frame vectors for protocol version 5: a fixed set of frames of every
 // type, encoded by the C++ encoder and compared with
-// test/golden/protocol_v4.txt, which other implementations (the desktop
+// test/golden/protocol_v5.txt, which other implementations (the desktop
 // calibrator) test against. After a deliberate protocol change, regenerate
 // the file with `SPOODER_WRITE_GOLDEN=1 mise run test` and review the diff.
 #include <unity.h>
@@ -15,7 +15,7 @@ using namespace protocol;
 void setUp() {}
 void tearDown() {}
 
-static const char *const HEADER = "# Spooder link protocol version 4: golden frames.\n"
+static const char *const HEADER = "# Spooder link protocol version 5: golden frames.\n"
                                   "# Generated from the C++ encoder by test/test_protocol_golden; regenerate with\n"
                                   "# SPOODER_WRITE_GOLDEN=1 mise run test after a deliberate protocol change.\n"
                                   "#\n"
@@ -84,10 +84,10 @@ static void describe(Text &t, const Frame &f)
         " bodyMode=%u gait=%u outputsOn=%d faults=%u voltageMv=%u currentMa=%u validFrames=%u "
         "discardedFrames=%u sensorsAvailable=%u tofMm=%u tofStatus=%u pitchCentideg=%d rollCentideg=%d flags=%u "
         "gesture=%u "
-        "bridgeValidFrames=%u bridgeDiscardedFrames=%u",
+        "bridgeValidFrames=%u bridgeDiscardedFrames=%u windowMinVoltageMv=%u windowMaxCurrentMa=%u batteryMv=%u",
         m.bodyMode, m.gait, m.outputsOn ? 1 : 0, m.faults, m.voltageMv, m.currentMa, m.validFrames, m.discardedFrames,
         m.sensorsAvailable, m.tofMm, m.tofStatus, m.pitchCentideg, m.rollCentideg, m.flags, m.gesture,
-        m.bridgeValidFrames, m.bridgeDiscardedFrames);
+        m.bridgeValidFrames, m.bridgeDiscardedFrames, m.windowMinVoltageMv, m.windowMaxCurrentMa, m.batteryMv);
     break;
   }
   case FrameType::CalibrationSet:
@@ -245,6 +245,8 @@ static void buildGolden(Text &t)
   f.telemetry.validFrames = 1000;
   f.telemetry.discardedFrames = 2;
   f.telemetry.flags = TELEMETRY_USB_IN_CONTROL;
+  f.telemetry.windowMinVoltageMv = 5990;
+  f.telemetry.windowMaxCurrentMa = 1420;
   addFrame(t, "telemetry_calibrate_usb", f);
 
   f = frame(FrameType::Telemetry, 128);
@@ -254,8 +256,8 @@ static void buildGolden(Text &t)
   addFrame(t, "telemetry_conflict", f);
 
   f = frame(FrameType::Telemetry, 255);
-  f.telemetry = {255,   255, true,   0xFFFF, 65535, 65535, 65535, 65535, 0xFF,
-                 65535, 255, -32768, 32767,  0xFF,  0xFF,  65535, 65535};
+  f.telemetry = {255, 255,    true,  0xFFFF, 65535, 65535, 65535, 65535, 0xFF,  65535,
+                 255, -32768, 32767, 0xFF,   0xFF,  65535, 65535, 65535, 65535, 65535};
   addFrame(t, "telemetry_extremes", f);
 
   f = frame(FrameType::Telemetry, 30);
@@ -265,6 +267,8 @@ static void buildGolden(Text &t)
   f.telemetry.currentMa = 2100;
   f.telemetry.flags = TELEMETRY_BRIDGE_IN_CONTROL;
   f.telemetry.gesture = GESTURE_SAY_HI;
+  f.telemetry.windowMinVoltageMv = 6010;
+  f.telemetry.windowMaxCurrentMa = 2350;
   addFrame(t, "telemetry_perform_say_hi", f);
 
   // On USB: the bridge link up without a gamepad, with its own counts.
@@ -276,6 +280,8 @@ static void buildGolden(Text &t)
   f.telemetry.flags = TELEMETRY_USB_IN_CONTROL | TELEMETRY_BRIDGE_LINK_UP;
   f.telemetry.bridgeValidFrames = 3143;
   f.telemetry.bridgeDiscardedFrames = 2;
+  f.telemetry.windowMinVoltageMv = 6050;
+  f.telemetry.windowMaxCurrentMa = 40;
   addFrame(t, "telemetry_usb_bridge_link_up", f);
 
   // Bench simulation, walking, with the simulation supply fault latched: the
@@ -292,6 +298,8 @@ static void buildGolden(Text &t)
   f.telemetry.flags = TELEMETRY_SIMULATED;
   f.telemetry.bridgeValidFrames = 1207;
   f.telemetry.bridgeDiscardedFrames = 1;
+  f.telemetry.windowMinVoltageMv = 5980;
+  f.telemetry.windowMaxCurrentMa = 2210;
   addFrame(t, "telemetry_bench_simulation", f);
 
   // An emergency stop while walking stopped the body: the body-stopped flag,
@@ -306,7 +314,56 @@ static void buildGolden(Text &t)
   f.telemetry.flags = TELEMETRY_BRIDGE_IN_CONTROL | TELEMETRY_BRIDGE_LINK_UP | TELEMETRY_BRIDGE_GAMEPAD |
                       TELEMETRY_BODY_STOPPED;
   f.telemetry.bridgeValidFrames = 2210;
+  f.telemetry.windowMinVoltageMv = 5890;
+  f.telemetry.windowMaxCurrentMa = 3400;
   addFrame(t, "telemetry_body_stopped_walk", f);
+
+  // Version 5 vectors. A battery measured at 7.40 V, standing on the bench:
+  // the window extremes bracket the point values.
+  f = frame(FrameType::Telemetry, 60);
+  f.telemetry.bodyMode = 1; // Stand
+  f.telemetry.outputsOn = true;
+  f.telemetry.voltageMv = 6040;
+  f.telemetry.currentMa = 980;
+  f.telemetry.validFrames = 3000;
+  f.telemetry.sensorsAvailable = SENSOR_BATTERY;
+  f.telemetry.flags = TELEMETRY_BRIDGE_IN_CONTROL | TELEMETRY_BRIDGE_LINK_UP | TELEMETRY_BRIDGE_GAMEPAD;
+  f.telemetry.bridgeValidFrames = 3000;
+  f.telemetry.windowMinVoltageMv = 6020;
+  f.telemetry.windowMaxCurrentMa = 1010;
+  f.telemetry.batteryMv = 7400;
+  addFrame(t, "telemetry_battery_7400", f);
+
+  // No divider configured: the battery bit clear and the field zero.
+  f.seq = 61;
+  f.telemetry.sensorsAvailable = 0;
+  f.telemetry.batteryMv = 0;
+  addFrame(t, "telemetry_battery_absent", f);
+
+  // A peak window while walking: 9.89 A and 5.57 V on the tick before the
+  // telemetry tick, 2.10 A and 6.05 V on the telemetry tick itself.
+  f = frame(FrameType::Telemetry, 62);
+  f.telemetry.bodyMode = 2; // Walk
+  f.telemetry.gait = 3;
+  f.telemetry.outputsOn = true;
+  f.telemetry.voltageMv = 6050;
+  f.telemetry.currentMa = 2100;
+  f.telemetry.validFrames = 3100;
+  f.telemetry.flags = TELEMETRY_BRIDGE_IN_CONTROL | TELEMETRY_BRIDGE_LINK_UP | TELEMETRY_BRIDGE_GAMEPAD;
+  f.telemetry.bridgeValidFrames = 3100;
+  f.telemetry.windowMinVoltageMv = 5570;
+  f.telemetry.windowMaxCurrentMa = 9890;
+  addFrame(t, "telemetry_peak_window", f);
+
+  // The window extremes at the 16-bit limits: a lowest voltage of 0 and a
+  // highest current clamped to 65535, with a 0 V battery reading present.
+  f.seq = 63;
+  f.telemetry.faults = 0x0001;
+  f.telemetry.windowMinVoltageMv = 0;
+  f.telemetry.windowMaxCurrentMa = 65535;
+  f.telemetry.sensorsAvailable = SENSOR_BATTERY;
+  f.telemetry.batteryMv = 0;
+  addFrame(t, "telemetry_window_limits", f);
 
   f = frame(FrameType::CalibrationSet, 1);
   f.calibrationSet = {1, 0, 9000, 500, 2500, 0};
@@ -353,7 +410,7 @@ static void buildGolden(Text &t)
   addFrame(t, "calibration_report_extremes", f);
 
   // Frames a decoder must discard: version 2 (with a valid CRC and the
-  // version 2 command length), version 3 and a bad CRC.
+  // version 2 command length), versions 3 and 4 and a bad CRC.
   uint8_t bytes[MAX_FRAME_SIZE];
   Frame v2 = frame(FrameType::Command, 3);
   v2.command.mode = 1;
@@ -380,6 +437,37 @@ static void buildGolden(Text &t)
   bytes[n - 2] = (uint8_t)(crc & 0xFF);
   bytes[n - 1] = (uint8_t)(crc >> 8);
   addRejected(t, "reject_version_3_command", bytes, n);
+
+  // The previous version, 4: a command with the unchanged layout, and a
+  // telemetry frame with the version 4 length (32 bytes), each with a valid
+  // CRC: what a bridge, handheld or calibrator not yet updated sends.
+  Frame v4 = frame(FrameType::Command, 6);
+  v4.command.mode = 2;
+  v4.command.translateY = 40;
+  v4.command.flags = FLAG_CONTROLLER_CONNECTED;
+  v4.command.modeRequestCounter = 2;
+  n = encode(v4, bytes);
+  bytes[1] = 4;
+  crc = crc16(bytes + 1, n - 3);
+  bytes[n - 2] = (uint8_t)(crc & 0xFF);
+  bytes[n - 1] = (uint8_t)(crc >> 8);
+  addRejected(t, "reject_version_4_command", bytes, n);
+
+  Frame v4t = frame(FrameType::Telemetry, 8);
+  v4t.telemetry.bodyMode = 2;
+  v4t.telemetry.outputsOn = true;
+  v4t.telemetry.voltageMv = 6010;
+  v4t.telemetry.currentMa = 1500;
+  v4t.telemetry.flags = TELEMETRY_BRIDGE_IN_CONTROL | TELEMETRY_BRIDGE_LINK_UP;
+  encode(v4t, bytes);
+  const int V4_TELEMETRY_PAYLOAD_SIZE = 32;
+  bytes[1] = 4;
+  bytes[4] = V4_TELEMETRY_PAYLOAD_SIZE;
+  n = HEADER_SIZE + V4_TELEMETRY_PAYLOAD_SIZE + CRC_SIZE;
+  crc = crc16(bytes + 1, n - 3);
+  bytes[n - 2] = (uint8_t)(crc & 0xFF);
+  bytes[n - 1] = (uint8_t)(crc >> 8);
+  addRejected(t, "reject_version_4_telemetry", bytes, n);
 
   Frame bad = frame(FrameType::CalibrationSet, 4);
   bad.calibrationSet = {5, 3, 100, 500, 2500, 0};
@@ -445,7 +533,7 @@ static void goldenPath(char *out, int size)
   const char *file = __FILE__;
   const char *cut = strstr(file, "test/test_protocol_golden/");
   int prefix = cut ? (int)(cut - file) : 0;
-  snprintf(out, size, "%.*stest/golden/protocol_v4.txt", prefix, file);
+  snprintf(out, size, "%.*stest/golden/protocol_v5.txt", prefix, file);
 }
 
 void test_golden_vectors()
@@ -460,14 +548,14 @@ void test_golden_vectors()
   if (write && write[0] == '1')
   {
     FILE *f = fopen(path, "wb");
-    TEST_ASSERT_NOT_NULL_MESSAGE(f, "cannot write test/golden/protocol_v4.txt");
+    TEST_ASSERT_NOT_NULL_MESSAGE(f, "cannot write test/golden/protocol_v5.txt");
     fwrite(t.buf, 1, t.len, f);
     fclose(f);
   }
 
   static char golden[sizeof(t.buf)];
   FILE *f = fopen(path, "rb");
-  TEST_ASSERT_NOT_NULL_MESSAGE(f, "cannot read test/golden/protocol_v4.txt");
+  TEST_ASSERT_NOT_NULL_MESSAGE(f, "cannot read test/golden/protocol_v5.txt");
   int n = (int)fread(golden, 1, sizeof(golden) - 1, f);
   fclose(f);
   golden[n] = 0;

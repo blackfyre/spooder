@@ -14,9 +14,9 @@ func sampleCommand() Command {
 
 func sampleTelemetry() Telemetry {
 	return Telemetry{BodyMode: 2, Gait: 3, OutputsOn: true, Faults: 0x8011, VoltageMv: 6020, CurrentMa: 65535,
-		ValidFrames: 1234, DiscardedFrames: 7, SensorsAvailable: SensorToF | SensorAttitude, ToFMm: 150, ToFStatus: 11,
-		PitchCentideg: -1000, RollCentideg: 32767, Flags: TelemetrySourceConflict | TelemetryBridgeInControl,
-		Gesture: GestureDance}
+		ValidFrames: 1234, DiscardedFrames: 7, SensorsAvailable: SensorToF | SensorAttitude | SensorBattery, ToFMm: 150,
+		ToFStatus: 11, PitchCentideg: -1000, RollCentideg: 32767, Flags: TelemetrySourceConflict | TelemetryBridgeInControl,
+		Gesture: GestureDance, WindowMinVoltageMv: 5570, WindowMaxCurrentMa: 65535, BatteryMv: 7400}
 }
 
 func sampleSet() CalibrationSet {
@@ -61,7 +61,7 @@ func TestFrameSizes(t *testing.T) {
 		got, want int
 	}{
 		{len(EncodeCommand(sampleCommand(), 0)), 21},
-		{len(EncodeTelemetry(sampleTelemetry(), 0)), 39},
+		{len(EncodeTelemetry(sampleTelemetry(), 0)), 47},
 		{len(EncodeCalibrationSet(sampleSet(), 0)), 16},
 		{len(EncodeCalibrationReport(sampleReport(), 0)), 135},
 		{len(EncodePose(Pose{}, 0)), 117},
@@ -73,6 +73,27 @@ func TestFrameSizes(t *testing.T) {
 		if tc.got != tc.want {
 			t.Errorf("size %d, want %d", tc.got, tc.want)
 		}
+	}
+}
+
+// Version 5's telemetry: the window extremes and the battery at payload
+// bytes 27, 29 and 31, little-endian, and bytes 33-39 reserved and zero.
+func TestTelemetryVersion5Layout(t *testing.T) {
+	if Version != 5 || TelemetryPayloadSize != 40 || SensorBattery != 1<<2 {
+		t.Fatalf("version %d, payload %d, battery bit %#x", Version, TelemetryPayloadSize, SensorBattery)
+	}
+	frame := EncodeTelemetry(sampleTelemetry(), 3)
+	p := frame[HeaderSize : len(frame)-CRCSize]
+	if got := p[27:33]; !bytes.Equal(got, []byte{0xC2, 0x15, 0xFF, 0xFF, 0xE8, 0x1C}) {
+		t.Errorf("bytes 27-32 % x", got)
+	}
+	if got := p[33:]; !bytes.Equal(got, make([]byte, 7)) {
+		t.Errorf("reserved bytes 33-39 % x, want zero", got)
+	}
+	var d Decoder
+	frames := feed(&d, frame)
+	if len(frames) != 1 || frames[0].Telemetry != sampleTelemetry() {
+		t.Fatalf("decoded %+v", frames)
 	}
 }
 
