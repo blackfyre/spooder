@@ -18,7 +18,9 @@ While battery protection is active, the firmware SHALL average the battery volta
 - If the average stays below the warning voltage for the debounce time, a low-battery warning SHALL be raised.
 - If the average stays below the shutdown voltage for the debounce time, a low-battery fault SHALL latch. The low-battery fault SHALL force Sleep and SHALL NOT inhibit output by itself: the body folds its legs and servo output then stops, as for the undervoltage fault. A low-battery fault SHALL also raise the warning.
 - An average at or above the threshold SHALL restart that threshold's debounce.
-The check SHALL run whether or not servo output has been allowed. While battery protection is active and a battery is connected, the body SHALL NOT start (from power-up, or restart after a stop) until a full 1 s average is available and it is at or above the shutdown voltage per cell, so a battery already flat at power-up keeps the body from starting whatever is requested.
+The check SHALL run whether or not servo output has been allowed. While the body is not running (before its first start, or stopped after a fault), servo output is off and the battery carries no servo load, so an average below the warning voltage SHALL raise the warning at once, without the debounce.
+
+Start gate: while battery protection is active and a battery is connected, the body SHALL NOT start (from power-up, or a restart after a stop) until a full 1 s average is available, it is at or above the warning voltage per cell, and the warning is not raised. Since the warning stays raised until the restore voltage (Low-battery recovery), a pack that has raised the warning since start-up can start the body again only once it reaches the restore voltage. Below the gate the body SHALL NOT start, whatever is requested. The gate SHALL NOT stop or hold a running body: waking from a requested Sleep is not a start, and the warning and the shutdown govern a running body as above.
 
 #### Scenario: Battery runs down while walking
 - **WHEN** the averaged battery voltage of a 2S pack stays below 7.20 V for 5 s while the body walks
@@ -37,12 +39,24 @@ The check SHALL run whether or not servo output has been allowed. While battery 
 - **THEN** no low-battery fault latches
 
 #### Scenario: Flat battery at power-up
-- **WHEN** the robot starts with a battery whose averaged voltage stays below the shutdown voltage for the debounce time, and Walk is requested from the first tick
-- **THEN** the body never starts and stays in Sleep with servo output off, and the low-battery fault latches once the debounce completes
+- **WHEN** the robot starts with a 2S pack at 6.9 V, and Walk is requested from the first tick
+- **THEN** the body never starts and servo output stays off, the warning is raised once the first 1 s average is available, and the low-battery fault latches once the debounce completes
 
-#### Scenario: Start waits for the first average
-- **WHEN** the robot starts with a charged battery and the supply settles, and Walk is requested from the first tick
-- **THEN** the body starts only once a full 1 s battery average at or above the shutdown voltage is available, and then follows the request
+#### Scenario: Low pack refused at power-up
+- **WHEN** the robot starts with a 2S pack at 7.1 V, and Walk is requested from the first tick
+- **THEN** the body never starts and servo output stays off, the warning is raised once the first 1 s average is available, and no low-battery fault latches
+
+#### Scenario: Usable pack allowed
+- **WHEN** the robot starts with a 2S pack at 7.4 V and the supply settles, and Walk is requested from the first tick
+- **THEN** the body starts once the first 1 s battery average is available, not before, and then follows the request
+
+#### Scenario: No start loop after a warning
+- **WHEN** the robot started with a 2S pack resting at 7.25 V, the warning was raised by the sag while walking, a fault then stopped the body and was cleared, the pack rests back at 7.3 V and a new request arrives
+- **THEN** the body does not start, and it starts on a new request only once the averaged voltage reaches 7.60 V
+
+#### Scenario: Warning does not stop a running body
+- **WHEN** the warning is raised while the body walks, and the operator then requests Sleep and later Stand
+- **THEN** the body keeps walking after the warning, folds on Sleep and stands again on Stand
 
 ### Requirement: Low-battery recovery
 The low-battery warning SHALL stay raised, and the low-battery fault's condition SHALL count as present for clearing, until the averaged battery voltage reaches the restore voltage per cell. The warning SHALL then end by itself; the fault SHALL clear only on a clear request, as every fault does (Fault latching and clearing), and the body SHALL resume only after a new movement request. A restart SHALL end both. A battery reading that falls below the no-battery level (Battery protection inactive or idle) SHALL NOT end either.
@@ -71,7 +85,7 @@ With no battery measurement configured, battery protection SHALL be inactive: it
 - **THEN** the status line reports no battery, and no battery warning or fault occurs
 
 ### Requirement: Low-battery indication
-The low-battery fault SHALL have its own LED indication, distinct from every other fault's, and SHALL be reported once on the debug output when it latches, with the averaged battery voltage that caused it, per cell and for the pack, and the instruction to unplug the battery. The warning SHALL be reported once on the debug output when it is raised and when it ends.
+The low-battery fault SHALL have its own LED indication, distinct from every other fault's, and SHALL be reported once on the debug output when it latches, with the averaged battery voltage that caused it, per cell and for the pack, and the instruction to unplug the battery. The warning SHALL be reported once on the debug output when it is raised and when it ends, with the instruction to charge the battery. A start held by the start gate SHALL be reported once per held request, with the averaged battery voltage and the instruction to charge the battery.
 
 #### Scenario: Shutdown reported
 - **WHEN** the low-battery fault latches
