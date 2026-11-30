@@ -1,0 +1,412 @@
+## Context
+
+See proposal.md for the motivation. The current state that shapes the approach:
+
+- **v1** (`add-electronics-mount`, merged, not archived, released as `v1.0.0`) lives in `hardware/spooder-electronics-mount/`.
+  - It is a part set of a generator (`build.py`), a model and helpers (`model.py`), a layout (`layout.py`), measurements (`measurements.py`), about thirty checks (`checks.py`), an export, previews and their tests.
+  - It holds a T-Display on a portal holder over an LM2596, the SZBK07, the XT60 in a cradle and the fuse.
+  - Its cover is a 130 × 124 × 45.6 mm faceted shell with yellow inlays and four yellow slide-on bumpers.
+  - Its open hardware tasks (1.1 measurements, 7.2 test prints, 7.3 fit check) are still open.
+- **Paths elsewhere** that name `hardware/spooder-electronics-mount/`:
+  - `mise.toml` (`cad`, `cad-preview`);
+  - `hardware/spooder-assembly/build.py` (imports `layout.py`) and `finish.py`;
+  - `tools/assembly-page/extract.py` and `wiring.mjs`;
+  - `REVIEW.md`, `CLAUDE.md`, `docs/wiring.md`, `docs/bom.md`, `docs/development.md` and the hardware-check and printed-parts skills.
+- **The CAD tool:** the user has moved parametric CAD from build123d to MitCad (0.77.0, AppImage, scriptable through `mitcad-cli`). v1 was built in build123d.
+- **The colour scheme:** `hardware/spooder-assembly/finish.py` maps the legs' accent parts (Servo Mount, Femur and Tibia Supports, the feet, the Hubcap) and the mount's non-black parts to `PETG-Red`. The assembly guide tints them (`--sp-red-*` in `page.css`, "in red" in `content.mjs`).
+- **The keep-clear region:** r ≤ 78.8 mm above the frame top, plus the tabs. It bounds the cover's footprint, and with it the room for a 47 mm deep switch, a 92.44 × 61 mm bridge board and the servo converter (60 × 54 × 28 mm nominal). The largest octagon whose corners stay within r ≤ 78.8 is about 145 mm across its flats; v1's cover is 130 × 124 mm.
+- **Brief items with no reference file:**
+  - the XT60E-M's flange 27.10 × 12.10 mm, its screw holes 20.50 mm apart, contact pitch 7.20 mm, overall 16.70 mm, solder tails 5.00 mm (datasheet of the XT60E1-M);
+  - the KCD4's 30 × 22 mm snap-in body, with clips gripping about 1 mm and 47 mm behind the panel;
+  - the WAGO 221-420's outline (not on the reseller's page).
+- **The bridge board** is the Waveshare ESP32-S3-Touch-LCD-3.5 (replacing the 2.8). Its dimension drawing (`ESP32-S3-Touch-LCD-3.5.pdf` in Waveshare's 2D/3D zip, which also holds a STEP model) gives:
+  - the cover glass 92.44 × 61 mm with R6 corners, 1.10 mm thick, and 11.50 mm overall from the glass to the back;
+  - the active area 73.44 × 48.96 mm (±0.15), centred on the glass (9.50 mm from each long side, 6.02 mm from each short side);
+  - four M2 holes on a 72.00 × 48.50 mm rectangle, centred on the glass (10.22 mm and 6.25 mm in from its edges);
+  - seen from the back, the PWR, RESET and BOOT buttons on one long edge, 11.00 mm from the nearer hole and then 8.50 mm apart, actuated from the edge;
+  - the TF slot at the same edge's other end, the USB-C port on a short edge, and the 2×16 female 2.54 mm header (J8) along the opposite long edge. Its connections are named by signal only (5 V (VBUS), GPIO17 TX, GPIO18 RX, GND): the pinout image and the Rev 2.0 schematic number the pins differently.
+
+  Waveshare's own drawing is a reference, not a measurement; task 2.3 confirms it on the board. The header takes Dupont male jumpers that stand straight out behind the board, so the space behind it sets the lid's height (task 2.6).
+
+## Goals / Non-Goals
+
+**Goals:**
+- A layout that a footprint study shows can fit before any detailing is done.
+- Every style element from the inspiration translated into a rule that the existing printability checks can enforce.
+- One mount in the repository, with v1 recoverable from git.
+
+**Non-Goals:**
+- Choosing the divider's values or input. They come from `telemetry-v5`, and the mount only holds and routes the divider.
+- Redrawing Aecert's printed parts. Only their accent colour changes in the assembly.
+- Touch-specific features. Touch is optional for the bridge, and the bezel only keeps the active area uncovered.
+
+## Decisions
+
+### v2 replaces v1 in place
+
+The v2 mount is built in `hardware/spooder-electronics-mount/`, replacing v1's layout and generated files, rather than in a new folder beside it.
+
+- **History is kept anyway.** v1 is tagged `v1.0.0`, and its print, STEP and image files are committed there, so `git checkout v1.0.0 -- hardware/spooder-electronics-mount` recovers it whole.
+- **One robot, one mount.** The capability describes the mount that is fitted. Two folders would need either a spec covering two mounts or a frozen v1 that no gate builds.
+  - A frozen v1 rots: its lock files, the build123d pin and its tests would stay in the gates while describing hardware the documents no longer show.
+- **Every consumer keeps its path:**
+  - the mise tasks;
+  - the assembly's mount path (in `mitcad-assembly`'s generator once it lands);
+  - the assembly page's extractor;
+  - the review rules and the docs.
+
+  A side-by-side folder would make each of them choose a mount, or grow a selector, for no lasting gain.
+- **The tool changes too.** v2 is built in MitCad, not build123d (next decision). v1's Python (`build.py`, `model.py`, `layout.py`, `checks.py`, `export.py`, `preview.py`, `reference_check.py`, `measurements.py`, their tests and lock files) is removed from the folder. What carries over is the check catalogue, the rules and the mesh-based check code (the ray casts, triangle sampling and overhang rule), ported into the wrapper that reads MitCad's exports. v1 stays whole at `v1.0.0`.
+- **Alternative:** `hardware/spooder-electronics-mount-v2/` beside v1. It was rejected for the reasons above. Its only advantage, that both stay printable from `main`, is met by the tag.
+
+### Built in MitCad
+
+The user has decided that parametric CAD is now done in MitCad (`mitcad-cli` 0.77.0, an AppImage). The v2 mount is built with it. The evidence is the CLI's help and MitCad's command reference (`core/model-api/src/commands.md`), whose text is embedded in the `mitcad-cli` binary. It was read here from the binary's strings (a few symbols are lost there), so the details below are to be confirmed. Task 1.0 is a spike that reads the reference locally from the binary, cross-checks the symbols against the v0.77.0 tag upstream, and proves the chain end to end before any part is modelled.
+
+What the reference establishes for the checks:
+- **Expectations** (`{"expect": …}` in a script): body counts; a body's volume, area, face and edge counts, named faces present or absent, bounding box, centre and smallest face area; an occurrence's placed body; a feature's status; a parameter's value; and `query` with `result` (contains, numbers within a relative tolerance), `none` or `some`. They are equalities and containments: there is no inequality, so a minimum or maximum cannot be an expectation and goes to the wrapper.
+- **Parameters:** `add_parameter` (value or expression, unit, group) and `set_parameter`; the `parameter` expectation checks a value.
+- **Queries** the checks use: `measure` (one or two selections; with two, `between`, including the closest distance), `interference` (pairs and their overlap volumes, each body where an occurrence places it), `section` (a plane through bodies: areas and lengths), `print_overhangs` (triangles whose outward normal is within 45° of the print direction, from a `down` vector or a `bed_face`), `print_thickness` (the thinnest wall and the thin triangles under a minimum, 0.8 mm by default) and `build_volume` (bodies outside the printer's bed).
+- **Plates:** `place_on_plate` puts bodies on named print plates with a `bed_face` per piece; the 3MF export then prints each piece on that face.
+- **Design checks** (a lint) include `overhang`, `thin-wall`, `outside-build-volume` and `min-gap`, built on the same queries.
+- **Booleans** were not found in the strings by name; overlaps do not need them, because the `interference` query measures them.
+
+**Source of truth: committed scripts, not a committed design file.**
+- `mount.json` is the model: a JSON command script that `mitcad cli run mount.json --save build/spooder-electronics-mount/mount.mitcad` replays on an empty document. It holds the parameters (the named measurements), the features, the components and the named views. It is reviewable and diffable in git, and replays the same design on every machine with the pinned MitCad.
+- Interactive work (the GUI, or the user's MitCad MCP server through `mitcad cli mcp --connect` with the app running) edits a `.mitcad` built from it. `mitcad cli export-script <design> mount.json` writes the script back, and `export-script --check` replays it on a new document and compares features, parameters, bodies, volumes and face names. The gate fails when it exits non-zero, or when the export lists anything as "Omitted" (a replay that would not rebuild the design by itself).
+- `checks.json` is a second, hand-written script of expectations, run on the built design with `run checks.json --open build/.../mount.mitcad`. It is kept apart from `mount.json` because `export-script` rewrites the model script, ending it with its own expectations of each body's volume and face count; hand-written checks in the same file would be lost at the next export. The exported volume and face-count expectations stay in `mount.json` as the regression baseline.
+- The built `.mitcad` is not committed. A committed design beside its script would be a second source that can drift, and `diff` of two `.mitcad` files is possible but not needed when the script is the history. Alternative considered: committing the `.mitcad` and checking it against the script with `export-script --check`. Rejected because it doubles every edit for no information the script lacks.
+- No MitCad project (`mitcad cli project init`) is made in the repository. Its version history is a second git workflow; the repository's own git is the history.
+
+**Named measurements.** `measurements.json` replaces `measurements.py`: each named value with its value, unit, source and measured status (value and source as before, so the README's "Measure before printing" table can be checked against it). The wrapper requires every measurement to equal the parameter of the same name in `mount.json`, and every parameter that sizes a bought part to have an entry. A measurement is changed by changing the parameter in MitCad (GUI, MCP or a `set_parameter`-style command, name confirmed in task 1.0), re-exporting the script and updating the entry; the gate catches a mismatch.
+
+**Held parts, zones and terminals in the design.** The boards, converters, connectors, wires' routes, the air channel, the switch's clear space, the access envelopes and the keep-clear region are bodies in a `reference` component of the design, named by a convention (`held/…`, `zone/…`, `terminal/…`). They are hidden in renders and left out of the print exports. The checks find them by name.
+
+**How the checks map onto MitCad.** The spec's "Generated and checked parts" and the printed-parts skill's catalogue split three ways:
+
+| Check | Where it runs |
+|---|---|
+| The design rebuilds; every feature computes (no failed or suppressed feature) | `run` (exit status 1 on a failed expectation) and `info --json` (each feature's status) |
+| The script replays to the same design | `export-script --check` |
+| Regression of every body's volume and face count | the expectations `export-script` writes at the end of `mount.json` |
+| One solid per part; distinct names; body count | `bodies` and per-body `faces` expectations in `checks.json`; `info --json` read by the wrapper for distinct names |
+| Bed size and print orientation | each part on a plate (`place_on_plate`) with its `bed_face`; a P1P profile (256 mm bed) for the `build_volume` query, asserted with a `query` expectation that `outside` lists nothing |
+| Named distances: the panel's 1.0 mm wall at the clip edges, the screen's depth below the lid (`BEZEL_DEPTH`), the lid's gap over the glass, insert-hole diameters, the M2 pilots, plug travel | a designed exact value: a `query` expectation on `measure` (`between.distance`, `circle.radius`) within a tolerance; a minimum or maximum: the wrapper on `measure --json` |
+| Overlaps between printed parts and held parts; zones kept clear (routes, air channel, switch depth, access envelopes, keep-clear region) | the `interference` query over the declared pairs, asserted with `query` expectations that its `pairs` contain `none` of them (zero overlap); declared allowed overlaps (an inline part in its own route) read and bounded by the wrapper, since an overlap's volume cannot be bounded by an expectation |
+| Overhangs and the bridge rule; teardrops; nothing raised on bed faces | `print_overhangs` per part with its `bed_face` returns the overhanging triangles at 45°; MitCad has no bridge rule, so the wrapper drops the triangles in planar regions at most 3 mm wide that hang from material within 3 mm (v1's rule) and fails on any left. A curved downward face is never a bridge, so horizontal holes must be teardrops |
+| Ray checks: enclosure, screwdriver paths, guard rays, bezel visibility, bumpers' reach, captive parts, the BOOT plunger's travel, the cover lifting off | the wrapper, on the exported meshes (v1's `ray_hits` and sampling, ported) |
+| Markings' stroke widths; the panel's walls | `print_thickness` with `minimum` 0.8 on the inlay bodies and the panel (the wrapper reads `thinnest`); engravings at most 3 mm wide on bed faces from `section` across them, in the wrapper |
+| Splitter rows; routes ending at the right terminal | the wrapper, from the named `terminal/…` bodies and the declared row of each clamp |
+| Air channel cross-section | the wrapper, from `section` queries across the `zone/air…` bodies |
+| Export round trip | `compare-step` of each written STEP file against the design's body (volume, deviation, bounding box), and a re-read of each STL and 3MF |
+| Measurements agree with parameters; the README's tables | the wrapper |
+
+The wrapper is `check.py`, a uv script with numpy and trimesh pinned inline and locked (`check.py.lock`), as v1's scripts were. It reads `info --json`, `measure --json`, the query answers (from `run --json`'s report where it carries them, else the headless MCP server `mitcad cli mcp --workspace … --read-only`, as `mitcad-assembly` plans; the spike picks) and the meshes exported to a staging folder, and prints every failure. The ray checks (enclosure, screwdriver paths, guard rays, bezel visibility, bumpers' reach, captive parts, the plunger's travel, lift-off) have no MitCad query and stay in the wrapper on the meshes. Each check is first shown failing on a deliberately bad design: a small script in `test/` that `run` builds (a wall 0.6 mm thick, a 50° overhang, a body in a route), as v1's tests did on bad shapes.
+
+Mesh checks are approximate where v1's were exact on B-rep faces: a curved face is its triangles. The export's triangulation is set with `--deviation` and `--angle` for the check meshes (0.01 mm and 5°, to be tuned in task 1.0), finer than the print exports need.
+
+**Exports.**
+- Print files: `mitcad cli export build/.../mount.mitcad print/<part>.stl --bodies <part>` per single-colour part. The cover and the power panel each go to a 3MF with their body and inlay bodies (`--bodies cover,cover-inlays`): MitCad's 3MF holds the listed bodies as parts of one object, with names and colours, which is what v1 built by hand for the AMS.
+- CAD files: `export … step/<part>.step --bodies <part> --schema ap242`, body names kept, in the frame top's coordinates (below).
+- The build writes into a staging folder, re-reads and compares (`compare-step`, mesh re-read, one file per distinct part) and only then replaces `print/` and `step/`, as v1 did. Byte-for-byte repeatability is checked in task 1.0; if MitCad's exports carry timestamps or vary, the gate compares geometry instead of bytes.
+- `layout.json`: the wrapper also writes the mount's published description, the interface its consumers read instead of a Python layout (schema below).
+
+**Coordinate frame: the frame top's.** Every exported part, and every coordinate in `layout.json`, is in the coordinates of Frame Top's own files: `hardware/aecert-hexapod-v1/stl/Frame Top.stl` and its parametric STEP, which agree within 0.20 mm. That is millimetres, +y forward, +z up, the ring's top at z 25.75, the floor at z 20 and the underside at z 16, as v1 and the printed-parts skill use. The assembly's `geometry.py` places Frame Top at the identity in the robot's Body (as `assembly.py` links it today, and as `mitcad-assembly` keeps it), so the assembly places each exported mount part at the identity in the same Body, and each further copy at its placement from `layout.json`. "Robot frame" in v1's README means this same frame; this change uses only "the frame top's coordinates" for it.
+
+**`layout.json` schema.** One JSON object, deterministic (sorted keys, fixed number formatting), written by `check.py` from the built design after every check passes:
+
+```json
+{
+  "schema": 1,
+  "frame": "frame-top",
+  "units": "mm",
+  "parts": [
+    {
+      "name": "bumper",
+      "step": "step/bumper.step",
+      "print": "print/bumper.stl",
+      "colour": "orange",
+      "inlays": [],
+      "placements": [
+        [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0]],
+        [[0, -1, 0, 0], [1, 0, 0, 0], [0, 0, 1, 0]]
+      ]
+    },
+    {
+      "name": "cover",
+      "step": "step/cover.step",
+      "print": "print/cover.3mf",
+      "colour": "black",
+      "inlays": [{"body": "cover-inlays", "colour": "orange"}],
+      "placements": [[[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0]]]
+    }
+  ],
+  "held": [{"name": "servo2040", "box": [[-31, -21, 29], [31, 21, 41]]}],
+  "terminals": [{"name": "s2040/ext", "at": [0, 0, 0], "wire_side": "+x", "row": null}],
+  "routes": [{"name": "buck-out-to-j6", "boxes": [[[0, 0, 0], [1, 1, 1]]], "ends": ["buck/out+", "s2040/j6-5v"], "inline": ["schottky"]}]
+}
+```
+
+(The numbers are illustrative.)
+- **`parts`**: every printed part, each distinct part once. `name` is the body's name in the design and the file stem; `step` and `print` are paths relative to the mount's folder; `colour` is `black` or `orange` and nothing else; `inlays` lists each inlay body with its colour, in the order of the STEP file's solids after the part's own; `placements` are 3 × 4 row-major matrices (rotation and translation, mm) applied to the exported part's geometry, the identity first (the exported copy), then each further copy.
+- **`held`**: each held part's box (min and max corners) by name, for the assembly page's wiring figure and extractor.
+- **`terminals`**: each terminal's point, the side its wires enter from, and the splitter row (`"+"`, `"−"`) where it is a splitter clamp.
+- **`routes`**: each reserved route's boxes, the terminals it ends at and the inline parts it carries.
+- A consumer must refuse a `schema` it does not know and a colour other than `black` or `orange`. A test in `check.py --test` writes the file for a small design and checks it against this schema.
+
+**Renders replace `cad-preview`.** `mise run cad-preview` runs `mitcad cli render` on the built design for named views kept in `mount.json` (open from above, closed iso, the power panel, the underside), at a fixed `--size` and `--samples`. Per-part print-orientation images use MitCad's plates (`place_on_plate`, which `run` reports) or one render per part with the others hidden; task 1.0 picks whichever the command vocabulary supports. Path-traced renders are not byte-repeatable, so the images are regenerated on demand and not gated.
+
+**Pinning.**
+- MitCad has no mise plugin. `tools/mitcad.sh` fetches the AppImage from `https://github.com/mitcad/Mitcad/releases/download/v0.77.0/Mitcad-0.77.0-x86_64.AppImage` into `build/tools/` (git-ignored), checks its SHA-256 (`086464a484ec87c5a4b5d31fc31b36765fc18183c7c3a24979f4fde55d27c9f5`, of the copy at `/home/meki/appimages/mitcad/mitcad`), marks it executable and prints its path. `MITCAD=/path/to/AppImage` may point at an existing copy; it is checksum-checked the same way.
+- Every mise task that runs MitCad first runs `tools/mitcad.sh` and checks that `mitcad cli --version` prints `mitcad-cli 0.77.0`, as `tools/lint.sh` checks the clang tools' versions, and fails otherwise. A newer MitCad is a reviewed pin change (version and checksum together, after reading its changelog), like every other dependency.
+- The SHA-256 is the one `mitcad-assembly` uses, and equals the digest GitHub publishes for the release asset. 0.77.0 was published on 2026-11-29; the project's rule prefers releases at least seven days old, so the pin commit lands no earlier than 2026-12-06 unless the user waives the wait (Open Questions). `tools/mitcad.sh` is shared: whichever change lands first adds it, and the other reuses it (`mitcad-assembly` adds a `--locate` mode).
+
+**CI:** none. `mise run cad` is already outside CI, and an AppImage with a render worker is not worth running on the runner.
+
+**Consumers of the mount's outputs.**
+- **The assembly.** This change does not edit the FreeCAD assembly (`hardware/spooder-assembly/`); its colours and the v2 mount's place in it belong to `mitcad-assembly` (its tasks group 5), which reads `step/` and `layout.json` as defined above. The FreeCAD `build.py` imports the mount's `layout.py`, which this change removes, so:
+  - **if this change lands before `mitcad-assembly`**, it retires the FreeCAD assembly build: the `cad-assembly` task leaves `mise.toml` and its gate entry leaves `CLAUDE.md`; the FreeCAD assembly stays recoverable from `v1.0.0`; `mitcad-assembly` reintroduces the assembly build in MitCad; the parametric reference parts' FreeCAD import check is untouched;
+  - **if `mitcad-assembly` lands first**, there is nothing to retire.
+
+  `build.py` is not ported to `layout.json`.
+- **The assembly page's extractor** (`tools/assembly-page/extract.py`) imports `layout.py` and the mount's STEP files. It switches to `layout.json` and `step/` here, and stays on build123d for reading STEP: build123d remains a dependency of the assembly page and the reference parts, just not of the mount.
+
+**The printed-parts skill.** `spooder-printed-parts` is written around build123d. This change rewrites it for MitCad: the toolchain (the AppImage, `tools/mitcad.sh`, the scripts, the MCP server for interactive work), the loop (edit, export-script, `--check`, run the checks, render, review), the source-of-truth rule, the naming convention for held parts and zones, the check catalogue with where each check runs (the table above), and MitCad's pitfalls in place of build123d's, collected during the work (the "Omitted" list, export triangulation, script expectations lost on re-export). The printing, fit and wiring rules are tool-independent and stay. The build123d section moves to the reference parts' README, which still uses it.
+
+**Retiring build123d for the mount.** build123d and the mount's build Python go with their lock files; only the check wrapper stays in Python (uv, numpy, trimesh, no CAD kernel). v1 is recoverable from `v1.0.0`. build123d stays for `hardware/parametric-reference-parts/` and `tools/assembly-page/`. Porting the reference parts is not in this change (Open Questions).
+
+### Feasibility first: a footprint budget
+
+Before any part is detailed (task group 3), a footprint study places the held parts' boxes, the switch's 47 mm clear space and the mated plug inside the keep-clear region. The parts are:
+- the Servo 2040;
+- the Waveshare 3.5" board;
+- the servo converter;
+- the buck;
+- the WAGO 221-420 (and two 221-413s if the layout uses them);
+- the fuse;
+- the switch and the inlet.
+
+The study is run as a check of the new layout with nominal sizes and rendered for the user. It also fixes which wall carries the power panel:
+- the mated XT60 plug needs about 20 mm outside the inlet's face, plus its lead's bend, so the panel must sit recessed from r = 78.8;
+- the switch's 47 mm depth runs inward from the panel, across the deck.
+
+The 3.5" board makes this harder than with the 2.8: its glass alone is 92.44 × 61 mm, over 70 % of v1's lid width (130 mm) and about half its depth, and its jumpers need depth behind it. The screen's window is an opening in the lid, so the board must not sit over the servo converter (whose heatsinks are live), which leaves it over the Servo 2040, the buck and the splitter. The board is screwed through its M2 holes to standoffs on a holder that bridges over the parts below it, stiff enough for touches on the screen.
+
+If the parts do not fit under one lid, the study says so before the cover is drawn. The fallback order is:
+1. grow the cover's plan towards the keep-clear limit (corners at r ≤ 78.8, about 145 mm across the flats), keeping the corner faces wide enough for the bumpers;
+2. raise the cover, so that the board's holder clears the Servo 2040 (whose USB-C must still be reachable with the cover off) and the jumpers' bent wires;
+3. turn the board so that its long axis runs along whichever axis leaves the servo converter uncovered;
+4. turn the switch so that its depth runs along the longer axis;
+5. stack the buck above the servo converter's input end.
+
+### Layout follows the power flow
+
+As in v1, parts sit by their connections, now along the new chain:
+
+```mermaid
+flowchart LR
+    PACK["2S pack<br/>(bay)"] --> XT["XT60E-M inlet<br/>(power panel)"]
+    XT --> FUSE["Inline fuse 15 A"]
+    FUSE --> WAGO["WAGO 221-420<br/>+ row"]
+    WAGO --> SW["KCD4 switch<br/>(power panel)"]
+    SW --> BEC["Servo converter<br/>20 A, 6 V"]
+    BEC --> EXT["Servo 2040<br/>EXT terminal"]
+    WAGO --> BUCK
+    BUCK["5 V buck<br/>XL4005-M"] --> D1["Schottky"] --> J6["J6 pin 17"]
+    BUCK --> VBUS["Bridge 5 V (VBUS)<br/>via a disconnect plug"]
+    WAGO --> DIV["Divider<br/>(telemetry-v5 values)"] --> SENS["Sensor header input"]
+    NEG["WAGO 221-420<br/>− row"] --> BEC
+    NEG --> BUCK
+    XT -- "−" --> NEG
+```
+
+- **Short heavy runs:** the panel, the fuse, the splitter and the servo converter's input end lie together, so the 12–14 AWG runs stay short and their bends are drawn at the documented radius.
+- **The servo converter's output end** faces the Servo 2040's EXT terminal, as in v1.
+- **The buck** sits between the splitter and the two boards it feeds. Its output runs to J6 through the diode, and to the bridge's header.
+- **The divider** sits on its lead near the sensor header, tied down like v1's diode. Its high-impedance node then stays short and away from the servo converter's switching node.
+
+### Power panel: a bulkhead on the deck, printed face down
+
+- **On the deck, not the cover.** The panel is a separate orange part screwed to the deck, standing as a bulkhead. Its face fills an opening in the cover's wall with a sliding fit. This keeps the v1 rule that everything electrical stays on the deck and the cover lifts off with nothing to unplug.
+  - Mounting the inlet and the switch in the cover would tie the cover to the deck by 12 AWG wires.
+- **Printed face down.** The panel's cut-outs then lie in the printer's XY plane, its most accurate axis, which matters for a snap-in fit. Its labels print as flush first-layer inlays: black on orange, a small purge.
+  - The KCD4's cut-out starts at 30.2 × 22.2 mm (`KCD4_CUTOUT`), confirmed by a test print.
+  - The 1 mm wall that the clips need is a pocket from the back face. The back face is up as printed, so the pocket is an open recess and prints without support. The rest of the panel keeps the 2.4 mm wall.
+- **The inlet** is screwed through its flange. Screw size and cut-out are pending measurements (task 2.2). Until then they are nominal constants: an M2.5 pilot at the datasheet's 20.50 mm spacing, and a cut-out of the housing plus `FIT`.
+  - The screws are fit-once, so they are self-tapping into PETG, or go into nuts if the measured screw is M3. That follows the skill's rule for screws that are not undone in service.
+- **A clamp** behind the inlet is a printed bar screwed to the panel's back across both wires, over a rubber or heat-shrink pad. A pull on the wires then stops at the clamp, not at the solder tails. A check requires the clamp's span to cross both wires' routes within 15 mm of the tails.
+- **The guard:** two 45° cheeks either side of the rocker, standing proud of it, so that a flat plate meets them first (the "knock on the power panel" scenario). A check casts rays inwards across the panel and requires every ray that would reach the rocker to meet a guard or a bumper first.
+- **Recessed:** the panel's face sits back from the cover's outline by the mated plug's length plus its lead's bend radius, as needed for the keep-clear region. The check uses `XT60_PLUG_LENGTH` and the 12 AWG bend radius.
+- **The bend radius:** `WIRE_12AWG_BEND_R`, starting at 3 × the wire's outer diameter (silicone 12 AWG is about 4.5 mm across, so about 13.5 mm), confirmed when the switch's pigtail is measured. This is a rule of thumb, not a datasheet value.
+
+### Power chain details
+
+- **The fuse stays.** The brief's chain (inlet → Wago → switch → BEC) names no fuse. The memory and the v1 BOM call the inline fuse essential, because the 100C pack can deliver hundreds of amps into a short and the firmware cannot catch a short. The design keeps v1's inline 15 A ATO fuse (on hand) between the inlet and the splitter's + row, so that it protects every branch, including the buck and the divider. Dropping it is a user decision (Open Questions).
+- **The splitter: one WAGO 221-420.** Its 10 clamps sit as 2 × 5 over two internal bus bars (two test points underneath), so it is read as two independent five-way rows. A continuity check before the first wiring confirms it (spec, "Splitter polarity").
+  - **+ row:** in from the fuse; out to the switch (and on to the BEC), the buck's input and the divider's top resistor; one spare.
+  - **− row:** in from the inlet's negative; out to the BEC's input and the buck's input; two spare.
+  - **Both polarities in one block is the risk,** so the block is made hard to wire wrongly:
+    - the + row is marked orange on the block;
+    - the pocket is keyed (a rib on one side matching the block's asymmetric face, or a wall that clears the levers on one side only, chosen once the block is measured) so that it seats only with the + row towards the inlet's + terminal;
+    - the layout declares each clamp's row, and a check fails if a positive route ends at a − clamp or the reverse, or if the block is declared turned.
+  - A tie-down crosses the block's wires behind the levers.
+  - The second 221-420 is a spare. If the layout needs the BEC's 6 V output split, it can take that, in its own keyed pocket.
+  - The two WAGO 221-413s (three-way) are for small taps (for example the divider's ground, or the fans' supply). The layout uses them only if a tap cannot land on a spare row clamp, each in a pocket of its own.
+- **Back-feed.** v1's Schottky diode stays on the buck's feed to J6 pin 17. It stops a computer on the Servo 2040's USB from back-feeding the buck's output through the board's 5 V rail.
+  - On the 3.5" board, nothing blocks back-feed into its USB-C: D3 is a bidirectional TVS diode to ground, not a series diode, and the USB-C VBUS joins the board's VBUS through the ferrite bead L9 only (`waveshare-bridge` design, "Contradictions with the notes"). 5 V fed into the header therefore reaches a computer on the USB-C port, and a diode in the buck's feed would not prevent it.
+  - **Rule:** the bridge's 5 V feed is disconnected, by a plug or connector on that route, before the USB-C port goes to a computer. This matches `waveshare-bridge`'s plan of flashing with the feed disconnected. The simplest plug is the 5 V lead's own Dupont jumper on the header, so the route keeps that jumper reachable and labelled with the cover off, with slack to pull it. A better hardware remedy is an open question.
+  - The spec states the behaviour, so either result satisfies it.
+- **The fans** stay on the buck's output before the diode, as in v1.
+
+### The buck: XL4005-M
+
+The buck is the XL4005-M module (two ordered): 5–32 V in, 5 A, solder pads and no USB connector, with a trimmer. Before it is fitted, it is set to 5.0 V on the bench and the trimmer is sealed (a dab of varnish or hot glue), so that vibration cannot move it.
+
+It is held against v1's criteria:
+- input covering a 2S pack from full (8.4 V) to below `low-battery-shutdown`'s threshold: met by its 5–32 V range on paper;
+- at least 2 A continuous: met by its 5 A rating. The load is the Servo 2040's logic, the 3.5" board with backlight and WiFi peaks, and up to two 0.1 A fans, under 1 A expected;
+- solder pads and no USB: met.
+
+Still unknown, so they are measurement tasks (1.4):
+- its dropout at 6 V in, measured at the expected load (about 1 A). The aim is at most 1 V; the LM2596's 1.5 V was v1's documented weakness;
+- its outline;
+- its mounting holes. If it has none, a printed clamp holds it by its board's edges.
+
+### The bridge board, its screen and its buttons
+
+- **Supports:** the board is screwed through its four M2 holes (fit-once: M2 self-tapping into the skill's 1.6 mm pilots) onto standoffs on a holder fixed to the deck. The standoffs bear only round the holes. The "pressing the screen" scenario is checked by the support check (the board moved 1 mm meets its holder), and the holder's stiffness under a press on the screen's centre is a test-print item.
+- **The bezel:**
+  - the window's opening is the active area plus 0.5 mm per side at the screen's face;
+  - the opening widens at 45° up to the lid's top. The cover prints lid-down, so the bezel is a 45° bevel from the bed face, never a flat-bottomed recess;
+  - the screen's depth below the lid's top, `BEZEL_DEPTH`, starts at 4 mm;
+  - the lid's underside comes within `FIT` of the glass's border outside the active area (9.50 mm at the sides, 6.02 mm at the ends), without pressing on it: the screws locate the board.
+- **The BOOT button:** the bridge's only button in normal use. It enters setup mode and changes pages.
+  - On the 3.5" board BOOT is one of three buttons on a long edge, pressed from the edge, 8.50 mm from RESET, which is 8.50 mm from PWR.
+  - A printed plunger slides horizontally through the cover's wall, captive by a 45° shoulder, its end over BOOT only. As printed lid-down its bore is horizontal, so it is a teardrop.
+  - A check moves the plunger through its travel and requires it to meet BOOT before its stop, to clear it at rest, and to stay at least 3 mm from RESET and PWR along the edge.
+  - RESET and PWR get no plunger. They are pressable with the cover off.
+  - The positions come from Waveshare's drawing until task 2.3 confirms them.
+- **The bridge's USB-C and TF slot** must face a side clear of other parts, reachable with the cover off. Its speaker and camera connectors stay unused, with nothing plugged in. The route checks reserve a USB-C plug's envelope (v1's `USB_C_PLUG`) and a TF card's withdrawal path.
+
+### Style rules from the inspiration
+
+The 21 images in `legendary-winner/resources/inspiration/` share a vocabulary:
+- rugged handhelds and radios: `9028382e`, `854b4741`, `51c864b8`, `13519656`, `0845ca9a`, `7f433c66`;
+- chamfered and octagonal panels: `b001319d`, `7a1b4a14`, `58e1d988`;
+- decal sheets: `c7522b2e`, `300e3240`, `783491d2`;
+- orange accents on dark or grey: `ccc63567`, `d3442722`, `1edc6141`, `f4b895e1`, `c644c90f`.
+
+Each element becomes a rule for FDM in PETG, enforced by the existing checks where it can be:
+
+| Element (images) | Printable rule |
+|---|---|
+| **Octagonal, chamfered shell** (`b001319d`, `7a1b4a14`, `51c864b8`) | The plan is an octagon: 45° corner faces in plan, about 20 mm across, wide enough for a bumper. They are vertical, so they print freely. The lid's top edge has a 4 mm 45° chamfer: lid-down, it is a 45° face off the bed, which is the overhang limit and passes. No fillets on bed faces: a round edge on the bed face lifts. |
+| **Corner bumpers with screws** (`9028382e`, `51c864b8`, `854b4741`) | Orange corner guards, hollow (3 walls, no infill) so they give, sliding down onto v1-style dovetail rails until they stop on 45° wedges. Each is held by one visible M3 button head through its face into a heat-set insert in the cover's corner. The insert hole is horizontal as printed, so it is a teardrop (`M3_INSERT`, the skill's rule for screws undone in service). V-groove ridges run across each bumper's face, as in v1. They replace v1's snap detents: a screw is positive, serviceable and part of the look. |
+| **Visible screws on the face** (`854b4741`, `9028382e`, `7a1b4a14`) | The lid is screwed at its four corners with M3 ISO 7380 button heads into heat-set inserts in deck posts. Each head sits in a conical recess whose walls rise at 45° from the lid's face. The head's seat is a 1.5 mm ring between the Ø3.4 hole and the Ø6.4 recess floor. That ring is planar, at most 3 mm wide and hangs from the cone, so it passes as a bridge. Lid-down, a flat-bottomed counterbore would be a flat recess on the bed face. |
+| **Deep-bezel recessed screen** (`9028382e`, `0845ca9a`, `854b4741`) | A 45° bevel down to the screen, at least 4 mm deep (`BEZEL_DEPTH`), with an orange inlay line 1.2 mm wide round its outer edge. No flat step inside the bezel: every face from the lid's top to the screen is the 45° bevel. |
+| **Panel lines** (`58e1d988`, `b001319d`, `f4b895e1`) | Engraved grooves 1.0 mm wide and 0.6 mm deep on the lid. Lid-down they are on the bed face, and under 3 mm wide they bridge. On the walls, 0.8 mm horizontal grooves, a bridge of 0.8 mm as printed. Raised armour plates on the walls, 1.2–1.6 mm proud, with 45° edges all round, as in v1. Nothing raised on the lid. |
+| **Connectors as features** (`9028382e`, `854b4741`, `13519656`) | The power panel is an orange bulkhead with the inlet and the switch as its only features, each framed by a black inlay rectangle and labelled. The switch's 45° guard cheeks double as the frame on that side. The cover's wall opening round the panel has a 45° chamfered edge, so the panel reads as set in. |
+| **Stencil labels** (`854b4741`, `9028382e`, `c7522b2e`) | Letters stay as rectangles on a grid, as in v1's `LETTERS`, so no font file and no new dependency. The stencil look comes from 0.8 mm gaps where a stencil would bridge (inside A, B, D, O, P, R and the like). Strokes are 1.6–2.0 mm, at least 0.8 mm (two 0.4 mm lines), and letters are at least 6 mm tall. The labels are `SPOODER`, `2S LIPO`, `+` and `−` at the inlet, `SERVO` with `ON` and `OFF` at the switch, and a short model line (for example `UNIT-06 // HEXAPOD`). Flush inlays 0.6 mm deep (three layers) on the lid and the panel's face, both bed faces. |
+| **Warning stripes** (`c7522b2e`, `300e3240`) | A hazard band beside the power panel on the lid's edge: 45° stripes 2.0 mm wide at a 5 mm pitch, orange inlay on black, as in v1's `HAZARD_BAND`. A small lightning-triangle inlay (strokes at least 0.8 mm) beside the inlet's polarity marks. |
+| **Grip and knurl** (`13519656`, `ccc63567`) | V-ridges on the bumpers (above). No knurled knobs: there is no knob. |
+| **Colour blocking** (`9028382e`, `ccc63567`, `d3442722`, `1edc6141`) | Black body, orange on the functional parts the operator touches or must notice: the bumpers, the power panel, the hazard band and the labels. The small inside parts are black: they show only with the cover off, and black keeps the inside from reading as decoration. |
+
+Rejected: raised lettering, raised logos and greebles on the lid (they keep the lid off the bed); fake screws (every screw shown holds something); transparent windows (PETG is not clear enough to be worth an AMS colour); and big decorative cut-outs in the walls (they break enclosure and the air channel's design).
+
+### Colours for the whole robot
+
+- **The assembly:** the robot's black and orange in the assembly (the legs' accent parts, the materials and appearances) belong to `mitcad-assembly`. This change gives it the mount's colours through `layout.json` and the one orange both use: the Blackfyre accent `#e2551d` (sRGB 0.886, 0.333, 0.114) until a filament is named, as `mitcad-assembly`'s `finish.py` takes it.
+- **The assembly guide:**
+  - its tint variables become orange-derived;
+  - the leg figure's note says orange;
+  - the wiring figure (fig 4) is redrawn for v2's power chain and the Waveshare board.
+
+  The page's Blackfyre accent (`--bf-accent: #e2551d`) is already an orange.
+- **The orange filament** is unnamed. The accent card's colour is a representative PETG orange chosen to sit with the Blackfyre accent, recorded with its source.
+
+### Checks: what changes
+
+Where each check runs is in "Built in MitCad". Against v1's catalogue:
+
+- **Kept (ported):**
+  - one solid;
+  - fit and keep-clear;
+  - the insert holes;
+  - overlaps;
+  - routes and route ends (now allowing two or three inline parts, each in its own route);
+  - frame clearance;
+  - the sensor provisions;
+  - overhangs;
+  - screwdriver paths;
+  - the air channel and the fans;
+  - captive parts;
+  - the cover.
+- **Changed:**
+  - enclosure (the exposed faces: screen, BOOT plunger, inlet face, rocker);
+  - bumpers (screw retention replaces the detents: lifted 0.5 mm, a bumper meets its screw; with the screw out it lifts off with the cover in place);
+  - support (the Waveshare board).
+- **New:**
+  - the panel's wall: 1.0 ± 0.05 mm across the cut-out's clip edges, and the full wall elsewhere;
+  - the switch's clear space (47 mm);
+  - the mated plug and its bend inside the keep-clear region;
+  - the 12 AWG bend radius along heavy routes;
+  - the clamp across the inlet's wires;
+  - the guard rays;
+  - the bezel (active area visible, `BEZEL_DEPTH`);
+  - the BOOT plunger's travel;
+  - the USB-C and TF access envelopes;
+  - the markings' stroke widths: each inlay's and engraving's narrowest section is at least 0.8 mm, and on bed faces engravings are at most 3 mm wide.
+
+  Each new check is first shown failing on a deliberately bad design, as the skill requires.
+- **Removed with their parts:** the T-Display's holder and support, the LM2596's standoffs, and the XT60 cradle. The fan holders, the IMU pad and the spacers stay if the new layout keeps them.
+
+### Documentation ownership across the v2 changes
+
+Several v2 changes touch the same documents. This change owns:
+- the mount's README;
+- the power section of `docs/wiring.md` (with the divider drawn as `telemetry-v5` specifies it);
+- `docs/bom.md`'s power, bridge-board and printed-part rows;
+- the hardware-check skill's "Battery wiring";
+- the assembly guide's wiring figure.
+
+`waveshare-bridge` owns the link wiring (pins) and the bridge's boot and setup text. Whichever lands second rebases onto the other's text.
+
+## Risks / Trade-offs
+
+- **[Command reference read from binary strings]** The expectations, queries, plates and parameter commands above come from the reference embedded in `mitcad-cli`, read from its strings with a few symbols lost; booleans were not found by name. → Task 1.0's spike reads it locally and cross-checks the v0.77.0 tag, and exercises every command and query the checks use; whatever MitCad cannot express falls back to the wrapper on exported meshes, which can run every geometric check v1 had.
+- **[A young tool]** MitCad 0.77.0 is pre-1.0; a kernel or export bug could pass a bad part. → `export-script --check`, `compare-step` on every export, mesh re-reads, and the test prints. The version is pinned by checksum, so nothing changes under the work.
+- **[Mesh checks are approximate]** Ported from exact B-rep faces to triangles, the overhang and ray checks can miss or invent faults on curved faces. → Fine check meshes (deviation 0.01 mm, 5°), and a curved downward face still fails as in v1, so holes must be teardrops.
+- **[Interactive edits drift from the script]** An edit made in the GUI but not exported is lost. → The source-of-truth rule in the skill and the README; `mise run cad` builds only from `mount.json`, so an unexported edit never reaches the print files.
+- **[It does not fit]** A 47 mm switch depth, a 92.44 × 61 mm board with jumpers behind it and the servo converter under one lid inside r ≤ 78.8 is tight. → The footprint study (task 3.1) runs before any detailing, with the fallbacks in order and a render to the user.
+- **[Unmeasured parts]** Several sizes are pending: the XT60E-M's screws and cut-out, the Waveshare board's features (from its drawing, not yet confirmed), the buck's size and dropout, the WAGO 221-420's size, the BEC and the lid clearance. → Each is a named nominal constant listed in "Measure before printing", and the build re-checks after each measurement. The archive waits for the measuring tasks.
+- **[The KCD4 snap fit]** PETG shrinks, and the clip grip depends on the 1 mm wall. → Print the panel face down for XY accuracy, starting at 30.2 × 22.2. Test-print a panel coupon before the cover.
+- **[Heavy wires load the panel]** 12 AWG is stiff, and its spring-back pushes on the inlet and the switch. → The clamp behind the inlet, the bend radius in the routes, and the panel screwed to the deck.
+- **[Back-feed into a USB host]** The bridge's USB-C VBUS and its header's 5 V are joined through a ferrite bead only. → The feed's disconnect plug, reachable with the cover off, the rule in the README and the hardware-check skill, and the flashing scenario checked on the boards. A hardware remedy is an open question.
+- **[5 V on the wrong header pin]** Waveshare's pinout image and the Rev 2.0 schematic number J8 differently (the columns swapped), and 5 V on the BAT pin would feed the battery input. → The mount and its docs name the header connections by signal only (5 V (VBUS), GPIO17 TX, GPIO18 RX, GND), never by pin number, and `waveshare-bridge` task 8.1 finds the 5 V pin with a meter before any wire goes on.
+- **[Both polarities in one splitter]** A block turned round, or a wire in the wrong row, shorts the pack or reverses a converter. → The orange + row, the keyed pocket, the route check per row and the continuity check before wiring.
+- **[Buck dropout]** The XL4005-M's dropout at 6 V is unknown. → Measured in task 2.4; if the 5 V rail sags near the shutdown threshold, the hardware-check skill states the pack voltage below which the logic is not guaranteed.
+- **[Logic stays on, pack runs flat]** With the switch off, the buck, the Servo 2040 and the bridge keep drawing current. → `low-battery-shutdown` tells the operator to unplug the battery. The mount's markings put the inlet in plain sight.
+- **[Screwed bumpers lose the no-tool removal]** → Accepted: a screwdriver is at hand whenever the cover is serviced, and a screw is positive where v1's detents were untested (v1 task 7.2).
+- **[Orange tint in the guide versus red parts on the robot]** → Stated in the guide's leg note and the assembly README until the user reprints the accents.
+
+## Migration Plan
+
+1. Implement on a delivery branch. The robot keeps its v1 mount until the v2 parts are printed and fitted.
+2. Recover v1 files when needed from `v1.0.0` (`git checkout v1.0.0 -- hardware/spooder-electronics-mount`). Attaching v1's print files to the `v1.0.0` release is possible, but publishing needs the user's authorisation.
+3. Archive `add-electronics-mount` before this change. Its open hardware tasks (1.1, 7.2, 7.3) are the user's to close or drop as v1 items. Its still-relevant measurements (the servo converter, the fans, the servo plug, the Schottky sleeve) are carried into this change's table (task 2.7).
+4. Rollback means not printing v2, or checking out v1's folder and docs from the tag.
+
+## Open Questions
+
+- **Port the parametric reference parts to MitCad?** `hardware/parametric-reference-parts/` stays on build123d in this change; the user did not name it. Porting it is a separate change if wanted.
+- **The seven-day rule for MitCad 0.77.0.** Published on 2026-11-29, it reaches seven days on 2026-12-06. Waive the wait, or land the pin then? (Shared with `mitcad-assembly`.)
+
+- **The fuse (affects the spec).** The brief's chain names no fuse. This design keeps the inline 15 A fuse between the inlet and the splitter, and the spec's "What the mount holds" and "Power chain" requirements include it. The user must confirm this before apply. Dropping it changes both requirements and the safety case.
+- **The BEC is the SZBK07.** The brief's "20 A BEC (6 V)" is taken to be the fitted SZBK07 (SPX-20A, 20 A), whose nominal 60 × 54 × 28 mm is its pending size. Confirm, or name the new part (task 2.5 measures whichever it is).
+- **A hardware remedy for the bridge's back-feed.** The spec only requires a disconnect point and the rule. A better remedy could go in the mount, for example a keyed 2-pin connector on the 5 V lead, or a USB-C cable for flashing that carries data only (no VBUS). The user decides; either fits the route as drawn.
+- **Sensor inputs.** The divider now takes one of the Servo 2040's six analogue sensor inputs (`telemetry-v5`), leaving five for six planned end-stops (`add-body-sensing`, suspended). v1 recorded the same conflict. The mount still reserves the seven-wire entry, and the input assignment stays with the end-stops' change.
+- **The board's revision.** V1 and V2 of the 3.5" board differ (V2 adds TF card-detect, battery reverse protection and a PWR pull-up). The reseller does not say which ships, so the back label is read when it arrives. The drawing is assumed to hold for both.
+- **Jumper depth.** Straight Dupont jumpers need about 14 mm of plug plus their wires' bend behind the header. If that sets the lid too high, right-angle jumpers or a bent-pin plug are the alternatives (task 2.6 decides).
+- **TF card with the cover on.** The spec requires access with the cover off only. A slot through the wall could be added if the user wants to swap cards without opening.
+- **The legs' accents.** Reprinting the Servo Mounts, Supports, feet and Hubcaps in orange is the user's choice. The documents show orange either way.
+- **The orange filament.** Name the brand and colour if one is chosen, so that the material card matches it.

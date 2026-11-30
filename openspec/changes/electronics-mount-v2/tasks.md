@@ -1,0 +1,131 @@
+## 0. Before apply
+
+- [ ] 0.1 Confirm with the user the open questions that affect the spec or the layout:
+  - the fuse stays between the inlet and the splitter's + row;
+  - the 20 A BEC is the SZBK07.
+
+  Record the answers in design.md. Verify that design.md's Open Questions no longer lists them as open.
+- [ ] 0.2 Check the sequencing: `waveshare-bridge`, `telemetry-v5` and `low-battery-shutdown` are merged, or their divider, board and VBus decisions are fixed in their artifacts. `add-electronics-mount` is archived before this change's archive. Verify with `openspec list` and the other changes' design files.
+
+## 1. MitCad toolchain
+
+- [ ] 1.0 Spike (before any part is modelled): read MitCad's command reference (`commands.md`, embedded in `mitcad-cli`) locally from the binary's strings, cross-check the symbols lost there against the v0.77.0 tag, and confirm what this design takes from it: `add_parameter`/`set_parameter` and the `parameter` expectation; `query` expectations with `result`, `none` and `some`; the `measure`, `interference`, `section`, `print_overhangs`, `print_thickness` and `build_volume` queries; `place_on_plate` with a `bed_face`; body visibility, components and named views; how the wrapper gets query answers (`run --json` or the headless MCP server); and whether booleans exist. Build a test design from a hand-written script (a plate with a teardrop hole, a 45° chamfer and an inlay), then `run --save`, `export-script --check`, `info --json`, `measure --json`, `export` (STL, 3MF of two bodies, STEP ap242), `compare-step` and `render`. Record in design.md ("Built in MitCad") what MitCad expresses directly, what falls to the wrapper, the check-mesh `--deviation`/`--angle`, whether exports are byte-repeatable, and the release date of 0.77.0 against the seven-day rule. Verify that the test design builds, replays with `--check` exiting 0, and exports files that re-read.
+- [ ] 1.1 Add `tools/mitcad.sh`: fetch MitCad 0.77.0's AppImage from its release URL into `build/tools/` (or take `MITCAD`), check its SHA-256 (`086464a4…c9f5`), mark it executable, check that `cli --version` prints `mitcad-cli 0.77.0`, and print its path. Verify that it passes on the pinned file, and fails on a file with one byte changed and on a `MITCAD` pointing at another version.
+- [ ] 1.2 Replace the mount's build123d scripts with the MitCad build: remove `build.py`, `model.py`, `layout.py`, `checks.py`, `export.py`, `preview.py`, `reference_check.py`, `measurements.py`, their tests and lock files (v1 stays at `v1.0.0`); add `mount.json` (an empty design with the frame top's reference and the parameter set), `checks.json`, `measurements.json` and `check.py` (uv, numpy and trimesh pinned inline, locked in `check.py.lock`). Rewrite `mise.toml`'s `cad` task (`tools/mitcad.sh`; `run mount.json --save build/spooder-electronics-mount/mount.mitcad`; `export-script --check` with no "Omitted"; `run checks.json --open …`; `check.py`; export to staging, re-read and `compare-step`; replace `print/` and `step/`; write `layout.json`) and `cad-preview` (`render` of the named views to `images/`). Verify that `mise run cad` passes on the empty design and writes nothing when one check is forced to fail.
+- [ ] 1.3 Port v1's mesh-based check code into `check.py` (ray casts, face sampling, the overhang and bridge rule on triangles, the keep-clear test, bed fit in the print orientation), working on the staged meshes and the `held/`, `zone/` and `terminal/` bodies by name. Add `test/` scripts that `run` builds as bad designs (a body in a route, a 50° overhang, a body outside the keep-clear region, a part over the bed) and tests that each makes `check.py` fail and its good twin pass. Verify with `uv run --locked --script check.py --test`.
+- [ ] 1.4 Add the measurements check to `check.py`: each entry of `measurements.json` equals the parameter of that name in `mount.json`, each parameter that sizes a bought part has an entry, and the README's "Measure before printing" table lists each nominal entry. Verify that changing a parameter without its entry fails, naming both values.
+- [ ] 1.5 Port the mount's other check-side tests from v1's catalogue that the general checks need (single solid, distinct names, export counts per distinct part, the 3MF as one object of two parts), and wire them into `check.py --test`. Verify that `mise run cad` runs them.
+- [ ] 1.6 Write `layout.json` from `check.py` to the schema in design.md (parts with name, files, colour, inlays and 3 × 4 placements, identity first; held boxes; terminals; routes), in the frame top's coordinates. Verify a `check.py --test` case that writes it for a small design and checks it against the schema, and that a colour other than black or orange fails the build.
+
+## 2. Measurements and reference data
+
+- [ ] 2.1 Fill `measurements.json` and the matching parameters in `mount.json` with v2's named measurements. Each has its value and source, is listed in the README's "Measure before printing" table, and is read by the design or by `check.py`, or marked reference-only.
+  - **Add:**
+    - the XT60E-M (flange 27.10 × 12.10, holes 20.50 apart, contact pitch 7.20, overall 16.70, tails 5.00; screw and cut-out nominal);
+    - the KCD4 (cut-out 30.2 × 22.2, clip grip 1.0, clear depth 47);
+    - the Waveshare ESP32-S3-Touch-LCD-3.5 from its dimension drawing (glass 92.44 × 61, R6, 1.10 thick, 11.50 overall; active area 73.44 × 48.96 centred; four M2 holes on 72.00 × 48.50 centred; PWR, RESET and BOOT on one long edge 11.00 from the hole then 8.50 apart; the TF slot, USB-C and J8 header positions), each sourced to the drawing and listed as to confirm;
+    - the depth behind J8 for straight Dupont jumpers with their wires bent (nominal);
+    - the WAGO 221-420 (nominal outline; its row assignment as a constant the route check reads) and the 221-413 (nominal, if used);
+    - the XL4005-M (nominal outline and holes);
+    - the cavity for the ordered M3 × 4.6 × 4.0 heat-set inserts (spec: Heat-set insert holes, after Markforged's guide): a test print of tapered cavities 4.0 mm deep with mouth/bottom Ø3.9/3.8, Ø4.0/3.9 and Ø4.1/4.0, each with a Ø3.4 relief hole 1.0 mm deeper and 2.0 mm of wall, vertical and as a teardrop; install with the iron (the guide gives 343–399 °C; start at the low end for PETG and record the temperature used) and set the cavity to the one whose insert sits flush, straight and holds an M3 at hand torque (v1's `M3_INSERT` Ø4.4 × 5 holes for the frame's inserts stay);
+    - `WIRE_12AWG_BEND_R`;
+    - `BEZEL_DEPTH`.
+  - **Keep:** the servo converter (SZBK07), the fans, the LSM6DSO, the Schottky sleeve, the servo plug and the fuse holder.
+  - **Remove:** the LM2596 and the T-Display.
+
+  Verify that the measurements check (task 1.4) passes.
+- [ ] 2.2 Measure the XT60E-M (requires the user with calipers and the part): its screw size and thread, the panel cut-out its housing needs, and the flange's thickness. Record them in the table, with the method and date. Verify that the panel's cut-out and screw checks pass with the measured values.
+- [ ] 2.3 Confirm the Waveshare ESP32-S3-Touch-LCD-3.5's drawing on the board (requires the board): the four M2 holes, the height above and below the PCB with the tallest back-side part, the PWR, RESET and BOOT positions and which way they press, the TF slot and USB-C positions, the J8 header's position, and the revision on the back label (V1 or V2). Take the 5 V (VBUS), GPIO17 TX, GPIO18 RX and GND pins from `waveshare-bridge` task 8.1, which finds the 5 V pin with a meter before any wire goes on (5 V on the BAT pin would feed the battery input). Name them by signal only, never by pin number, in the layout, the README and the docs. Use the reference folder that `waveshare-bridge` adds (the 2D/3D zip from Waveshare, with its drawing and STEP model), or add it with its source and licence if that change has not. Verify that each value has a constant and a source, and that `compare-step` against the board's STEP model, imported into the design's `reference` component, finds the held board box within 0.2 mm of it.
+- [ ] 2.4 Measure the XL4005-M (requires the user and the module): its outline, mounting holes (or their absence), pad positions and height. Set it to 5.0 V, measure its dropout at 6.0 V in at about 1 A, and seal the trimmer. Record the values in the table and the dropout in design.md ("The buck: XL4005-M"). Verify that the table holds measured values and that the measurements check passes.
+- [ ] 2.4a Measure the WAGO 221-420 (requires the user and the block): its outline with the levers closed and open, the clamps' entry positions, and any asymmetry the pocket's key can use. Run the continuity check between rows and within each row, and record the result. Verify that the pocket and row checks pass with the measured values.
+- [ ] 2.5 Measure the servo converter (BEC) (requires the user): its outline, which ends its terminals are on, and its heatsinks' height. Verify that the table and the measurements check pass.
+- [ ] 2.6 Measure the clearance under the lid (requires the board and the buck): the stack behind the bridge (its holder and standoffs, the tallest back-side part, the Dupont jumpers in J8 with their wires bent) and above it (the screen to the bezel). Record the result as the constants the cover's height is drawn from. Verify that the cover check's "screen below the cover's top" and the new bezel check pass.
+- [ ] 2.7 Carry v1's still-open measurements into this table, with their v1 status: the fans, the servo plug, the Schottky sleeve, the LSM6DSO and the fuse holder. Verify that the table names each one.
+
+## 3. Layout feasibility
+
+- [ ] 3.1 Build the footprint study as the first v2 `mount.json` (held parts and zones as named bodies in the `reference` component). It places the held parts' boxes, the 3.5" board on its holder (never over the servo converter), the splitter's pocket, the switch's 47 mm clear space and the mated plug with its bend inside the keep-clear region, at nominal sizes, and chooses the panel's wall. Verify that the fit, overlap and new plug-in-keep-clear checks pass. Send the user a top and side render. If it does not fit, apply the fallbacks in design.md's order ("Feasibility first") and record the one taken.
+- [ ] 3.2 Leave out of the port v1's part-specific checks: the T-Display's holder and its support check, the LM2596's standoffs, the XT60 cradle, and the slide-on bumpers' detents. Verify that `check.py --test` passes and that no test names a removed part.
+
+## 4. New checks
+
+- [ ] 4.1 Add the power panel's checks:
+  - the 1.0 mm wall at the KCD4 cut-out's clip edges, and the full wall elsewhere;
+  - the switch's 47 mm clear space;
+  - the clamp crossing both inlet wires within 15 mm of the tails;
+  - the guard rays.
+
+  Verify each failing on a bad shape and passing on a good one in `check.py --test`, each bad case a `test/` script.
+- [ ] 4.2 Add the 12 AWG bend-radius check along the heavy routes, and route checks that allow several inline parts, each only in its own route (the Schottky diode and the divider). Verify each against a bad and a good case.
+- [ ] 4.3 Add the bezel check (rays up from the active area leave the cover; the screen at least `BEZEL_DEPTH` below the lid's top), the BOOT plunger's travel check (it meets BOOT, clears it at rest, stays at least 3 mm from RESET and PWR), and the USB-C and TF access envelopes. Verify each against a bad and a good case.
+- [ ] 4.3a Add the splitter checks: the pocket admits the block only the declared way round, and each route ends at a clamp of its own polarity's row. Verify that a block declared turned 180° and a positive route moved to a − clamp each fail.
+- [ ] 4.4 Add the markings check: each inlay's and engraving's narrowest section at least 0.8 mm, and engravings on bed faces at most 3 mm wide. Verify that it fails on a 0.6 mm stroke and on a 3.5 mm engraving.
+
+## 5. Deck and holders
+
+- [ ] 5.1 Lay out the deck by the power flow: the Servo 2040 on its standoffs; the servo converter's stops; the buck screwed down or clamped; the keyed pocket for the WAGO 221-420 with its + row towards the inlet's + terminal and a tie-down, and pockets for the 221-413s if used; tie points for the fuse, the diode or diodes and the divider; the IMU pad, the pass-through and the end-stop entry kept; posts with inserts for the lid's four screws; the power panel's seat. Verify that all checks pass, and send a render.
+- [ ] 5.2 Add the bridge's holder: four standoffs with M2 pilots on a frame bridging over the parts below, the board screwed down, the lid within `FIT` of the glass border outside the active area, and space behind J8 for the jumpers. Verify that the support check (bearing only round the four M2 holes; moved 1 mm the board meets the holder), the overhang check and the screwdriver paths for its M2 screws pass.
+- [ ] 5.3 Add the cable routes for every run in the spec's "Cable routes", with their tie holes and slots. Verify that the route, route-end, sleeve, bend-radius and frame-clearance checks pass.
+
+## 6. Power panel
+
+- [ ] 6.1 Model the power panel as a separate part printed face down. It has the KCD4 cut-out with a 1 mm pocket from the back, the XT60E-M cut-out and flange screw holes, the clamp bar and its screws, the 45° guard cheeks, and screws to the deck. Its face fills the cover's wall opening with a sliding fit and sits recessed for the keep-clear region. Verify that the panel checks, the overhang check in its print orientation and the screwdriver paths pass.
+- [ ] 6.2 Add the panel's black inlays (`+`, `−`, `2S LIPO`, `SERVO`, `ON`, `OFF`, the frames and the lightning triangle), and export the panel as a 3MF of two parts. Verify that the markings check passes, and that the 3MF re-reads as one object of two parts with flush inlays.
+
+## 7. Cover
+
+- [ ] 7.1 Model the octagonal cover: 45° corner faces in plan, a 4 mm 45° top chamfer, wall grooves, raised armour plates with 45° edges, and the opening round the power panel with a 45° chamfered edge. Verify that the overhang check passes lid-down, and that the cover lifts straight off with nothing attached.
+- [ ] 7.2 Add the recessed bezel over the bridge's screen and the BOOT plunger sliding through the wall over the board's button edge. Verify that the bezel and BOOT travel checks pass, and that the enclosure check exposes only the declared faces.
+- [ ] 7.3 Add the lid's four corner screws, each in a 45° conical recess with its head on a 1.5 mm seat ring. Verify that the overhang check passes the seat ring as a bridge, and that the screwdriver paths pass.
+- [ ] 7.4 Add the cooling: the inlet low on one side, the outlet high on the other, the servo converter between them, the fan holders, and no lid opening above the converter. Verify that the air channel, fan and cover checks pass.
+- [ ] 7.5 Add the orange inlays (the name, the model line, the bezel's outline and the hazard band by the panel) and the engraved panel lines, and export the cover as a 3MF of two parts. Verify that the markings check passes, and that the 3MF re-reads as one object of two parts.
+
+## 8. Bumpers
+
+- [ ] 8.1 Model the orange corner bumpers: hollow guards on dovetail rails stopping on 45° wedges, V-ridges across, and one M3 button head each through the face into a teardrop heat-set insert in the cover's corner. Verify that the bumper check passes:
+  - they reach beyond the cover, the screws, the screen, the BOOT plunger, the rocker and the mated plug;
+  - lifted 0.5 mm, a bumper meets its screw;
+  - with the screw out, it lifts off with the cover in place;
+  - its overhangs and screwdriver path pass.
+
+## 9. Assembly and assembly guide
+
+- [ ] 9.1 Conditional, on the order of landing: if `mitcad-assembly` has not landed when this change merges, retire the FreeCAD assembly build, whose `build.py` imports the removed `layout.py`: remove the `cad-assembly` task from `mise.toml` and its gate entry from `CLAUDE.md`, leave `hardware/spooder-assembly/` itself untouched, and state in `CHANGELOG.md` that the assembly build is retired until `mitcad-assembly` reintroduces it, and that the FreeCAD assembly is recoverable from `v1.0.0`. Leave the parametric reference parts' FreeCAD import check untouched. If `mitcad-assembly` has landed, do nothing here. Do not port `build.py` to `layout.json`. Verify that `mise tasks` lists no `cad-assembly` and that `CLAUDE.md`'s gates do not name it (first case), or that `mise run cad-assembly` passes with the v2 mount (second case).
+- [ ] 9.2 Update the assembly guide (`tools/assembly-page/`):
+  - the accent tint and the leg note in orange;
+  - the wiring figure (`wiring.mjs`) redrawn for the v2 chain (inlet, fuse, WAGO 221-420 rows, switch, servo converter, XL4005-M, diodes, divider) and the Waveshare 3.5" board, from the mount's measurements;
+  - `extract.py` reading the mount's `layout.json` and `step/` instead of importing `layout.py`.
+
+  Run `mise run assembly-page`. Verify that it passes, and that a second run leaves `docs/assembly/` unchanged.
+
+## 10. Documentation
+
+- [ ] 10.1 Rewrite the mount's README: parts and colours (black and orange), print orientation and settings, the hardware list, the assembly order, the cable routes, cooling, the checks and "Measure before printing". Verify that `check.py`'s parts-table and measurements checks pass.
+- [ ] 10.2 Update the power section of `docs/wiring.md` and the hardware-check skill's "Battery wiring" for the v2 chain:
+  - the switch as the servo power switch, and the XT60 no longer the only switch;
+  - unplug the battery after use, because the logic stays on;
+  - the divider as `telemetry-v5` specifies it;
+  - the Servo 2040's back-feed diode, and the bridge's 5 V feed disconnected at its plug before the bridge's USB-C goes to a computer;
+  - the bridge's header connections by signal only (5 V (VBUS), GPIO17 TX, GPIO18 RX, GND), never by pin number.
+
+  Update `docs/bom.md`'s power, bridge-board and printed-part rows. Verify that each Mermaid diagram matches its text and that the two documents agree.
+- [ ] 10.3 Rewrite the `spooder-printed-parts` skill for MitCad (design.md, "Built in MitCad"): toolchain, the loop, the source-of-truth rule, the `held/`, `zone/` and `terminal/` naming, the check catalogue with where each check runs, MitCad's pitfalls in place of build123d's (moved to the reference parts' README), and v2's part names and print orientations (the power panel face down; no T-Display holder), and two fit rules stated as rules for every printed part: every hole running horizontally as printed is a teardrop pointing up, and every heat-set insert hole follows the "Heat-set insert holes" requirement (tapered cavity from the insert's core to its lead-in diameter over its length, a screw-clearance relief hole below, no mouth chamfer, 2.0 mm of material round and below, vertical preferred, insert from the far side on hard-pulled joints). Update `REVIEW.md`'s printed-parts row (MitCad scripts; removed parts), `CLAUDE.md`'s toolchain and mount descriptions (MitCad pinned by `tools/mitcad.sh`), `docs/development.md`, and `CHANGELOG.md` under Unreleased. Verify by grep that no document outside `openspec/changes/archive` and `hardware/spooder-assembly/` (frozen, `mitcad-assembly`'s) describes the T-Display holder, the LM2596, red accents or build123d for the mount as current.
+
+## 11. Verification
+
+- [ ] 11.1 Run `mise run cad`, `mise run cad-preview` and `mise run assembly-page` from a clean checkout, with MitCad fetched by `tools/mitcad.sh`. Verify that all checks and tests pass, that `export-script --check` exits 0 with nothing omitted, and that the images are regenerated. Get a Codex review of physical and assembly problems (diff against v1, the reference files, this change), and answer every finding. A real finding becomes a check, shown failing on the old geometry.
+- [ ] 11.2 Test prints (requires the user at the printer). Record the results here:
+  - a power panel coupon: the KCD4 snaps in and holds when switched, the XT60E-M screws in, and the clamp holds its wires against a firm pull with the joints unloaded;
+  - a cover corner with a bumper: the insert holds the screw at hand torque, the bumper slides on, stops and gives;
+  - the BOOT plunger in a wall section: it presses BOOT and returns, and does not touch RESET or PWR;
+  - the bridge's holder: a press on the screen's centre does not flex it visibly.
+- [ ] 11.3 Fit check on the robot (requires the user and both boards). Record the results here:
+  - every part seats, and the cover lifts off with nothing to unplug;
+  - with the cover off, USB-C plugs into both boards and a TF card goes in and out;
+  - with the cover on, BOOT enters setup mode at the boot logo and changes pages after it;
+  - battery in and switch off: both boards run and link, telemetry reports the pack voltage, and the servo terminals read 0 V;
+  - before wiring, the WAGO 221-420's rows are confirmed independent (task 2.4a), and after wiring the + row's orange mark faces the inlet's + terminal;
+  - battery out, a computer on the Servo 2040's USB: no current into the buck's output (measured at its output);
+  - the bridge's 5 V feed is disconnected at its plug with the cover off and no tools, a computer flashes the bridge over USB-C, and the feed is reconnected;
+  - upside down, the robot rests on its bumpers with the screen, the BOOT plunger and the rocker clear, and a flat plate pressed on the panel does not switch the rocker;
+  - after a 10-minute walk at full speed with the cover on at 20–25 °C, the servo converter's heatsink reads at most 70 °C (the exhaust fan fitted if it reads more without).
