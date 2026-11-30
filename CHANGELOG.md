@@ -1,8 +1,12 @@
 # Changelog
 
-All notable changes to Spooder are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project has no releases yet; changes collect under **Unreleased**.
+All notable changes to Spooder are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Releases are cut at milestones: the version is a git tag, and each release's firmware, desktop and handheld builds and SBOMs are uploaded to its GitHub release. Changes since the last release collect under **Unreleased**.
 
 ## [Unreleased]
+
+## [1.0.0] - 2026-11-30
+
+The first release: the robot on the Servo 2040, the T-Display bridge with Bluetooth and WiFi drive, the desktop calibrator, the TrimUI handheld pak and the current electronics mount, confirmed working on the assembled robot. Link protocol version 4.
 
 ### Added
 
@@ -163,3 +167,6 @@ All notable changes to Spooder are recorded here. The format follows [Keep a Cha
 ## 2024-02-09: prototype
 
 The first iteration on Aecert's Hexapod V1: an Arduino build for the Nano RP2040 Connect with the upstream movement code, a Bluepad32 gamepad, an SH1107 display, IMU (IKS01A3) and range (VL6180X) sensor experiments, and a first walk.
+
+[Unreleased]: https://github.com/blackfyre/spooder/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/blackfyre/spooder/releases/tag/v1.0.0
