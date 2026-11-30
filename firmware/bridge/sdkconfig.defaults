@@ -1,17 +1,27 @@
-# Spooder bridge: based on external/bluepad32-template/sdkconfig.defaults
-# (template 5.0.0-beta0). Changes: no Bluetooth, Bluepad32 or BTstack (WiFi
-# drive and setup mode are the only boot paths); the lwIP task on core 0.
+# Spooder bridge on the Waveshare ESP32-S3-Touch-LCD-3.5. Derived from the
+# Bluepad32 template's sdkconfig.defaults (5.0.0-beta0), which the bridge built
+# from up to v1.0.0. Changes: the ESP32-S3 board (16 MB flash, octal PSRAM, the
+# USB-Serial-JTAG console); no Bluetooth, Bluepad32 or BTstack (WiFi drive and
+# setup mode are the only boot paths); the lwIP task on core 0.
 #
-# ESP32 options
+# Board options
 #
 # Re-enable OPTIMIZATION_PERF when these bugs are fixed:
 # https://github.com/espressif/arduino-esp32/issues/9784
 # https://github.com/espressif/arduino-esp32/issues/9607
 #CONFIG_COMPILER_OPTIMIZATION_PERF=y
 
-CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+CONFIG_IDF_TARGET="esp32s3"
+# 16 MB quad flash (matches board_build.flash_size and flash_mode in
+# platformio.ini).
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+CONFIG_ESPTOOLPY_FLASHMODE_QIO=y
+# The ESP32-S3R8's 8 MB PSRAM, in octal mode.
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_OCT=y
+# The console on the chip's own USB (the USB-C port), not UART0.
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
 
-CONFIG_ESP32_XTAL_FREQ_AUTO=y
 # Matches board_build.partitions in platformio.ini.
 CONFIG_PARTITION_TABLE_CUSTOM=y
 CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"

@@ -8,8 +8,10 @@
 #                                          one made by another tool, e.g. Orca)
 #
 # The SDK submodules are cloned from the primary checkout's own (it must have
-# run `mise run setup`), so they are the pinned commits and take seconds. The
-# bridge's PlatformIO core (.pio-core, git-ignored) is shared by a symlink.
+# run `mise run setup`), so they are the pinned commits and take seconds; only
+# a submodule the primary no longer pins (an old branch's) is fetched from its
+# own URL. The bridge's PlatformIO core (.pio-core, git-ignored) is shared by a
+# symlink.
 set -euo pipefail
 
 usage() {
@@ -39,18 +41,49 @@ clone_local() {
   git -C "$repo" -c protocol.file.allow=always submodule update -q "$@"
 }
 
-# Readies the worktree at $1 for every gate: its SDK submodules from the
-# primary checkout's, the shared PlatformIO core, and mise trust.
+# Readies the worktree at $1 for every gate: the SDK submodules its own
+# .gitmodules declares, from the primary checkout's, the shared PlatformIO
+# core, and mise trust.
 prepare() {
-  local wt=$1
-  if [[ ! -e $root/external/pico-sdk/lib/tinyusb/.git ]]; then
-    echo "$root has no SDK submodules: run mise run setup there first" >&2
-    exit 1
-  fi
-  clone_local "$wt" "$root" external/pico-sdk external/pimoroni-pico external/bluepad32-template external/LovyanGFX
+  local wt=$1 s
+  local -a subs pinned local_subs remote_subs bp
+  mapfile -t subs < <(git -C "$wt" config --file .gitmodules --get-regexp '\.path$' | awk '{print $2}')
+  mapfile -t pinned < <(git -C "$root" config --file .gitmodules --get-regexp '\.path$' | awk '{print $2}')
+  for s in "${subs[@]}"; do
+    if printf '%s\n' "${pinned[@]}" | grep -xF "$s" >/dev/null; then
+      local_subs+=("$s")
+    else
+      # A branch from before a submodule was removed (the Bluepad32 template
+      # before stage 2 of waveshare-bridge) declares one the primary no
+      # longer pins: only its own URL can supply it.
+      remote_subs+=("$s")
+    fi
+  done
+  for s in "${local_subs[@]}" external/pico-sdk/lib/tinyusb; do
+    if [[ ! -e $root/$s/.git ]]; then
+      echo "$root has no $s: run mise run setup there first" >&2
+      exit 1
+    fi
+  done
+  clone_local "$wt" "$root" "${local_subs[@]}"
   clone_local "$wt/external/pico-sdk" "$root/external/pico-sdk" lib/tinyusb
-  mapfile -t bp < <(git -C "$wt/external/bluepad32-template" config --file .gitmodules --get-regexp '\.path$' | awk '{print $2}')
-  clone_local "$wt/external/bluepad32-template" "$root/external/bluepad32-template" "${bp[@]}"
+  for s in "${remote_subs[@]}"; do
+    echo "$root does not pin $s: fetching it from its own URL" >&2
+    # Worktrees share .git/config, where clone_local may have left a URL into
+    # the primary checkout for this path; submodule update keeps an existing
+    # URL, so set the one the worktree's .gitmodules declares.
+    git -C "$wt" submodule init -q -- "$s"
+    git -C "$wt" config "submodule.$s.url" "$(git -C "$wt" config --file .gitmodules "submodule.$s.url")"
+    git -C "$wt" submodule update -q --init --recursive --depth 1 -- "$s"
+  done
+  # Branches from before the Arduino core became a submodule of its own
+  # (v1.0.0 among them) build it from the Bluepad32 template's submodules,
+  # cloned from the primary's while it still pins the template.
+  if [[ -e $wt/external/bluepad32-template/.gitmodules && -e $root/external/bluepad32-template/.gitmodules ]] &&
+    printf '%s\n' "${local_subs[@]}" | grep -xF external/bluepad32-template >/dev/null; then
+    mapfile -t bp < <(git -C "$wt/external/bluepad32-template" config --file .gitmodules --get-regexp '\.path$' | awk '{print $2}')
+    clone_local "$wt/external/bluepad32-template" "$root/external/bluepad32-template" "${bp[@]}"
+  fi
   if [[ -d $root/.pio-core && ! -e $wt/.pio-core ]]; then
     ln -s "$root/.pio-core" "$wt/.pio-core"
   fi

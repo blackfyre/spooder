@@ -18,7 +18,7 @@ Each area has its own `CLAUDE.md` with its layout and rules: `core/`, `firmware/
 
 mise (`mise.toml`) provides Python, PlatformIO, CMake, Ninja, the Arm GNU toolchain and Go. It also sets `PICO_SDK_PATH`, `PIMORONI_PICO_PATH` and `PICO_BOARD=pimoroni_servo2040`. The SDKs are pinned git submodules in `external/`:
 - pico-sdk 2.2.0 and pimoroni-pico v1.29.0-2 (robot);
-- the Bluepad32 ESP-IDF + Arduino template (5.0.0-beta0, with its Arduino core and BTstack submodules; the bridge builds only its Arduino core) and LovyanGFX 1.2.32 (bridge).
+- arduino-esp32 3.3.12 (the Arduino core, an ESP-IDF component) and LovyanGFX 1.2.32 (bridge).
 
 ```sh
 mise install          # toolchains
@@ -32,9 +32,9 @@ mise run build        # CMake build of firmware/servo2040 -> build/servo2040/spo
 mise run upload       # copy the .uf2 to a Servo 2040 in BOOTSEL mode (RPI-RP2 drive)
 mise run monitor      # robot USB console: timestamped text; --frames decodes frames, --keys for a --serial build
 mise run monitor-raw  # the raw console (pio device monitor, 115200): frames show as junk
-mise run build-bridge    # PlatformIO build of firmware/bridge (TTGO T-Display)
-mise run upload-bridge   # flash the bridge (BRIDGE_PORT, default /dev/ttyUSB0)
-mise run monitor-bridge  # the bridge's console
+mise run build-bridge    # PlatformIO build of firmware/bridge (Waveshare ESP32-S3-Touch-LCD-3.5)
+mise run upload-bridge   # flash the bridge over USB-C (BRIDGE_PORT, or the one Espressif USB device)
+mise run monitor-bridge  # the bridge's USB-Serial-JTAG console (same port choice)
 mise run test         # host-side Unity tests of core/ (PlatformIO native env), sanitised (ASan, UBSan), after a source-list check; and the bridge and robot build checks' tests
 mise run lint         # C++ formatting check and clang-tidy on core/; reformat with clang-format -i on the files it names
 mise run desktop-build   # the desktop calibrator -> build/desktop/spooder-calibrator, and the WiFi drive probe -> build/desktop/spooder-wifi-probe

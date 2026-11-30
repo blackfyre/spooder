@@ -37,7 +37,7 @@ idf_component_register(
     "${SPOODER_CORE}/wifi_drive/handheld_controller.cpp"
     "${SPOODER_CORE}/wifi_drive/relay_queue.cpp"
   INCLUDE_DIRS "." "${SPOODER_CORE}"
-  REQUIRES arduino LovyanGFX bootloader_support
+  REQUIRES arduino-esp32 LovyanGFX bootloader_support
 )
 
 # Warnings are errors in Spooder's own sources: this component's files, the

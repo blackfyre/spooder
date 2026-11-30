@@ -1,7 +1,7 @@
 # PlatformIO post script: fail the build, and any upload, when the app image
 # does not fit the factory partition of the built partition table, or when that
 # table is not partitions.csv. The platform's checkprogsize does not catch this:
-# without an ota_0 partition it keeps the board's 4 MB flash size as the limit.
+# without an ota_0 partition it keeps the whole flash size as the limit.
 # The logic lives in image_size.py (host-tested by test_image_size.py).
 
 import os
