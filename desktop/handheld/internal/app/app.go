@@ -12,10 +12,12 @@ import (
 	"time"
 
 	"github.com/blackfyre/spooder/desktop/handheld/internal/padmap"
+	"github.com/blackfyre/spooder/desktop/handheld/internal/recorder"
 	"github.com/blackfyre/spooder/desktop/handheld/internal/udplink"
 	"github.com/blackfyre/spooder/desktop/handheld/internal/wlan"
 	"github.com/blackfyre/spooder/desktop/internal/protocol"
 	"github.com/blackfyre/spooder/desktop/internal/session"
+	"github.com/blackfyre/spooder/desktop/internal/sessionlog"
 )
 
 const (
@@ -56,6 +58,19 @@ func (a Action) String() string {
 		return "power off"
 	}
 	return "none"
+}
+
+// logAction is a's leave action in the session log.
+func (a Action) logAction() sessionlog.LeaveAction {
+	switch a {
+	case ActionExit:
+		return sessionlog.LeaveExit
+	case ActionSuspend:
+		return sessionlog.LeaveSuspend
+	case ActionPowerOff:
+		return sessionlog.LeavePowerOff
+	}
+	return 0
 }
 
 // State is the leave state machine's state.
@@ -120,6 +135,7 @@ type App struct {
 	run      wlan.Runner
 	power    PowerSave                    // nil off the device
 	readFile func(string) ([]byte, error) // nil off the device: no signal level
+	clock    func() time.Time             // the sampler's and the resume's time
 
 	mu       sync.Mutex
 	hand     *padmap.Handheld
@@ -144,12 +160,64 @@ type App struct {
 	offNetwork bool
 	nowOn      string
 	rejoined   bool
+	// rec is the run's session log (openspec change handheld-session-log),
+	// nil while logging is off; its calls never block.
+	rec *recorder.Recorder
 }
 
 // New returns an app driving through link. power and readFile may be nil.
 func New(link Link, run wlan.Runner, power PowerSave, readFile func(string) ([]byte, error)) *App {
-	return &App{link: link, run: run, power: power, readFile: readFile, hand: padmap.NewHandheld()}
+	return &App{link: link, run: run, power: power, readFile: readFile, clock: time.Now, hand: padmap.NewHandheld()}
 }
+
+// setRecorder sets the run's session log, before the run starts.
+func (a *App) setRecorder(r *recorder.Recorder) {
+	a.mu.Lock()
+	a.rec = r
+	a.mu.Unlock()
+}
+
+// Recorder is the run's session log, nil while logging is off.
+func (a *App) Recorder() *recorder.Recorder {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.rec
+}
+
+// Record hands an event that happened at at to the session log, without
+// blocking (the drive loop's gesture judgements).
+func (a *App) Record(e sessionlog.Event, at time.Time) { a.Recorder().Event(e, at) }
+
+// RecordQuality hands the link's quality at now, with the last sampled
+// signal level and network verdict, to the session log (design D4: once a
+// second, after SampleWLAN).
+func (a *App) RecordQuality(now time.Time) {
+	rec := a.Recorder()
+	if rec == nil {
+		return
+	}
+	q := a.link.Status(now).Quality
+	a.mu.Lock()
+	lq := sessionlog.Quality{
+		Sent: count32(q.Sent), SendErrors: count32(q.SendErrors), Invalid: count32(q.Invalid),
+		Lost: count32(q.Lost), Late: count32(q.Late), Dropped: count32(q.Dropped),
+		Telemetry:         count16(q.PerSecond[protocol.TypeTelemetry]),
+		Pose:              count16(q.PerSecond[protocol.TypePose]),
+		Diagnostics:       count16(q.PerSecond[protocol.TypeDiagnostics]),
+		CalibrationReport: count16(q.PerSecond[protocol.TypeCalibrationReport]),
+		SignalKnown:       a.signalKnown,
+		OffNetwork:        a.offNetwork,
+	}
+	if a.signalKnown {
+		lq.SignalDbm = int8(max(-128, min(127, a.signalDBm)))
+	}
+	a.mu.Unlock()
+	rec.Quality(lq, now)
+}
+
+func count32(n int) uint32 { return uint32(max(0, n)) }
+
+func count16(n int) uint16 { return uint16(max(0, min(0xFFFF, n))) }
 
 // SignalPeriod is how often the run samples wlan0's network and signal
 // level.
@@ -178,6 +246,9 @@ func (a *App) SampleWLAN(ctx context.Context) {
 	off := s.Network != a.network
 	if a.offNetwork && !off {
 		a.rejoined = true
+	}
+	if off && !a.offNetwork {
+		a.rec.Event(sessionlog.Event{Code: sessionlog.EventNetworkLost}, a.clock())
 	}
 	a.offNetwork, a.nowOn = off, s.Network
 }
@@ -217,6 +288,7 @@ func (a *App) Press(act Action, now time.Time) {
 	a.leave = leave{action: act, since: now, ref: position{baseline: st.Baseline, newest: st.Newest}}
 	a.hand.RequestSleep()
 	a.hand.SetNeutral(true)
+	a.rec.Event(sessionlog.Event{Code: sessionlog.EventLeaveStarted, Action: act.logAction()}, now)
 }
 
 // confirms tells whether telemetry reports the body asleep, stopped or
@@ -273,6 +345,7 @@ func (a *App) Step(now time.Time) (protocol.Command, udplink.Outcome) {
 		// the controls held now ignored until released. A leave in progress
 		// goes on.
 		a.rejoined = false
+		a.rec.Event(sessionlog.Event{Code: sessionlog.EventNetworkRegained}, now)
 		a.link.Rebaseline()
 		a.hand.RequestSleep()
 		a.hand.MaskHeld()
@@ -285,6 +358,11 @@ func (a *App) Step(now time.Time) (protocol.Command, udplink.Outcome) {
 		if a.leave.confirmed >= LeaveConfirmations || now.Sub(a.leave.since) >= LeaveTimeout {
 			a.state = Acting
 			act := a.leave.action
+			outcome := sessionlog.LeaveTimedOut
+			if a.leave.confirmed >= LeaveConfirmations {
+				outcome = sessionlog.LeaveConfirmed
+			}
+			a.rec.Event(sessionlog.Event{Code: sessionlog.EventLeaveEnded, Action: act.logAction(), Outcome: outcome}, now)
 			a.mu.Unlock()
 			return a.act(act, now)
 		}
@@ -317,12 +395,29 @@ func (a *App) restorePower(ctx context.Context) {
 	}
 }
 
+// syncLog syncs the session log before a suspend, waiting at most
+// recorder.Bound; when the card has not completed it, the suspend goes on
+// and a sync timed out event is queued behind the stalled sync (design
+// D3a).
+func (a *App) syncLog() {
+	rec := a.Recorder()
+	if rec == nil {
+		return
+	}
+	began := time.Now()
+	if err := rec.Sync(); err != nil {
+		waited := time.Since(began).Milliseconds()
+		rec.Event(sessionlog.Event{Code: sessionlog.EventSyncTimedOut, WaitedMs: uint16(min(waited, 0xFFFF))}, a.clock())
+	}
+}
+
 // act runs a leave's action, without the lock held.
 func (a *App) act(act Action, now time.Time) (protocol.Command, udplink.Outcome) {
 	ctx := context.Background()
 	switch act {
 	case ActionSuspend:
 		a.restorePower(ctx)
+		a.syncLog()
 		if _, err := a.run.Run(ctx, SuspendScript); err != nil {
 			a.setNotice("suspend: %v", err)
 		}
@@ -333,7 +428,12 @@ func (a *App) act(act Action, now time.Time) (protocol.Command, udplink.Outcome)
 		}
 		return a.resume(now)
 	case ActionPowerOff:
+		// Power saving restored first, so a stalled card never delays it,
+		// then the log closed, at most recorder.Bound (design D3a).
 		a.restorePower(ctx)
+		if err := a.Recorder().Close(); err != nil {
+			a.setNotice("%v", err)
+		}
 		if _, err := a.run.Run(ctx, PowerOffCommand); err != nil {
 			a.setNotice("power off: %v", err)
 		}
@@ -351,6 +451,9 @@ func (a *App) resume(now time.Time) (protocol.Command, udplink.Outcome) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.link.Rebaseline() // and discards the frames from before the suspend
+	at := a.clock()
+	wall, _ := recorder.WallClock(at)
+	a.rec.Event(sessionlog.Event{Code: sessionlog.EventResumed, WallClockMs: wall}, at)
 	a.hand.SetNeutral(false)
 	a.hand.RequestSleep()
 	a.state = Driving

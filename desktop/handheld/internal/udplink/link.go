@@ -41,6 +41,16 @@ const (
 	Stop
 )
 
+// Tap is told of every robot frame the link accepts, with its datagram's
+// bytes and receive time, and of every frame it sends, with the encoded
+// bytes and the send time, after a successful write (openspec change
+// handheld-session-log, design D4). Its calls must not block and must copy
+// the bytes before returning; they are made outside the link's lock.
+type Tap interface {
+	RobotFrame(b []byte, at time.Time)
+	SentFrame(b []byte, at time.Time)
+}
+
 // Step returns the command for the tick at now and what to do with it.
 type Step func(now time.Time) (cmd protocol.Command, out Outcome)
 
@@ -54,6 +64,7 @@ type Link struct {
 	rx     *Receiver
 	events []Event
 	seq    uint8
+	tap    Tap
 }
 
 // Dial makes the run's one socket, connected to addr, so the source port
@@ -79,6 +90,14 @@ func (l *Link) LocalAddr() net.Addr { return l.conn.LocalAddr() }
 
 // RemoteAddr is the bridge's address.
 func (l *Link) RemoteAddr() net.Addr { return l.conn.RemoteAddr() }
+
+// SetTap sets the tap that is told of accepted and sent frames from now on;
+// set it before Run.
+func (l *Link) SetTap(t Tap) {
+	l.mu.Lock()
+	l.tap = t
+	l.mu.Unlock()
+}
 
 // Close closes the socket and waits for the receiver to stop.
 func (l *Link) Close() error {
@@ -106,9 +125,9 @@ func (l *Link) receive() {
 
 func (l *Link) datagram(b []byte, now time.Time) {
 	l.mu.Lock()
-	defer l.mu.Unlock()
 	ev, ok := l.rx.Datagram(b, now)
 	if !ok {
+		l.mu.Unlock()
 		return
 	}
 	if len(l.events) == maxEvents {
@@ -117,6 +136,11 @@ func (l *Link) datagram(b []byte, now time.Time) {
 		l.rx.q.Dropped++
 	}
 	l.events = append(l.events, ev)
+	tap := l.tap
+	l.mu.Unlock()
+	if tap != nil {
+		tap.RobotFrame(b, now)
+	}
 }
 
 // TakeEvents returns the frames accepted since the last call, oldest
@@ -196,13 +220,19 @@ func (l *Link) send(step Step) bool {
 	seq := l.seq
 	l.seq++
 	l.mu.Unlock()
-	_, err := l.conn.Write(protocol.EncodeCommand(cmd, seq))
+	frame := protocol.EncodeCommand(cmd, seq)
+	at := time.Now()
+	_, err := l.conn.Write(frame)
 	l.mu.Lock()
 	if err != nil {
 		l.rx.q.SendErrors++
 	} else {
 		l.rx.q.Sent++
 	}
+	tap := l.tap
 	l.mu.Unlock()
+	if err == nil && tap != nil {
+		tap.SentFrame(frame, at)
+	}
 	return false
 }

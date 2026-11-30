@@ -316,3 +316,62 @@ func TestFromScreen(t *testing.T) {
 		t.Error("stale telemetry taken as fresh")
 	}
 }
+
+// The observer sees every gesture judged, accepted and refused, including
+// those the repeat guard keeps from sounding (openspec change
+// handheld-session-log, design D4).
+func TestObserverSeesEveryGesture(t *testing.T) {
+	r := newRig(t)
+	var seen []Detected
+	r.d.Observe(func(d Detected) { seen = append(seen, d) })
+	r.in.GestureSeq, r.in.Gesture = 1, 3
+	r.want(0, None)
+	r.want(int(RefusedAfter/time.Millisecond), GestureRefused)
+	// A second refusal 650 ms after the first sounded: the repeat guard
+	// drops its tone, the observer still sees it.
+	r.in.GestureSeq, r.in.Gesture = 2, 4
+	r.want(650, None)
+	r.want(650+int(RefusedAfter/time.Millisecond), None)
+	// Accepted, while the refused tone's repeat window is long past.
+	r.in.GestureSeq, r.in.Gesture = 3, 1
+	r.want(3000, None)
+	r.in.Playing = 1
+	r.want(3100, GestureAccepted)
+	var got []Detected
+	for _, d := range seen {
+		if d.Event == GestureAccepted || d.Event == GestureRefused {
+			got = append(got, d)
+		}
+	}
+	want := []Detected{
+		{GestureRefused, 3, t0.Add(RefusedAfter)},
+		{GestureRefused, 4, t0.Add(650*time.Millisecond + RefusedAfter)},
+		{GestureAccepted, 1, t0.Add(3100 * time.Millisecond)},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("observed %+v, want %+v", got, want)
+	}
+	for i := range want {
+		if got[i].Event != want[i].Event || got[i].Gesture != want[i].Gesture || !got[i].At.Equal(want[i].At) {
+			t.Fatalf("observed %+v, want %+v", got, want)
+		}
+	}
+}
+
+// Without a player, events are still judged and observed; nothing plays.
+func TestFeedbackWithoutPlayer(t *testing.T) {
+	f := New(nil)
+	var seen []Event
+	f.Observe(func(d Detected) { seen = append(seen, d.Event) })
+	in := Inputs{Now: t0, TelemetryFresh: true}
+	for _, step := range []func(){func() {}, func() { in.EStop = true }} {
+		step()
+		if e, err := f.Update(in, true); e != None || err != nil {
+			t.Fatalf("played %v (%v) without a player", e, err)
+		}
+		in.Now = in.Now.Add(50 * time.Millisecond)
+	}
+	if len(seen) != 1 || seen[0] != EstopOn {
+		t.Fatalf("observed %v, want the e-stop on", seen)
+	}
+}

@@ -11,6 +11,7 @@ import (
 
 	"github.com/blackfyre/spooder/desktop/handheld/internal/app"
 	"github.com/blackfyre/spooder/desktop/handheld/internal/feedback"
+	"github.com/blackfyre/spooder/desktop/internal/sessionlog"
 )
 
 // sdlPlayer plays the feedback tones on one SDL audio device (gabagool
@@ -41,7 +42,9 @@ func (p *sdlPlayer) close() { sdl.CloseAudioDevice(p.dev) }
 
 // sound is the pak's sound feedback (design D4 of handheld-observations):
 // the feedback over the SDL player, and the Select + B toggle kept between
-// runs beside the binary. Without an audio device the pak drives silently.
+// runs beside the binary. Without an audio device the pak drives silently,
+// but the detector still runs, so the session log has every gesture
+// judgement (handheld-session-log, design D4).
 type sound struct {
 	fb      *feedback.Feedback
 	player  *sdlPlayer
@@ -49,22 +52,47 @@ type sound struct {
 	on      bool
 }
 
-// startSound opens the audio device and sets a's toggle from the kept
-// setting.
+// startSound opens the audio device, sets a's toggle from the kept
+// setting, and logs the gesture judgements to a's session log.
 func startSound(a *app.App) *sound {
-	s := &sound{on: true}
+	var setting feedback.Setting
+	on := true
 	if exe, err := os.Executable(); err == nil {
-		s.setting = feedback.SettingIn(filepath.Dir(exe))
-		s.on = s.setting.On()
+		setting = feedback.SettingIn(filepath.Dir(exe))
+		on = setting.On()
 	}
-	a.SetSoundOn(s.on)
+	a.SetSoundOn(on)
 	p, err := openPlayer()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "spooder-handheld: no sound:", err)
-		return s
+		p = nil
 	}
-	s.player, s.fb = p, feedback.New(p)
+	return newSound(p, setting, on, logGestures(a))
+}
+
+// newSound is the feedback over p, nil for no audio device, with observe
+// told of every event detected.
+func newSound(p *sdlPlayer, setting feedback.Setting, on bool, observe func(feedback.Detected)) *sound {
+	var player feedback.Player
+	if p != nil {
+		player = p
+	}
+	s := &sound{player: p, setting: setting, on: on, fb: feedback.New(player)}
+	s.fb.Observe(observe)
 	return s
+}
+
+// logGestures hands each gesture accepted or refused, as detected, to a's
+// session log.
+func logGestures(a *app.App) func(feedback.Detected) {
+	return func(d feedback.Detected) {
+		switch d.Event {
+		case feedback.GestureAccepted:
+			a.Record(sessionlog.Event{Code: sessionlog.EventGestureAccepted, Gesture: d.Gesture}, d.At)
+		case feedback.GestureRefused:
+			a.Record(sessionlog.Event{Code: sessionlog.EventGestureRefused, Gesture: d.Gesture}, d.At)
+		}
+	}
 }
 
 // update plays what sc shows happened, and keeps a changed toggle.
@@ -76,9 +104,6 @@ func (s *sound) update(sc app.Screen, now time.Time) {
 				fmt.Fprintln(os.Stderr, "spooder-handheld: sound setting:", err)
 			}
 		}
-	}
-	if s.fb == nil {
-		return
 	}
 	if _, err := s.fb.Update(feedback.FromScreen(sc, now), s.on); err != nil {
 		fmt.Fprintln(os.Stderr, "spooder-handheld: sound:", err)

@@ -70,6 +70,15 @@ func FromScreen(sc app.Screen, now time.Time) Inputs {
 	}
 }
 
+// Detected is one event as the detector judged it, before the repeat guard
+// and the priorities: Gesture is the gesture requested for GestureAccepted
+// and GestureRefused.
+type Detected struct {
+	Event   Event
+	Gesture uint8
+	At      time.Time
+}
+
 // Detector turns successive Inputs into events to play, one at a time:
 // a more important event replaces a less important one still playing, a
 // less important one waits for it, and an event plays at most once per
@@ -93,11 +102,26 @@ type Detector struct {
 	lastAt    [eventCount]time.Time
 	playing   Event
 	playUntil time.Time
+
+	// observe, if set, is told of every event detected, whether or not
+	// it plays (openspec change handheld-session-log, design D4).
+	observe func(Detected)
 }
+
+// Observe sets the observer told of every event as detected, before the
+// repeat guard and the priorities drop any.
+func (d *Detector) Observe(fn func(Detected)) { d.observe = fn }
 
 func (d *Detector) detected(e Event, now time.Time) {
 	d.waiting[e] = true
 	d.waitingAt[e] = now
+	if d.observe != nil {
+		o := Detected{Event: e, At: now}
+		if e == GestureAccepted || e == GestureRefused {
+			o.Gesture = d.pendingGesture
+		}
+		d.observe(o)
+	}
 }
 
 // Update takes in and returns the event to play now, or None. The first
@@ -223,21 +247,28 @@ type Player interface {
 	Play(pcm []int16) error
 }
 
-// Feedback is the detector with the rendered tones and a player.
+// Feedback is the detector with the rendered tones and a player; without
+// a player (no audio device) it judges events and plays nothing.
 type Feedback struct {
 	det    Detector
 	player Player
 	pcm    [eventCount][]int16
 }
 
-// New renders every tone once for p.
+// New renders every tone once for p; p may be nil.
 func New(p Player) *Feedback {
 	f := &Feedback{player: p}
+	if p == nil {
+		return f
+	}
 	for e := Event(1); e < eventCount; e++ {
 		f.pcm[e] = Render(ToneFor(e))
 	}
 	return f
 }
+
+// Observe sets the detector's observer (Detector.Observe).
+func (f *Feedback) Observe(fn func(Detected)) { f.det.Observe(fn) }
 
 // Update runs the detector on in and plays the event it returns while
 // soundOn; with the sound off, events are still judged (so that switching
@@ -245,7 +276,7 @@ func New(p Player) *Feedback {
 // played, or None.
 func (f *Feedback) Update(in Inputs, soundOn bool) (Event, error) {
 	e := f.det.Update(in)
-	if e == None || !soundOn {
+	if e == None || !soundOn || f.player == nil {
 		return None, nil
 	}
 	return e, f.player.Play(f.pcm[e])

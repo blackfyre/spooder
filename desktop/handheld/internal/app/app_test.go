@@ -55,13 +55,19 @@ type fakeRunner struct {
 	calls    []string
 	link     string // iw dev wlan0 link's output
 	linkFail bool   // iw dev wlan0 link fails
+	// onRun, if set, runs for every command after it is recorded.
+	onRun func(cmd string)
 }
 
 func (f *fakeRunner) Run(_ context.Context, name string, args ...string) ([]byte, error) {
 	cmd := strings.Join(append([]string{name}, args...), " ")
 	f.mu.Lock()
 	f.calls = append(f.calls, cmd)
+	hook := f.onRun
 	f.mu.Unlock()
+	if hook != nil {
+		hook(cmd)
+	}
 	switch cmd {
 	case "iw dev wlan0 get power_save":
 		return []byte("Power save: on\n"), nil
@@ -625,6 +631,15 @@ func TestParseFlags(t *testing.T) {
 	}
 	if _, err = ParseFlags([]string{"--device", "--addr", "127.0.0.1:9"}, &out); err == nil {
 		t.Fatal("--device with --addr accepted")
+	}
+	if c, err = ParseFlags([]string{"--addr", "127.0.0.1:9", "--log-dir", "/tmp/logs"}, &out); err != nil || c.LogDir != "/tmp/logs" {
+		t.Fatalf("--log-dir: %+v, %v", c, err)
+	}
+	if c, err = ParseFlags([]string{"--device", "--log-dir", "/tmp/logs"}, &out); err != nil || c.LogDir != "/tmp/logs" || !c.Device {
+		t.Fatalf("--device --log-dir: %+v, %v", c, err)
+	}
+	if c, _ = ParseFlags(nil, &out); c.LogDir != "" {
+		t.Fatalf("a log folder without --log-dir: %q", c.LogDir)
 	}
 	if _, err = ParseFlags([]string{"extra"}, &out); err == nil {
 		t.Fatal("an argument accepted")
