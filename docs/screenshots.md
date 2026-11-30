@@ -55,9 +55,9 @@ The bridge's 480×320 screen in WiFi drive, and its setup screen, rendered on th
 
 The TrimUI's 1280×720 start and drive screens, rendered on the host by the pak's own drawing code from sample states (see [Development](development.md#screenshots)). [The handheld controller](handheld.md) describes each.
 
-| Start screen |
-| --- |
-| ![The start screen with the join message and the A RETRY and B QUIT keys](images/handheld-join.png) |
+| Start screen | Ready | Settings |
+| --- | --- | --- |
+| ![The start screen with the join message and the A RETRY, X SETTINGS and B QUIT keys](images/handheld-join.png) | ![The ready state on spooder-drive-1a2b, nothing sent until A, with the A DRIVE, X SETTINGS and B QUIT keys](images/handheld-ready.png) | ![The settings screen: logging and the sound on, 3 logs of 4.5 MB to delete](images/handheld-settings.png) |
 
 | Panels | Driving view |
 | --- | --- |
@@ -67,9 +67,9 @@ The TrimUI's 1280×720 start and drive screens, rendered on the host by the pak'
 | --- | --- | --- |
 | ![The panels page in bench simulation, with the SIM chip](images/handheld-simulation.png) | ![The panels page with the emergency stop and undervoltage faults](images/handheld-fault.png) | ![The leave banner, waiting for Sleep](images/handheld-leaving.png) |
 
-| Off the network |
-| --- |
-| ![The panels page with the OFF NETWORK chip and the notice to rejoin spooder-drive-1a2b, nothing sent](images/handheld-offnetwork.png) |
+| Off the network | Recording a log |
+| --- | --- |
+| ![The panels page with the OFF NETWORK chip and the notice to rejoin spooder-drive-1a2b, nothing sent](images/handheld-offnetwork.png) | ![The panels page with the LOG chip, a session log being recorded](images/handheld-logging.png) |
 
 | Gesture overlay |
 | --- |

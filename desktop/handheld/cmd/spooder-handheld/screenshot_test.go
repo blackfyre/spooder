@@ -180,7 +180,13 @@ func settingsShots(t *testing.T) []struct {
 	now  time.Time
 } {
 	t.Helper()
-	pak, logs := t.TempDir(), t.TempDir()
+	// The log folder is relative to a scratch working directory, so the
+	// screenshot shows a stable path rather than the test's temporary one.
+	pak, logs := t.TempDir(), filepath.Join("Spooder", "logs")
+	t.Chdir(t.TempDir())
+	if err := os.MkdirAll(logs, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	for i, size := range []int{1_200_000, 800_000, 2_500_000} {
 		if err := os.WriteFile(filepath.Join(logs, recorder.LogName(uint32(40+i))), make([]byte, size), 0o644); err != nil {
 			t.Fatal(err)
@@ -210,6 +216,14 @@ func TestDrawsEveryState(t *testing.T) {
 	defer img.Quit()
 	f := testFonts(t)
 	dir := os.Getenv("SPOODER_SCREENSHOTS")
+	if dir != "" {
+		// Absolute, as settingsShots changes the working directory.
+		abs, err := filepath.Abs(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		dir = abs
+	}
 	render := func(name string, draw func(s *screen, now *time.Time)) {
 		surf, err := sdl.CreateRGBSurfaceWithFormat(0, 1280, 720, 32, sdl.PIXELFORMAT_ARGB8888)
 		if err != nil {

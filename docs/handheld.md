@@ -5,7 +5,7 @@
 ## Install
 
 1. Build the pak with `mise run handheld-package` (arm64, under rootless Podman). It writes `build/handheld/Spooder.pak.zip`.
-2. Unzip it into `Tools/tg5040/` on the TrimUI's SD card, replacing any earlier `Spooder.pak`.
+2. Unzip it into `Tools/tg5040/` on the TrimUI's SD card, replacing any earlier `Spooder.pak`. Replacing the pak's folder resets its [settings](#settings): the sound and logging are on again. The [session logs](#session-logs) are outside the pak's folder and stay.
 3. Put the card back in the TrimUI.
 
 ## Join and drive
@@ -13,11 +13,16 @@
 1. Power up the bridge: it starts in WiFi drive.
 2. Join the bridge's `spooder-drive-XXXX` network in NextUI's WiFi settings. The password is on the bridge's link page.
 3. Start **Spooder** from Tools.
-4. Press `Y` to stand the robot, then `Start` to walk it.
+4. When the start screen shows it is ready, naming the bridge's network, press `A` to drive.
+5. Press `Y` to stand the robot, then `Start` to walk it.
 
-The pak starts only on a network named `spooder-drive-` and four hex digits: on another network, the bridge's setup network `spooder-XXXX` included, or on none, it names the network to join; on the bridge's network without a 192.168.4.x address, it renews its address once first. The start screen shows the check, then what to do: `A` checks again, `B` or `Menu` quits.
+The pak starts only on a network named `spooder-drive-` and four hex digits: on another network, the bridge's setup network `spooder-XXXX` included, or on none, it names the network to join; on the bridge's network without a 192.168.4.x address, it renews its address once first. The start screen shows the check, then what to do: `A` checks again, `X` opens the [settings](#settings), `B` or `Menu` quits.
 
-![The start screen: the join message naming the network the TrimUI is on, with the A RETRY and B QUIT keys](images/handheld-join.png)
+![The start screen: the join message naming the network the TrimUI is on, with the A RETRY, X SETTINGS and B QUIT keys](images/handheld-join.png)
+
+When the check passes, the start screen shows the ready state, naming the bridge's network (off the device, the address it drives): `A` drives, `X` opens the settings, `B` or `Menu` quits. Nothing is sent until `A`, and the ready state holds nothing open (no socket, WiFi power saving as it was), so it can wait as long as you like. `A` runs the check again first: if the TrimUI has moved to a network that is not a bridge's, the join message shows; if it has moved to another bridge's network, the ready state names that network and waits for another `A`, so a second robot is never driven without a press made while its name shows. The `A` that starts driving does nothing in the mapping until it is released. Only presses act on the start and settings screens: a button still held when one appears does nothing until pressed again.
+
+![The ready state: on spooder-drive-1a2b, nothing sent until A, with the A DRIVE, X SETTINGS and B QUIT keys](images/handheld-ready.png)
 
 While it drives, it checks the network once a second: if NextUI's WiFi moves the TrimUI to another network, the pak sends nothing (the robot sleeps, as when the handheld goes out of range), the header's link chip reads `OFF NETWORK` and the robot panel (on the driving view, its title) names the network to rejoin. Back on that network, it sends again with Sleep requested; press `Y` to stand again. Another bridge's network counts as another network: restart the pak to drive that robot. The controls are in [Controls](controls.md#trimui-handheld).
 
@@ -52,7 +57,7 @@ The pak plays short generated tones, at about -12 dBFS, so the driver hears what
 | Gesture accepted (telemetry reports it playing) | a short high blip |
 | Leaving (Menu or Power) | a falling three-tone |
 
-One event sounds at most once a second, and a safety tone cuts a confirmation short. The device's volume buttons set the level. `Select` + `B` switches the sound off (a `SOUND OFF` chip shows in the header) and on again; the choice is kept in the pak's folder as the file `sound-off`. Whether NextUI's mute silences the pak has not been checked on the device yet; `Select` + `B` always does. Without an audio device the pak drives silently.
+One event sounds at most once a second, and a safety tone cuts a confirmation short. The device's volume buttons set the level. `Select` + `B` while driving, or the sound row of the [settings](#settings), switches the sound off (a `SOUND OFF` chip shows in the header) and on again; both switch the same choice, kept in the pak's folder as the file `sound-off`. Whether NextUI's mute silences the pak has not been checked on the device yet; `Select` + `B` always does. Without an audio device the pak drives silently.
 
 ## Gestures
 
@@ -67,6 +72,43 @@ While `L2` is held beyond half travel, on either page, the gesture overlay cover
 
 Which gestures have a script, and the tiles' animations, come from `test/golden/gestures.txt`, which a host test writes from the robot's gesture player and keeps in step with it; the pak embeds a table generated from it (see [desktop/CLAUDE.md](../desktop/CLAUDE.md)).
 
+## Settings
+
+`X` on the start screen (the ready state or the join message) opens the settings screen; it cannot be opened while driving. The D-pad up and down select a row, `A` switches it, `B` returns to the start screen as it was, and `Menu` quits.
+
+![The settings screen: logging on (selected), the sound on, and 3 logs of 4.5 MB to delete, the log folder below, with the select, A SWITCH, B BACK and MENU QUIT keys](images/handheld-settings.png)
+
+- **Logging**: whether runs are recorded as [session logs](#session-logs). On unless switched off; kept as the file `logging-off` in the pak's folder.
+- **Sound**: the same choice `Select` + `B` switches while driving.
+- **Delete logs**: the count and total size of the handheld's logs. `A` asks to confirm, and a second `A` within 3 s deletes them; `B`, moving the selection or 3 s without the second `A` cancels. It deletes only the `handheld-NNNNNN.splog` files, leaving everything else in the folder (a bridge's logs and the session counter among them), so log numbers never restart.
+
+A switched setting is kept at once, for this run and the next. Both settings live in the pak's folder, so installing a new `Spooder.pak` (which replaces that folder) turns logging and the sound back on. A setting the pak cannot save shows why at the bottom of the screen.
+
+## Session logs
+
+While logging is on, each run the pak drives is recorded in its own file on the SD card: `Spooder/logs/handheld-NNNNNN.splog` at the card's root (`$SDCARD_PATH`, or `/mnt/SDCARD` when NextUI does not set it), numbered by a session counter (kept in `Spooder/logs/counter`) because the TrimUI's clock may be unset. The log holds, each with its receive or send time, every robot frame the pak accepts as received, every command frame it sends, the link quality once a second (counts, frames per type, the signal and whether `wlan0` is on the bridge's network), and its events: a leave started and ended, a resume, the network lost and regained, a gesture accepted or refused, records dropped and the log's clean end. It takes about 25 MB an hour.
+
+Records are written in blocks and synced every 2 s, so a handheld that loses power loses at most the last 2 s while the card keeps up. Before a suspend the log is synced, and it continues after the resume; before a power-off and on every exit through the pak it is ended and closed. The pak waits for the card at most 1 s each time: a sync still pending then is logged as timed out after the resume, and a log whose close did not complete may end without its end, reading as cut off. Sending never waits for the card: records the card cannot take in time are dropped, counted and logged. A full or failing card stops the log for the run and driving goes on; with less than 64 MB free at the start, the pak drives without a log.
+
+While a log is recorded, a `LOG` chip shows in the drive screen's header, its dot muted while the file is made and green once recording. When a problem stops the log or keeps it from starting, the chip reads `LOG STOPPED` and the reason. With logging off there is no chip.
+
+![The panels page while recording: the LOG chip with a green dot first among the header's chips](images/handheld-logging.png)
+
+To fetch the logs:
+
+1. Leave the pak and switch the TrimUI off.
+2. Take out the SD card and put it in a computer.
+3. Copy the `.splog` files from `Spooder/logs/`.
+4. Convert each with `spooder-log` (built by `mise run desktop-build` to `build/desktop/spooder-log`):
+
+   ```sh
+   build/desktop/spooder-log handheld-000042.splog
+   ```
+
+   It writes CSV files beside the log (or into `-o <dir>`), one per content (`handheld-000042-telemetry.csv`, `-pose.csv`, `-diagnostics.csv`, `-calibration-report.csv`, `-commands.csv`, `-quality.csv`, `-events.csv` and the like, only those with rows), each row starting with the record's time in seconds, and prints a summary: the writer, the session counter, the wall-clock start when known, the duration, the count of each record kind, skipped records and whether the log ended cleanly or was cut off. It does not overwrite existing files without `-f`. Frame fields are raw protocol integers (millivolts, milliamps, the protocol's angle units), named as in `test/golden/protocol_v5.txt`. A log of another link protocol version is refused with both versions named; convert it with a `spooder-log` built from that version.
+
+Delete them from the card on the settings screen, or from the computer.
+
 ## Leaving
 
 Menu, a short Power press (suspend) and a 2 s Power hold (power off) first request Sleep, and act once two newer telemetry frames in a row report Sleep, output off or the body stopped, or after 3 s. If the pak stops sending without that, the bridge's 150 ms lapse makes the robot sleep. WiFi power saving is turned off while the pak runs and restored however it exits.
@@ -75,6 +117,6 @@ Menu, a short Power press (suspend) and a 2 s Power hold (power off) first reque
 
 ## Without the board
 
-`build/virtual-robot/virtual-robot --wifi-bridge` runs a virtual bridge in WiFi drive on 127.0.0.1:52040, and `mise run handheld-build` gives a desktop build (`build/handheld/amd64/spooder-handheld`) that drives it with `--addr 127.0.0.1:52040`. The handheld's end-to-end tests (`mise run e2e`) drive the same pair.
+`build/virtual-robot/virtual-robot --wifi-bridge` runs a virtual bridge in WiFi drive on 127.0.0.1:52040, and `mise run handheld-build` gives a desktop build (`build/handheld/amd64/spooder-handheld`) that drives it with `--addr 127.0.0.1:52040`. Off the device it logs only with `--log-dir <dir>`, into that directory with the same names and counter. On its start and settings screens a desktop keyboard stands in for the buttons: Enter is `A`, Backspace `B`, `x` `X`, the up and down arrows the D-pad, and Escape quits. The handheld's end-to-end tests (`mise run e2e`) drive the same pair.
 
 Installing, joining and the on-device checks are in the [hardware check](../.claude/skills/spooder-hardware-check/SKILL.md).

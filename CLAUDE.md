@@ -37,7 +37,7 @@ mise run upload-bridge   # flash the bridge over USB-C (BRIDGE_PORT, or the one 
 mise run monitor-bridge  # the bridge's USB-Serial-JTAG console (same port choice)
 mise run test         # host-side Unity tests of core/ (PlatformIO native env), sanitised (ASan, UBSan), after a source-list check; the bridge and robot build checks' tests; and the bridge screen's text-fit check (`test-bridge-screen`, which needs the LovyanGFX submodule)
 mise run lint         # C++ formatting check and clang-tidy on core/; reformat with clang-format -i on the files it names
-mise run desktop-build   # the desktop calibrator -> build/desktop/spooder-calibrator, and the WiFi drive probe -> build/desktop/spooder-wifi-probe
+mise run desktop-build   # the desktop calibrator -> build/desktop/spooder-calibrator, the WiFi drive probe -> build/desktop/spooder-wifi-probe, and the session log converter -> build/desktop/spooder-log
 mise run desktop-run     # build and start it (run from the checkout: it exports there)
 mise run desktop-test    # gofmt, go vet, staticcheck and go test of desktop/
 mise run fuzz           # fuzz the desktop's link decoder, text/frame split and session log reader (--time per target, default 60s)

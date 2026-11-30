@@ -28,7 +28,7 @@ Apply after `telemetry-v5` is merged (design: Sequencing). Settle the open quest
 
 ## 5. Documentation
 
-- [ ] 5.1 Render `docs/images/handheld-*.png` (the ready state, the settings screen, the log chip) with `SPOODER_SCREENSHOTS`; update `docs/handheld.md` (the ready state, the settings screen and that installing a new pak resets its settings, where logs are, fetching them), `docs/development.md` (`spooder-log`), `docs/screenshots.md`, `desktop/CLAUDE.md` (`internal/sessionlog`, `cmd/spooder-log`, `internal/recorder`, `internal/settings`, the tap), `test/CLAUDE.md`, the root `CLAUDE.md` command list (`desktop-build`), the `spooder-hardware-check` skill (the settings screen, fetching and converting logs) and `CHANGELOG.md` under Unreleased. Verify by reading them against the spec deltas.
+- [x] 5.1 Render `docs/images/handheld-*.png` (the ready state, the settings screen, the log chip) with `SPOODER_SCREENSHOTS`; update `docs/handheld.md` (the ready state, the settings screen and that installing a new pak resets its settings, where logs are, fetching them), `docs/development.md` (`spooder-log`), `docs/screenshots.md`, `desktop/CLAUDE.md` (`internal/sessionlog`, `cmd/spooder-log`, `internal/recorder`, `internal/settings`, the tap), `test/CLAUDE.md`, the root `CLAUDE.md` command list (`desktop-build`), the `spooder-hardware-check` skill (the settings screen, fetching and converting logs) and `CHANGELOG.md` under Unreleased. Verify by reading them against the spec deltas.
 
 ## 6. Gates
 
