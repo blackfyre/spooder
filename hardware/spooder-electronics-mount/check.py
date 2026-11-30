@@ -132,6 +132,22 @@ PLACE_VOLUME = 0.001
 # "Named measurements".
 MEASUREMENTS_GROUP = "measurements"
 MEASUREMENT_STATUSES = ("measured", "nominal", "reference")
+# What reads a measurement (its entry's `read_by`): the design's features,
+# check.py, nothing ("reference-only"), or the task that will read it once
+# its part or check exists ("planned: task N.N, ..."). Source: tasks.md,
+# task 2.1; design.md, "Measurements and reference data (task group 2)".
+READ_BY_FORMS = ("mount.json: ", "check.py: ", "reference-only", "planned: task ")
+TASK_ID = r"\d+\.\d+[a-z]?"
+PLANNED_RE = re.compile(rf"^planned: task {TASK_ID}\b")
+# The change's task list, whose ticked tasks a planned reader may not name
+# (tasks.md, task 2.1). Once the change is archived, no planned reader may
+# remain.
+TASKS_MD = ROOT / "openspec" / "changes" / "electronics-mount-v2" / "tasks.md"
+# Each WAGO 221-420 is one potential (all ten clamps common), so each block
+# carries one polarity, declared here by its held body's name for the route
+# checks (task 4.3a). Source: design.md, "Power chain details".
+SPLITTER_PREFIX = "held/wago-221-420"
+SPLITTER_POLARITY = {"held/wago-221-420-plus": "+", "held/wago-221-420-minus": "-"}
 
 ROLE_PREFIXES = ("held/", "zone/", "terminal/")
 # The names MitCad gives a STEP solid of a body placed by a `move` feature
@@ -924,13 +940,29 @@ def check_deck_inserts(design: Design) -> list[str]:
     return deck_insert_failures("deck", decks[0].mesh, insert_positions(p))
 
 
-def readme_measured_names(readme: str) -> set[str]:
-    """The names in the first column of the README's "Measure before
-    printing" table."""
+# The table's columns after the name: Value, Status, Source, Read by,
+# Measured. Source: the README's "Measure before printing".
+README_MEASURED = 4
+
+
+def readme_table(readme: str) -> dict[str, tuple[str, str | None]]:
+    """The README's "Measure before printing" table: each row's name (first
+    column), its value (second column, backticks stripped) and its Measured
+    column's record (None for "not yet", empty or no such column)."""
     found = re.search(r"^## Measure before printing\n(.*?)(?=^## |\Z)", readme, re.M | re.S)
     if not found:
-        return set()
-    return set(re.findall(r"^\|\s*`([A-Z0-9_]+)`\s*\|", found.group(1), re.M))
+        return {}
+    rows = {}
+    for line in found.group(1).splitlines():
+        row = re.match(r"^\|\s*`([A-Z0-9_]+)`\s*\|(.*)\|\s*$", line)
+        if not row:
+            continue
+        cells = [c.strip() for c in row.group(2).split("|")]
+        measured = None
+        if len(cells) > README_MEASURED and cells[README_MEASURED] not in ("", "not yet"):
+            measured = cells[README_MEASURED]
+        rows[row.group(1)] = (cells[0].strip("`").strip(), measured)
+    return rows
 
 
 UNIT_TO_MODEL = {"mm": 1.0, "deg": math.pi / 180, "": 1.0}
@@ -939,9 +971,11 @@ UNIT_TO_MODEL = {"mm": 1.0, "deg": math.pi / 180, "": 1.0}
 def measurement_failures(parameters: dict[str, dict], measurements: dict[str, dict], readme: str) -> list[str]:
     """Each measurement equals the design's parameter of its name; each
     parameter in the measurements group has an entry; each entry has a
-    source and a status; each nominal one is in the README's table."""
+    source, a status and a reader (`read_by`); each nominal or measured one
+    is in the README's table, and each value in that table equals the
+    design's parameter."""
     failures = []
-    listed = readme_measured_names(readme)
+    listed = readme_table(readme)
     for name, entry in sorted(measurements.items()):
         unit = entry.get("unit", "")
         if unit not in UNIT_TO_MODEL:
@@ -951,8 +985,13 @@ def measurement_failures(parameters: dict[str, dict], measurements: dict[str, di
             failures.append(f"{name}: no source")
         if entry.get("status") not in MEASUREMENT_STATUSES:
             failures.append(f"{name}: status {entry.get('status')!r} is none of {', '.join(MEASUREMENT_STATUSES)}")
-        if entry.get("status") == "nominal" and name not in listed:
-            failures.append(f"{name}: nominal, but not in the README's \"Measure before printing\" table")
+        if entry.get("status") in ("nominal", "measured") and name not in listed:
+            failures.append(f"{name}: {entry['status']}, but not in the README's \"Measure before printing\" table")
+        read_by = str(entry.get("read_by", ""))
+        if (not read_by.startswith(READ_BY_FORMS) or read_by.rstrip() in ("mount.json:", "check.py:")
+                or (read_by.startswith("planned:") and not PLANNED_RE.match(read_by))):
+            failures.append(f"{name}: read_by {entry.get('read_by')!r} names no reader: it starts with one of "
+                            f"{', '.join(repr(f) for f in READ_BY_FORMS)}")
         param = parameters.get(name)
         if param is None:
             failures.append(f"{name}: in measurements.json ({entry.get('value')} {unit}) but no parameter of the "
@@ -963,6 +1002,24 @@ def measurement_failures(parameters: dict[str, dict], measurements: dict[str, di
             have = param["value"] / UNIT_TO_MODEL[unit]
             failures.append(f"{name}: the design's parameter is {have:g} {unit}, measurements.json says "
                             f"{entry['value']:g} {unit}")
+        if name in listed:
+            have = param["value"] / UNIT_TO_MODEL[unit]
+            value, measured = listed[name]
+            try:
+                same = math.isclose(float(value), have, rel_tol=1e-9, abs_tol=1e-9)
+            except ValueError:
+                same = False
+            if not same:
+                failures.append(f"{name}: the design's parameter is {have:g} {unit}, the README's table's "
+                                f"value is {value!r}")
+            # The Measured column is the record of the reading, its method and
+            # date. A reading that confirms a reference or drawing value
+            # within its task's tolerance is recorded there while the value
+            # stays (tasks 2.3, 2.4a), so it is not compared; but a value
+            # whose status is measured must have its record.
+            if entry.get("status") == "measured" and measured is None:
+                failures.append(f"{name}: status measured, but the README's table records no measurement "
+                                f"(value, method and date)")
     for name, param in sorted(parameters.items()):
         if param.get("group") == MEASUREMENTS_GROUP and name not in measurements:
             failures.append(f"{name}: a parameter of the '{MEASUREMENTS_GROUP}' group ({param.get('text')}) "
@@ -970,8 +1027,35 @@ def measurement_failures(parameters: dict[str, dict], measurements: dict[str, di
     return failures
 
 
+def planned_failures(measurements: dict[str, dict], tasks: str | None) -> list[str]:
+    """A planned reader names only tasks still open in the change's task list
+    (`tasks` its text); with no task list (the change archived), none may
+    remain."""
+    done = set(re.findall(rf"^- \[x\] ({TASK_ID}) ", tasks or "", re.M))
+    failures = []
+    for name, entry in sorted(measurements.items()):
+        read_by = str(entry.get("read_by", ""))
+        if not read_by.startswith("planned:"):
+            continue
+        if tasks is None:
+            failures.append(f"{name}: read_by {read_by!r}, but the change is archived: name its reader")
+            continue
+        # The readers are the tasks named before the first comma.
+        landed = [t for t in re.findall(rf"task ({TASK_ID})\b", read_by.split(",")[0]) if t in done]
+        if landed:
+            failures.append(f"{name}: read_by {read_by!r}, but task {', '.join(landed)} is done: name its reader")
+    return failures
+
+
+def splitter_failures(held_names) -> list[str]:
+    """Each WAGO 221-420 held body has a declared polarity."""
+    return [f"{name}: a WAGO 221-420 with no polarity in SPLITTER_POLARITY "
+            f"(one of {', '.join(sorted(SPLITTER_POLARITY))})"
+            for name in sorted(held_names) if name.startswith(SPLITTER_PREFIX) and name not in SPLITTER_POLARITY]
+
+
 def run_checks(design: Design, measurements: dict, readme: str) -> list[str]:
-    failures = check_features(design) + check_parts(design)
+    failures = check_features(design) + check_parts(design) + splitter_failures(design.held)
     if any(p.mesh is None for p in design.parts):
         return failures
     failures += measurement_failures(design.parameters, measurements, readme)
@@ -1255,6 +1339,7 @@ def build(write: bool, checks: Path = HERE / "checks.json") -> int:
         design = read_design(mitcad, design_path, GATE / "meshes")
         measurements = json.loads((HERE / "measurements.json").read_text())
         failures += run_checks(design, measurements, (HERE / "README.md").read_text())
+        failures += planned_failures(measurements, TASKS_MD.read_text() if TASKS_MD.exists() else None)
         if failures:
             return report(failures)
         stage = GATE / "stage"
@@ -1359,7 +1444,10 @@ MOUNT_MEASUREMENTS = json.loads((HERE / "measurements.json").read_text())
 
 
 def failures_of(name: str) -> list[str]:
-    return run_checks(Built.get(name), MOUNT_MEASUREMENTS, "")
+    # A test design carries only the measurements its checks read (the
+    # frame's), so it is checked against those entries alone.
+    design = Built.get(name)
+    return run_checks(design, {k: v for k, v in MOUNT_MEASUREMENTS.items() if k in design.parameters}, "")
 
 
 class TestBadDesigns(unittest.TestCase):
@@ -1540,13 +1628,67 @@ class TestUnits(unittest.TestCase):
         params = {"A": {"value": 2.0, "group": "measurements", "text": "2 mm"},
                   "B": {"value": 1.0, "group": "measurements", "text": "1 mm"},
                   "C": {"value": 5.0, "text": "5 mm"}}
-        m = {"A": {"value": 2.0, "unit": "mm", "status": "nominal", "source": "s"},
-             "D": {"value": 1.0, "unit": "mm", "status": "measured", "source": "s"}}
-        found = measurement_failures(params, m, "## Measure before printing\n\n| `A` | 2 |\n")
+        m = {"A": {"value": 2.0, "unit": "mm", "status": "nominal", "source": "s", "read_by": "check.py: x"},
+             "D": {"value": 1.0, "unit": "mm", "status": "measured", "source": "s", "read_by": "reference-only"}}
+        found = measurement_failures(params, m, "## Measure before printing\n\n| `A` | 2 |\n| `D` | 1 |\n")
         self.assertEqual(found, ["D: in measurements.json (1.0 mm) but no parameter of the design has the name",
                                  "B: a parameter of the 'measurements' group (1 mm) with no entry in measurements.json"])
         found = measurement_failures(params, m, "## Other\n\n| `A` | 2 |\n")
         self.assertIn("A: nominal, but not in the README's \"Measure before printing\" table", found)
+        self.assertIn("D: measured, but not in the README's \"Measure before printing\" table", found)
+
+    def test_measurement_without_reader_fails(self):
+        params = {"A": {"value": 2.0, "group": "measurements", "text": "2 mm"}}
+        table = "## Measure before printing\n\n| `A` | 2 |\n"
+        for read_by in ("planned: task 3.1, the held box", "mount.json: the deck", "check.py: the fit check",
+                        "reference-only"):
+            m = {"A": {"value": 2.0, "unit": "mm", "status": "nominal", "source": "s", "read_by": read_by}}
+            self.assertEqual(measurement_failures(params, m, table), [], read_by)
+        for read_by in (None, "", "later", "check.py:", "planned: soon", "planned: task ", "planned: task someday"):
+            m = {"A": {"value": 2.0, "unit": "mm", "status": "nominal", "source": "s"}}
+            if read_by is not None:
+                m["A"]["read_by"] = read_by
+            found = measurement_failures(params, m, table)
+            self.assertEqual(len(found), 1, (read_by, found))
+            self.assertTrue(found[0].startswith(f"A: read_by {read_by!r} names no reader"), found)
+
+    def test_readme_value_differs_from_parameter_fails(self):
+        params = {"A": {"value": 2.0, "group": "measurements", "text": "2 mm"}}
+        m = {"A": {"value": 2.0, "unit": "mm", "status": "nominal", "source": "s", "read_by": "reference-only"}}
+        self.assertEqual(measurement_failures(params, m, "## Measure before printing\n\n| `A` | `2.0` | x |\n"), [])
+        found = measurement_failures(params, m, "## Measure before printing\n\n| `A` | 2.5 | x |\n")
+        self.assertEqual(found, ["A: the design's parameter is 2 mm, the README's table's value is '2.5'"])
+        found = measurement_failures(params, m, "## Measure before printing\n\n| `A` | about 2 | x |\n")
+        self.assertEqual(found, ["A: the design's parameter is 2 mm, the README's table's value is 'about 2'"])
+        # The Measured column records the reading: a confirmation within
+        # tolerance may differ from a kept value; a measured entry needs it.
+        row = "## Measure before printing\n\n| `A` | 2 | nominal | s | r | `2.05` (calipers, 2026-12-02) |\n"
+        self.assertEqual(measurement_failures(params, m, row), [])
+        not_yet = "## Measure before printing\n\n| `A` | 2 | measured | s | r | not yet |\n"
+        self.assertEqual(measurement_failures(params, m, not_yet), [])
+        m["A"]["status"] = "measured"
+        self.assertEqual(measurement_failures(params, m, row), [])
+        self.assertEqual(measurement_failures(params, m, not_yet),
+                         ["A: status measured, but the README's table records no measurement (value, method and date)"])
+
+    def test_planned_reader_of_a_done_task_fails(self):
+        m = {"A": {"read_by": "planned: task 3.1 and task 4.3a, the box"}, "B": {"read_by": "check.py: x"},
+             "C": {"read_by": "planned: task 5.2, the holder (task 3.1 measures it)"}}
+        tasks = "## 3. Layout\n\n- [x] 3.1 Build the study.\n- [ ] 4.3a Splitter checks.\n- [ ] 5.2 Holder.\n"
+        self.assertEqual(planned_failures(m, tasks),
+                         ["A: read_by 'planned: task 3.1 and task 4.3a, the box', but task 3.1 is done: name its reader"])
+        self.assertEqual(planned_failures(m, tasks.replace("[x] 3.1", "[ ] 3.1")), [])
+        found = planned_failures(m, None)
+        self.assertEqual([f.split(":")[0] for f in found], ["A", "C"])
+        self.assertTrue(all("the change is archived" in f for f in found), found)
+
+    def test_splitter_without_polarity_fails(self):
+        self.assertEqual(splitter_failures(["held/wago-221-420-plus", "held/wago-221-420-minus", "held/board"]), [])
+        for bad in ("held/wago-221-420-spare", "held/wago-221-420", "held/wago-221-420plus"):
+            found = splitter_failures(["held/wago-221-420-plus", bad])
+            self.assertEqual(len(found), 1, found)
+            self.assertTrue(found[0].startswith(f"{bad}: a WAGO 221-420 with no polarity"), found)
+        self.assertEqual(sorted(SPLITTER_POLARITY.values()), ["+", "-"])
 
     def test_keep_clear_edge_between_inside_vertices_fails(self):
         p = {"KEEP_CLEAR_R": 78.8, "KEEP_CLEAR_TAB_X": 24.0, "KEEP_CLEAR_TAB_Y": 79.0, "FRAME_FLOOR_Z": 20.0}
@@ -1581,6 +1723,8 @@ class TestUnits(unittest.TestCase):
                                       for k, v in MOUNT_MEASUREMENTS.items()},
                                      MOUNT_MEASUREMENTS, (HERE / "README.md").read_text())
         self.assertEqual(found, [])
+        tasks = TASKS_MD.read_text() if TASKS_MD.exists() else None
+        self.assertEqual(planned_failures(MOUNT_MEASUREMENTS, tasks), [])
 
 
 class TestGate(unittest.TestCase):
