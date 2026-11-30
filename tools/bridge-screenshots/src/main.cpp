@@ -370,6 +370,27 @@ static int runCheck()
     in.telemetry.faults = bit;
     checkPage(r, in, Page::Drive, "one fault");
   }
+  // The battery: the warning alone and beside the e-stop with every other
+  // fault (the fault itself is among every fault bit above), and battery
+  // protection off on the widest sensor line.
+  for (uint16_t faults : {(uint16_t)0, (uint16_t)(0xFFFF & ~protection::LOW_BATTERY)})
+  {
+    status_screen::Inputs in = healthy();
+    in.emergencyStop = faults != 0;
+    in.telemetry.faults = faults;
+    in.telemetry.flags = (uint8_t)(protocol::TELEMETRY_BATTERY_LOW | protocol::TELEMETRY_SOURCE_CONFLICT |
+                                   protocol::TELEMETRY_SIMULATED);
+    checkAllPages(r, in, "battery warning");
+  }
+  {
+    status_screen::Inputs in = healthy();
+    in.telemetry.sensorsAvailable = protocol::SENSOR_TOF | protocol::SENSOR_ATTITUDE;
+    in.telemetry.batteryMv = 0;
+    in.telemetry.tofMm = 65535;
+    in.telemetry.pitchCentideg = -32768;
+    in.telemetry.rollCentideg = -32768;
+    checkPage(r, in, Page::Drive, "battery protection off");
+  }
 
   // The values: voltage and current with every digit in every place (as
   // milli-units, up to the 16-bit limit), against each band, with held
