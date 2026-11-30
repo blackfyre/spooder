@@ -531,7 +531,7 @@
    "items": [
     "Pinned at 97d2534; the tick is shared with the virtual robot",
     "Order each tick: input, protection, supervisor, calibration, body, output, LEDs, telemetry",
-    "Telemetry, pose and diagnostics at 10 Hz on both links; protocol v4",
+    "Telemetry, pose and diagnostics at 25 Hz on both links; protocol v5",
     "Guarded calibration sets reach the table only in Calibrate with output allowed"
    ]
   },

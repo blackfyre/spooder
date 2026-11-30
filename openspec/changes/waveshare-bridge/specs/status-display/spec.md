@@ -79,11 +79,17 @@ The status screen SHALL have three pages, in order: drive, power and link. It SH
 - **THEN** the page does not change
 
 ### Requirement: Link page
-The link page SHALL show, while the link is up: the frames the robot's decoder accepted and rejected per second on the bridge link, the frames the bridge's decoder accepted and rejected per second, the age of the newest telemetry, and which source the robot follows (the bridge, the USB link in control, or a conflict). It SHALL also show the WiFi drive network name and password, and the handheld's state as on the drive page, whether or not the link is up. The rates SHALL be computed over about one second.
+The link page SHALL show, while the link is up:
+- the frames the robot's decoder accepted and rejected per second on the bridge link;
+- the frames the bridge's decoder accepted and rejected per second;
+- the age of the newest telemetry;
+- which source the robot follows: the bridge, the USB link in control, or a conflict.
+
+It SHALL also show the WiFi drive network name and password, and the handheld's state as on the drive page, whether or not the link is up. The rates SHALL be computed over about one second.
 
 #### Scenario: Healthy link
-- **WHEN** the robot accepts every command frame and sends telemetry, pose and diagnostics on the bridge link, each frame type at the protocol's telemetry rate
-- **THEN** the link page shows about 50 frames per second accepted by the robot and, accepted by the bridge, about three times the telemetry rate (30 at 10 Hz, 75 at 25 Hz), none rejected
+- **WHEN** the robot accepts every command frame and sends telemetry, pose and diagnostics at 25 Hz each on the bridge link
+- **THEN** the link page shows about 50 frames per second accepted by the robot and about 75 accepted by the bridge, none rejected
 
 #### Scenario: Joining WiFi drive
 - **WHEN** no handheld has joined
