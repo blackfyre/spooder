@@ -1,6 +1,6 @@
 # Spooder documentation
 
-- [Getting started](getting-started.md): the toolchains, trying it without hardware, flashing the boards, bench simulation and wiring the link.
+- [Getting started](getting-started.md): the toolchains, trying it without hardware, flashing the boards, bench simulation, battery protection and wiring the link.
 - [Bill of materials](bom.md): the electronics, the power train, the controllers, and the printed parts with their hardware.
 - [Wiring](wiring.md): the power and signal diagrams, the bridge link, the J6 header and the servo outputs.
 - [Assembly guide](assembly/index.html): an interactive page that builds one leg, the body, fits the legs and wires the electronics, step by step, drawn from the CAD sources (`mise run assembly-page`).

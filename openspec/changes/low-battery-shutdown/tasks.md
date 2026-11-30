@@ -30,7 +30,7 @@ Prerequisite: `telemetry-v5` is implemented (battery reading, divider configurat
 
 ## 6. Documentation
 
-- [ ] 6.1 Update `core/CLAUDE.md` (`protection/battery_guard`, `LOW_BATTERY`), `firmware/servo2040/CLAUDE.md` (the battery limits), `tools/CLAUDE.md` (the battery command), `desktop/CLAUDE.md`, the `spooder-firmware-shape` skill (the protection layer, fault bit 7, flag bit 7), the `spooder-hardware-check` skill (exercising the warning and the shutdown on the bench with an adjustable supply at the inlet, and what to do when the robot says unplug), the user documentation in `docs/` (the warning, the shutdown, unplugging the pack), and `CHANGELOG.md` under Unreleased. Verify `mise run lint` passes and `grep -rn "until battery sensing exists" firmware docs` finds nothing stale.
+- [x] 6.1 Update `core/CLAUDE.md` (`protection/battery_guard`, `LOW_BATTERY`), `firmware/servo2040/CLAUDE.md` (the battery limits), `tools/CLAUDE.md` (the battery command), `desktop/CLAUDE.md`, the `spooder-firmware-shape` skill (the protection layer, fault bit 7, flag bit 7), the `spooder-hardware-check` skill (exercising the warning and the shutdown on the bench with an adjustable supply at the inlet, and what to do when the robot says unplug), the user documentation in `docs/` (the warning, the shutdown, unplugging the pack), and `CHANGELOG.md` under Unreleased. Verify `mise run lint` passes and `grep -rn "until battery sensing exists" firmware docs` finds nothing stale.
 
 ## 7. Hardware confirmation
 

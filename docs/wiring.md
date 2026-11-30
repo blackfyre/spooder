@@ -54,9 +54,9 @@ flowchart LR
 
 - **Servo current** flows pack → XT60 → fuse → SZBK07 → screw terminals → servos. The pack's negative reaches the board only through the SZBK07 and the screw terminals, so servo current never returns through the thin logic wires.
 - **One ground point:** the LM2596's input and output negatives, the bridge's GND (J8) and the divider's ground all go to J6 logic GND. The fans' negatives go to the LM2596's OUT−.
-- **Battery sense:** 107 kΩ from the fused pack to J6 pin 8 (A2, GPIO28), 33.2 kΩ and 100 nF from pin 8 to pin 16 (GND), the resistors 0.1 %. A full 2S pack reads as about 1.99 V. The firmware reads it once `power_limits.h` configures it ([Getting started](getting-started.md)); telemetry then reports the pack voltage.
+- **Battery sense:** 107 kΩ from the fused pack to J6 pin 8 (A2, GPIO28), 33.2 kΩ and 100 nF from pin 8 to pin 16 (GND), the resistors 0.1 %. A full 2S pack reads as about 1.99 V. The firmware reads it once `power_limits.h` configures it ([Getting started](getting-started.md)); telemetry then reports the pack voltage and [battery protection](getting-started.md#battery-protection) watches it.
 - **The fans** take 5 V from the LM2596's output pads, before the diode, so their current does not pass through it.
-- **Near an empty pack** (about 6.4 V), the LM2596's output sags to about 4.9 V and J6 pin 17 to about 4.6 V. Power protection watches the servo rail, not the pack, and the battery voltage is only reported, so stop and charge before the pack gets that low.
+- **Near an empty pack** (about 6.4 V), the LM2596's output sags to about 4.9 V and J6 pin 17 to about 4.6 V. Power protection watches the servo rail, not the pack. With the battery divider configured, battery protection sits the robot down at 7.00 V and tells you to unplug the pack, before it gets that low; without it, stop and charge before the pack gets that low.
 
 ## Signals
 
