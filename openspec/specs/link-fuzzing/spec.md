@@ -6,7 +6,7 @@ Fuzz testing of the host-side parsers that read the robot's USB byte stream, so 
 ## Requirements
 
 ### Requirement: Fuzzed frame decoder
-The host's link frame decoder SHALL have a fuzz test seeded with every frame in `test/golden/protocol_v3.txt`. For any input byte sequence, fed one byte at a time with the decoder polled after each byte and idled at the end, the test SHALL check that:
+The host's link frame decoder SHALL have a fuzz test seeded with every frame in `test/golden/protocol_v4.txt`. For any input byte sequence, fed one byte at a time with the decoder polled after each byte and idled at the end, the test SHALL check that:
 - the decoder does not panic;
 - the decoder never holds more than one maximum-size frame of undecided bytes;
 - every input byte is accounted for exactly once and in order, either inside an accepted frame or as a discarded byte;

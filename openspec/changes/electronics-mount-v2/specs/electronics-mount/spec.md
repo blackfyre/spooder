@@ -132,9 +132,13 @@ The cover and the power panel SHALL each be produced as a multi-part print file,
 - the bumpers orange;
 - the deck and the small inside parts black.
 
-#### Scenario: Multi-colour parts
-- **WHEN** the cover's or the power panel's print file is opened in the slicer
-- **THEN** it holds the body and the inlays as separate parts that the slicer can assign to different filaments, with the inlays flush with the outer face
+#### Scenario: Multi-colour cover
+- **WHEN** the cover's print file is opened in the slicer
+- **THEN** it holds the body and the inlays as separate parts that the slicer can assign to different filaments, with the inlays flush with the lid's outer face
+
+#### Scenario: Multi-colour power panel
+- **WHEN** the power panel's print file is opened in the slicer
+- **THEN** it holds the body and the inlays as separate parts that the slicer can assign to different filaments, with the inlays flush with its outer face
 
 ### Requirement: Sensor provisions
 The mount SHALL reserve:

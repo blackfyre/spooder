@@ -67,9 +67,9 @@ When a command frame signals emergency stop, the robot SHALL inhibit servo outpu
 ### Requirement: Telemetry frames
 The robot SHALL send a telemetry frame at least every 100 ms. It SHALL contain:
 - body mode and gait;
-- whether servo output is on;
+- whether servo output is on (in bench simulation, the modelled output, with the simulation flag set);
 - latched faults;
-- supply voltage and current;
+- supply voltage and current (in bench simulation, the modelled readings);
 - link statistics (valid and discarded frames received);
 - reserved fields for sensor readings, each marked as unavailable until a sensor fills it.
 
@@ -77,9 +77,47 @@ The robot SHALL send a telemetry frame at least every 100 ms. It SHALL contain:
 - **WHEN** an overcurrent fault latches on the robot
 - **THEN** the next telemetry frame reports the overcurrent fault and the measured current
 
+#### Scenario: Telemetry in bench simulation
+- **WHEN** the robot walks in bench simulation
+- **THEN** each telemetry frame sets the simulation flag and reports the modelled output as on and the modelled voltage and current
+
 ### Requirement: Physical link
 The link SHALL be a 3.3 V UART at 8 data bits, no parity and 1 stop bit, at a fixed baud rate shared by both firmwares. On the robot it SHALL use UART1 on GPIO20 (TX) and GPIO21 (RX), with the RX pull-up enabled. On the bridge it SHALL use GPIO27 (TX) and GPIO26 (RX). The two boards SHALL share a ground through the robot's logic ground.
 
 #### Scenario: Bridge unplugged
 - **WHEN** the bridge is disconnected from the robot
 - **THEN** the robot's RX line idles high, no frames are accepted, and the robot goes to Sleep after 1 second
+
+### Requirement: Gesture requests
+Command frames SHALL carry a gesture id and a gesture-request counter, and telemetry SHALL report the gesture being played. Each change of the counter with a gesture id SHALL be one request; an unchanged counter SHALL request nothing, so that a held button or a lost frame neither repeats nor loses a request. After a link gap, the first frame SHALL only set the counter's baseline. The link protocol version SHALL become 3.
+
+#### Scenario: Held button plays once
+- **WHEN** the bridge sends the same gesture id and counter in consecutive frames
+- **THEN** the robot plays the gesture once
+
+#### Scenario: Version mismatch fails safe
+- **WHEN** one board speaks protocol 2 and the other protocol 3
+- **THEN** each side discards the other's frames and the robot sleeps
+
+### Requirement: Body run state in telemetry
+Every telemetry frame, on both links, SHALL carry a body-stopped flag (bit 6 of the telemetry flags), set while the robot's body is not running and clear while it runs. The body is not running from power-up until it first starts, and from the tick a fault that inhibits servo output stops it until it restarts through the boot sequence. While the flag is set, the reported body mode and gait are the body's last ones and SHALL NOT be taken as live, and the reported gesture SHALL be none. A fault that only forces Sleep SHALL leave the flag clear, since the body keeps running. The flag SHALL NOT change the telemetry frame's layout. Link protocol version 4 SHALL be the first version with the flag; every frame SHALL carry version 4, and a receiver SHALL discard frames of any other version, so a robot and a front-end of different versions fail safe as a lost link. Where another requirement names version 3 as the version that frames carry or keep (the handheld's command datagrams and the bridge's acceptance of them in WiFi drive, and bench simulation's unchanged version), version 4 SHALL apply in its place. Requirements that promise interoperation between builds of version 3 (of diagnostics and pose frames and of the telemetry's reserved bytes between older and newer builds) SHALL hold among builds of version 4 alike; a build of version 4 and one of version 3 SHALL NOT interoperate.
+
+#### Scenario: Before the first start
+- **WHEN** the robot has powered up and no request has started the body yet
+- **THEN** every telemetry frame sets the body-stopped flag
+
+#### Scenario: Fault stops the body
+- **WHEN** the body is walking and an emergency stop inhibits servo output
+- **THEN** the next telemetry frame, on both links, sets the body-stopped flag, reports no gesture and still reports Walk and the last gait, and the flag stays set after the fault is cleared while no new mode request has been made
+
+#### Scenario: Restart clears the flag
+- **WHEN** a stopped body restarts after the fault is cleared and a new mode request is made
+- **THEN** the first telemetry frame after the restart has the body-stopped flag clear
+
+#### Scenario: Sleep-only fault
+- **WHEN** a fault that only forces Sleep latches while servo output stays allowed
+- **THEN** telemetry keeps the body-stopped flag clear and reports the body's Sleep transition
+
+#### Scenario: Mismatched versions
+- **WHEN** a robot with protocol version 4 is connected to a bridge with protocol version 3
+- **THEN** each side discards the other's frames, the bridge shows the link as lost, and the robot goes to Sleep after 1 second

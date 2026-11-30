@@ -122,3 +122,10 @@ The bridge SHALL rumble the connected gamepad when a protection fault newly latc
 #### Scenario: Refused gesture
 - **WHEN** a gesture is requested while the robot walks
 - **THEN** the gamepad gives a light tap about 0.6 s later
+
+### Requirement: Gesture layer
+While L2 is held, the bridge SHALL map `a`, `b`, `x`, `y` and R2 to gesture requests (say hi, wiggle, dance, attack and ball, in that order), one request per press, and SHALL suppress those buttons' normal functions. Releasing L2 SHALL restore them.
+
+#### Scenario: Wiggle on the layer
+- **WHEN** L2 is held and `b` is pressed
+- **THEN** one wiggle request is sent and the stick mode is not toggled

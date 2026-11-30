@@ -11,7 +11,7 @@ The robot SHALL report its pose in a link protocol frame that carries, for each 
 - the servo angle, the commanded angle plus the calibration offset in use, before the pulse conversion limits it to 0–180°;
 - the pulse width last set for the joint's output, or 0 if the output has not been set since power-up.
 
-Angles SHALL be in hundredths of a degree. The frame SHALL also state whether servo output is on.
+Angles SHALL be in hundredths of a degree. The frame SHALL also state whether servo output is on. In bench simulation, the pulse widths and the output state SHALL be the servo model's.
 
 #### Scenario: Calibration pose
 - **WHEN** every leg holds the calibration pose with the default offsets
@@ -21,23 +21,16 @@ Angles SHALL be in hundredths of a degree. The frame SHALL also state whether se
 - **WHEN** the body has folded the legs in Sleep and servo output is off
 - **THEN** the pose frame reports output off, with the last pulses that were set
 
-### Requirement: Pose frame on USB only
-The robot SHALL send the pose frame on its USB link only, about ten times per second, whole or not at all, under the same rules as other USB frames. It SHALL NOT send pose frames on the bridge link.
-
-#### Scenario: Bridge link unaffected
-- **WHEN** the robot runs with the bridge connected and a host on USB
-- **THEN** the host receives pose frames at about 10 Hz and the bridge receives none
-
-#### Scenario: Host not reading
-- **WHEN** a host holds the USB port open without reading
-- **THEN** pose frames that do not fit are dropped whole and the control loop keeps its period
+#### Scenario: Pose in bench simulation
+- **WHEN** the robot stands in bench simulation
+- **THEN** the pose frame reports the modelled pulses and output on, while no servo output produces a pulse
 
 ### Requirement: Pose frame in the link protocol
 The pose frame SHALL be an additional frame type of link protocol version 2, without changing the protocol version or any other frame. Golden vectors for it SHALL be part of the protocol's golden frame file, and every implementation SHALL decode and re-encode them byte for byte. A receiver that does not expect pose frames SHALL ignore them.
 
 #### Scenario: Bridge firmware unchanged in behaviour
-- **WHEN** a bridge built before this change is connected to a robot with it
-- **THEN** the link works as before, because the protocol version is unchanged and no pose frame is sent on the bridge link
+- **WHEN** a bridge, built before or after this change, is connected to a robot that sends pose frames on the bridge link
+- **THEN** the bridge counts them as accepted frames, rejects none of them, and drives and shows status as before, in Bluetooth drive and in setup mode
 
 ### Requirement: Bridge link state in telemetry
 Every telemetry frame, on both links, SHALL carry the bridge link's state: whether a valid bridge command frame (the bridge's 20 ms heartbeat, in both of its modes) arrived within the link-gap time, whether the newest bridge frame reports a connected gamepad, and the bridge link's valid and discarded frame counts. The fields SHALL use bytes reserved in protocol version 3, so that front-ends and robots of either age interoperate.
@@ -49,3 +42,18 @@ Every telemetry frame, on both links, SHALL carry the bridge link's state: wheth
 #### Scenario: Bridge unplugged
 - **WHEN** the bridge is unplugged
 - **THEN** within the link-gap time telemetry reports the bridge link down, and the counts stop rising
+
+### Requirement: Pose frame on both links
+The robot SHALL send the pose frame on its USB link and on the bridge link, about ten times per second on each, whole or not at all, under the same rules as other frames on that link, and on a different tick from the telemetry and diagnostics frames. It SHALL send them on the bridge link whatever mode the bridge is in. A frame refused by one link SHALL NOT stop it being sent on the other.
+
+#### Scenario: Both links
+- **WHEN** the robot runs with the bridge connected and a host on USB
+- **THEN** the host and the bridge each receive pose frames at about 10 Hz, on the same ticks, and neither link receives a pose frame on a telemetry tick
+
+#### Scenario: Host not reading
+- **WHEN** a host holds the USB port open without reading
+- **THEN** pose frames that do not fit are dropped whole, the bridge link still receives every pose frame, and the control loop keeps its period
+
+#### Scenario: Bridge link full
+- **WHEN** the bridge link's transmit queue cannot hold a pose frame
+- **THEN** that pose frame is dropped whole on the bridge link, the USB link still receives it, and the control loop keeps its period

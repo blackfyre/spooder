@@ -119,7 +119,7 @@ While the app is in control, held keys SHALL drive the robot as the bridge's gam
 
 Opposite keys held together SHALL cancel. Pressing a drive key while the app requests Stand SHALL request Walk once. Releasing every drive key SHALL leave Walk with zero input. In Sleep and Calibrate the drive keys SHALL have no effect.
 
-Z and X SHALL lower and raise the speed dial by 10, C and V the body height by 10, each within 0–100. G SHALL select the next gait, and T SHALL switch between the dynamic and fixed stride. They SHALL start at speed 44, height 0, Tri and the dynamic stride, and the app SHALL send them in every command frame while in control.
+Z and X SHALL lower and raise the speed dial by 10, C and V the body height by 10, each within 0–100. G SHALL select the next gait, and T SHALL switch between the dynamic and fixed stride. They SHALL start at speed 44, height 0, Wave and the dynamic stride, and the app SHALL send them in every command frame while in control.
 
 Losing the window's focus, releasing control or losing the connection SHALL drop every held drive key. While in control, the app SHALL show the gait, speed, height and stride it sends.
 
@@ -137,7 +137,7 @@ Losing the window's focus, releasing control or losing the connection SHALL drop
 
 #### Scenario: Settings
 - **WHEN** the operator presses X twice, V once, G once and T once while in control
-- **THEN** the frames carry speed 64, height 10, the Wave gait and the fixed stride
+- **THEN** the frames carry speed 64, height 10, the Ripple gait and the fixed stride
 
 #### Scenario: Focus lost while driving
 - **WHEN** the window loses focus while W is held
@@ -217,3 +217,36 @@ The current chart SHALL mark the highest current reported recently, and the supp
 #### Scenario: Supply sag
 - **WHEN** the voltage dips to 5.5 V and returns to 6.0 V
 - **THEN** the supply chart's held line shows 5.5 V for 3 seconds, then rises to 6.0 V within a further second
+
+### Requirement: Gesture controls
+While the app is in control, it SHALL offer a button for each gesture, also on keys 4 to 8 in the gesture order, sending one gesture request per press. The legs pane SHALL show the gesture as it plays, so that each gesture can be rehearsed on the virtual robot.
+
+#### Scenario: Rehearsal on the virtual robot
+- **WHEN** the app controls the virtual robot in Stand and the operator presses the wiggle button
+- **THEN** the legs pane shows the wiggle and the telemetry reports it until the body is back in Stand
+
+### Requirement: Simulation shown
+While the latest telemetry has the simulation flag set, the app SHALL show a banner saying that the robot is in bench simulation and that no servo moves, and the servo-output value SHALL be marked as simulated. The app SHALL name the simulation supply fault like every other fault. Without the flag, the view SHALL be as before.
+
+#### Scenario: Robot in simulation
+- **WHEN** telemetry with the simulation flag set and output on arrives
+- **THEN** the app shows the simulation banner and the output as simulated
+
+#### Scenario: Supply appears in simulation
+- **WHEN** telemetry reports the simulation supply fault
+- **THEN** the app names the fault by name, not by bit number
+
+### Requirement: Stopped body shown
+While the latest telemetry reports the body stopped, the app SHALL show the body as `Stopped` wherever it shows the body mode (the header's mode cell and the charts' timeline of the body mode), in place of the last body mode and gesture. Once telemetry reports the body running, it SHALL show the body mode again. The frames pane, a raw field dump, SHALL keep showing the frame's fields as received.
+
+#### Scenario: Waiting after a fault
+- **WHEN** an emergency stop stopped the body while it walked, and it has been cleared without a new mode request
+- **THEN** the header's mode cell shows `Stopped`, not `Walk`
+
+#### Scenario: Body restarts
+- **WHEN** a new mode request restarts the body
+- **THEN** the header's mode cell shows the body mode again
+
+#### Scenario: Charts while stopped
+- **WHEN** telemetry samples with body mode Walk report the body stopped
+- **THEN** the charts' timeline of the body mode shows those samples as `Stopped`, not `Walk`

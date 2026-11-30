@@ -55,6 +55,10 @@ Every telemetry frame, on both links, SHALL carry a body-stopped flag (bit 6 of 
 - **WHEN** a fault that only forces Sleep latches while servo output stays allowed
 - **THEN** telemetry keeps the body-stopped flag clear and reports the body's Sleep transition
 
+#### Scenario: Mismatched versions
+- **WHEN** a robot with protocol version 5 is connected to a bridge with protocol version 4
+- **THEN** each side discards the other's frames, the bridge shows the link as lost, and the robot goes to Sleep after 1 second
+
 ## ADDED Requirements
 
 ### Requirement: Link protocol version 5
@@ -67,10 +71,6 @@ The command, calibration, pose and diagnostics frames keep their version 4 layou
 Some requirements name version 3 or version 4 as the version that frames carry or keep: the handheld's command datagrams, the bridge's acceptance of them in WiFi drive, and bench simulation's unchanged version. In each of these, version 5 SHALL apply in its place. Some requirements promise interoperation between builds: of the diagnostics and pose frames, and of the telemetry's reserved bytes between older and newer builds. These SHALL hold among builds of version 5 alike. A build of version 5 and a build of an earlier version SHALL NOT interoperate.
 
 The protocol's golden frame file, `test/golden/protocol_v5.txt`, SHALL replace the version 4 file. It SHALL hold vectors for every frame type, telemetry with and without a battery reading, and version 4 frames marked as rejected. The robot firmware, the bridge firmware, the desktop calibrator, the robot console and the handheld SHALL each decode and re-encode its vectors byte for byte.
-
-#### Scenario: Mismatched versions
-- **WHEN** a robot with protocol version 5 is connected to a bridge with protocol version 4
-- **THEN** each side discards the other's frames, the bridge shows the link as lost, and the robot goes to Sleep after 1 second
 
 #### Scenario: Older calibrator on USB
 - **WHEN** a desktop calibrator built for version 4 opens the USB port of a robot with version 5
