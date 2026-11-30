@@ -9,7 +9,7 @@ mise install          # Python, PlatformIO, CMake, Ninja, Arm GNU toolchain, Go
 mise run setup        # fetch the pinned submodules
 ```
 
-The robot firmware needs power limits chosen for your servos and supply. Copy `firmware/servo2040/src/power_limits.example.h` to `power_limits.h` and adjust it. The servo model sets how fast the joints may turn: `SPOODER_SERVO_PROFILE` names it (default `MG996R`; the table is in `core/movement/servo_profile.h`).
+The robot firmware needs power limits chosen for your servos and supply. Copy `firmware/servo2040/src/power_limits.example.h` to `power_limits.h` and adjust it. To have telemetry report the battery (pack) voltage, wire the divider the example file describes to J6 pin 8 (A2) and pin 16 (GND) and uncomment its two lines; without them the battery shows as not measured. The servo model sets how fast the joints may turn: `SPOODER_SERVO_PROFILE` names it (default `MG996R`; the table is in `core/movement/servo_profile.h`).
 
 ## Try it without hardware
 

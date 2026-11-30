@@ -25,14 +25,14 @@ flowchart LR
         BUCK["SZBK07<br/>set to 6.0 V"]
         LOGIC["LM2596<br/>set to 5.0 V"]
         D1["1N5819<br/>Schottky diode"]
-        DIV["Divider 100k / 33k<br/>(planned)"]
+        DIV["Divider 107k / 33.2k<br/>0.1 %, 100 nF"]
         TD["T-Display<br/>5V and GND pins"]
         FANS["3010 5 V fans<br/>(optional)"]
     end
     subgraph s2040["Servo 2040, trace cut"]
         TERM["Screw terminals"]
         J6["J6: pin 17 5V,<br/>pin 16 GND"]
-        SENS["Sensor header input"]
+        A2["J6 pin 8: A2, GPIO28"]
     end
     SERVOS["18 × MG996R"]
 
@@ -47,13 +47,15 @@ flowchart LR
     LOGIC -- "5 V" --> TD
     LOGIC -- "5 V and OUT−" --> FANS
     LOGIC -- "IN− and OUT−" --> J6
-    DIV -- "about 2.1 V at 8.4 V" --> SENS
+    DIV -- "about 1.99 V at 8.4 V" --> A2
+    DIV -- "GND" --> J6
 ```
 
 - **Servo current** flows pack → XT60 → fuse → SZBK07 → screw terminals → servos. The pack's negative reaches the board only through the SZBK07 and the screw terminals, so servo current never returns through the thin logic wires.
 - **One ground point:** the LM2596's input and output negatives, the T-Display's GND and the divider's ground all go to J6 logic GND. The fans' negatives go to the LM2596's OUT−.
+- **Battery sense:** 107 kΩ from the fused pack to J6 pin 8 (A2, GPIO28), 33.2 kΩ and 100 nF from pin 8 to pin 16 (GND), the resistors 0.1 %. A full 2S pack reads as about 1.99 V. The firmware reads it once `power_limits.h` configures it ([Getting started](getting-started.md)); telemetry then reports the pack voltage.
 - **The fans** take 5 V from the LM2596's output pads, before the diode, so their current does not pass through it.
-- **Near an empty pack** (about 6.4 V), the LM2596's output sags to about 4.9 V and J6 pin 17 to about 4.6 V. Power protection watches the servo rail, not the pack, so stop and charge before the pack gets that low.
+- **Near an empty pack** (about 6.4 V), the LM2596's output sags to about 4.9 V and J6 pin 17 to about 4.6 V. Power protection watches the servo rail, not the pack, and the battery voltage is only reported, so stop and charge before the pack gets that low.
 
 ## Signals
 
@@ -73,7 +75,8 @@ flowchart LR
         P16["pin 16 GND"]
         P10["pin 10<br/>GPIO26 SDA"]
         P9["pin 9<br/>GPIO27 SCL"]
-        P8["pin 8<br/>GPIO28 IMU interrupt"]
+        P8["pin 8<br/>GPIO28 A2: battery divider"]
+        P12["pin 12<br/>GPIO19 I²C interrupt"]
         P15["pin 15 3V3"]
     end
     subgraph planned["Planned: add-body-sensing"]
@@ -91,7 +94,7 @@ flowchart LR
     G32 --- SW --- TDGND
     IMU -- "SDA / SCL" --- P10
     IMU --- P9
-    IMU -- "INT" --> P8
+    IMU -- "INT" --> P12
     TOF -- "SDA / SCL" --- P10
     TOF --- P9
     P15 -- "3V3, GND" --- IMU
@@ -121,10 +124,10 @@ A latching switch between the T-Display's GPIO32 and its GND, with no resistor: 
 | 2 | USER_SW (GPIO23) | the BOOT/USER button: bench simulation's entry |
 | 4 | RESET | |
 | 6, 7 | SWDIO, SWCLK | debug |
-| 8 | GPIO28 | IMU interrupt (planned) |
+| 8 | GPIO28 | A2: the battery divider, read directly on ADC channel 2 |
 | 9 | GPIO27 | I²C1 SCL (planned) |
 | 10 | GPIO26 | I²C1 SDA (planned) |
-| 12 | GPIO19 | spare |
+| 12 | GPIO19 | the I²C sensors' interrupt (planned) |
 | 13 | GPIO21 | link RX, from the bridge's TX |
 | 14 | GPIO20 | link TX, to the bridge's RX |
 | 15 | 3V3 | sensor supply (planned) |

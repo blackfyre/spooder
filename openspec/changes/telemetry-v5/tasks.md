@@ -108,7 +108,7 @@
 
 ## 7. Documentation
 
-- [ ] 7.1 Update the following for version 5, the 25 Hz rounds, the telemetry fields, `SENSOR_BATTERY` and the battery configuration:
+- [x] 7.1 Update the following for version 5, the 25 Hz rounds, the telemetry fields, `SENSOR_BATTERY` and the battery configuration:
   - `CLAUDE.md` (`protocol::VERSION`, now 5);
   - `core/CLAUDE.md`, `firmware/servo2040/CLAUDE.md`, `desktop/CLAUDE.md` and `test/CLAUDE.md`;
   - the `spooder-firmware-shape` skill: the frames and their rates; the J6 table, with pin 8 / GPIO28 as the battery divider (ADC2, read directly) and pin 12 / GPIO19 as the I²C sensors' interrupt (planned); and the ADC row, with channel 2 (GPIO28) for the battery beside channel 3 (the mux) for `power_monitor`, and the rule that every ADC read selects its own channel from core 0;
@@ -116,7 +116,7 @@
   - the docs that describe the power page or the rates.
 
   Verify that `grep -rn -E "now 4|VERSION = 4|Version = 4|protocol_v4|10 Hz|10 HZ|100 ms|fifth tick|five ticks|about 30 by the bridge" --include="*.md" --exclude=CHANGELOG.md --exclude-dir=openspec --exclude-dir=external --exclude-dir=build --exclude-dir=worktrees .` (every `CLAUDE.md` at any depth, the skills and the docs) finds no stale rate or version text. A `100 ms` match that is not the telemetry period (the power page's sample interval, a switch debounce) stays.
-- [ ] 7.2 Add `CHANGELOG.md` entries under Unreleased:
+- [x] 7.2 Add `CHANGELOG.md` entries under Unreleased:
   - the version 5 break, and flashing both boards together with the pak and the calibrator;
   - the 25 Hz rounds;
   - the window extremes;

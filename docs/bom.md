@@ -29,7 +29,7 @@ Everything needed to build Spooder: the electronics, the power train, the contro
 | LM2596 step-down module | 1 | the logic rail: set to 5.0 V, fed from the fused pack, not from the servo rail | fitted |
 | 1N5819 Schottky diode, in 6 mm heat-shrink | 1 | inline from the LM2596 to J6 pin 17, so a computer on USB is not back-fed | fitted |
 | 2S BMS, 30–40 A | 1 | in the battery bay, a hard cut-off backstop | optional |
-| Resistors 100 kΩ and 33 kΩ | 1 each | battery sense divider into a sensor input; the firmware does not read it yet | planned |
+| Resistors 107 kΩ and 33.2 kΩ, both 0.1 %, and a 100 nF capacitor | 1 each | the battery sense divider, from the fused pack to J6 pin 8 (A2), the capacitor across the 33.2 kΩ; the firmware reads it once `power_limits.h` configures it | planned |
 | Wire, 14–16 AWG silicone | about 0.5 m red and black | pack to the fuse, the SZBK07 and the Servo 2040's screw terminals | fitted |
 | Wire, 22–24 AWG | about 1 m in several colours | the logic rail, the bridge link, the switch, the fans | fitted |
 | Cable ties, at most 3 mm wide and 1.8 mm thick | 4 | the diode, the XT60 and the fuse holder (two), through the deck's tie holes | fitted |

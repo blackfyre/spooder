@@ -248,6 +248,14 @@ flowchart LR
   - Task 1.3's grep must find no `protocol_v4` outside `CHANGELOG.md`, so the file name in `core/CLAUDE.md`, `desktop/CLAUDE.md`, `test/CLAUDE.md` and the `spooder-firmware-shape` skill moves with it; their version and rate text is left to task 7.1.
   - The robot console's expected lines for the new vectors keep the version 4 telemetry line format until task 5.2 adds the new fields.
 
+### Documentation
+
+- **Implementation assumptions (task group 7).**
+  - The wiring docs (`docs/wiring.md`, `docs/bom.md`, the `spooder-hardware-check` skill's power diagram) described the planned 100 kΩ / 33 kΩ divider into a sensor input; they move to the A2 divider of D6, since they would otherwise contradict the firmware. The J6 tables in `docs/wiring.md` and the skill move pin 8 to the divider and pin 12 to the planned I²C interrupt.
+  - `tools/CLAUDE.md` and `docs/getting-started.md`, not named by task 7.1, get one sentence each (the virtual robot reports no battery; how to configure the divider), since they describe the affected behaviour.
+  - The handheld's leave change (D9) is recorded under Changed, not Fixed: no release had the faster frames, so no released behaviour was wrong.
+  - The remaining `100 ms` matches of task 7.1's grep are the power page's sample interval, the drive mode switch's debounce and two movement constants, none the telemetry period.
+
 ### Sequencing
 
 ```mermaid

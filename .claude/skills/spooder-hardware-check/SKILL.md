@@ -59,14 +59,14 @@ flowchart LR
         BUCK["SZBK07 step-down<br/>set 6.0 V, CC at max"]
         LOGIC["LM2596 logic buck<br/>set 5.0 V"]
         D1["Schottky diode"]
-        DIV["Divider 100k / 33k<br/>(planned)"]
+        DIV["Divider 107k / 33.2k<br/>0.1 %, 100 nF"]
         TD["T-Display bridge"]
         FANS["3010 5 V fans<br/>(optional, up to 2)"]
     end
     subgraph s2040["Servo 2040 (USB/ext trace cut)"]
         TERM["Screw terminals<br/>servo power"]
         J6["J6: pin 17 5V,<br/>pin 16 GND, pins 13/14 link"]
-        SENS["Sensor header input"]
+        A2["J6 pin 8: A2, GPIO28"]
     end
     SERVOS["18 × MG996R"]
 
@@ -82,15 +82,16 @@ flowchart LR
     LOGIC -- "5 V and OUT−" --> FANS
     LOGIC -- "IN− and OUT−" --> J6
     TD -- "GND, TX, RX" --> J6
-    DIV -- "about 2.1 V at 8.4 V" --> SENS
+    DIV -- "about 1.99 V at 8.4 V" --> A2
+    DIV -- "GND" --> J6
 ```
 
 - **Servo power:** pack → XT60 → 15 A fuse → SZBK07 → screw terminals, in 14–16 AWG. Set the SZBK07 to 6.0 V with a multimeter before connecting the Servo 2040 (the MG996R's limit is 7.2 V), lock its potentiometer, and set its current limit to maximum. Its heatsinks are live at the input voltage: nothing may touch them.
 - **Logic power:** one LM2596 module, the logic buck, from the fused pack (22–24 AWG), not from the 6 V servo rail, which sags under load. Set it to 5.0 V with a multimeter before connecting either board. It feeds J6 pin 17 through a Schottky diode (a 1N5819 inline on its output lead, in heat-shrink: about 4.7 V reaches the board) and the T-Display's 5V header pin directly: the T-Display has its own 1N5819 from VBUS, so neither board back-feeds a computer on its USB port, and the boards' 5 V rails are never joined.
-- **Dropout near an empty pack:** the LM2596 needs its input about 1.5 V above its output. Near empty (about 6.4 V, 3.2 V a cell) its output sags to about 4.9 V, and J6 pin 17 to about 4.6 V after the diode. The power protection does not cover this: it watches the servo rail behind the SZBK07, not the pack, and the battery sense is not read yet. The boards' own regulators are expected to cope at 4.6 V; check it with a bench supply at 6.4 V on the XT60 and the fans running, measuring J6 pin 17 (the mount's fit check, task 7.3 of `add-electronics-mount`). Stop and charge before the pack gets there.
+- **Dropout near an empty pack:** the LM2596 needs its input about 1.5 V above its output. Near empty (about 6.4 V, 3.2 V a cell) its output sags to about 4.9 V, and J6 pin 17 to about 4.6 V after the diode. The power protection does not cover this: it watches the servo rail behind the SZBK07, not the pack, and the battery voltage (below) is only reported, not acted on (`low-battery-shutdown` is planned). The boards' own regulators are expected to cope at 4.6 V; check it with a bench supply at 6.4 V on the XT60 and the fans running, measuring J6 pin 17 (the mount's fit check, task 7.3 of `add-electronics-mount`). Stop and charge before the pack gets there.
 - **Fans (optional):** 3010 5 V fans in the mount's exhaust and intake positions run from the LM2596's output pads, before the diode, so their current (about 0.1 A each) does not pass it. The exhaust blows out, the intake in.
 - **One ground point:** the logic buck's input and output negatives, the T-Display's GND and the divider's ground all go to the Servo 2040's logic GND (J6); the fans' negatives go to the logic buck's OUT−. The pack's negative reaches the board only through the SZBK07 and the screw terminals, so servo current never returns through the thin logic wires, and the board's current shunt and reverse-polarity MOSFET stay in its path.
-- **Battery sense (planned):** 100 kΩ from the fused pack to a sensor input, 33 kΩ to logic GND: 8.4 V reads as about 2.1 V, within the 3.3 V input. The firmware does not read it yet.
+- **Battery sense:** a divider from the fused pack to J6 pin 8 (A2, GPIO28, read directly on ADC channel 2, not through the mux): 107 kΩ (top) and 33.2 kΩ (bottom), both 0.1 %, with 100 nF across the bottom resistor, its ground to J6 pin 16 (logic GND). Ratio 0.2368: a full 2S pack (8.4 V) reads as about 1.99 V, full scale about 13.9 V. It draws about 53 µA from a plugged-in pack. The six sensor inputs stay free for the end stops. The firmware reads it only when `power_limits.h` configures it; see **Reading the battery voltage**.
 - **XT60:** the socket on the robot, the plug on the battery, so a disconnected pack's pins are never exposed. Disconnecting it is the power switch.
 - **BMS (optional):** between the pack and its plug in the bay, rated above the servos' surges (30–40 A), as a hard cut-off if the firmware or the robot is left on. It drops power at once; the firmware's battery sense is the graceful stop.
 
@@ -115,7 +116,7 @@ mise run monitor --keys   # the console for that build: typed keys go to the rob
 
 - The default build ignores serial keys and drives the robot from the bridge or a USB host speaking the link protocol. For movement bring-up without either, use `mise run upload --serial`. `upload` rebuilds first and passes the flag on, so give it to `upload` itself, not only to an earlier `build`.
 - In the default build, with no bridge and no USB host in control, the robot never leaves Sleep: LED 6 blinks amber fast (link stale).
-- **Flash both boards together** whenever the link protocol version changes (`protocol::VERSION`, 4 now): build and flash the robot and the bridge from the same commit. A mismatch shows as `Link: LOST` on the bridge and a sleeping robot. Roll back both from the previous commit.
+- **Flash both boards together** whenever the link protocol version changes (`protocol::VERSION`, 5 now): build and flash the robot and the bridge from the same commit, and from the same commit reinstall `Spooder.pak` on the handheld (`mise run handheld-package`) and rebuild the desktop calibrator (`mise run desktop-build`). A mismatch shows as `Link: LOST` on the bridge and a sleeping robot; an older calibrator or pak shows no live telemetry, since each side discards the other's frames. Roll back all four from the previous commit.
 
 **Bridge (TTGO T-Display):**
 
@@ -146,7 +147,7 @@ mise run monitor-bridge                       # Bluepad32 console; type `help`
 - `output rate backstop: <n> ticks held back; most: leg <n> <joint>, <deg> deg behind` after a status line, only when the backstop held a joint back since the last one. Expected only at speed dial 100, rarely: at the default dial it points to a bug or a calibration change made in one jump;
 - `operator source: none|bridge|USB|conflict (bridge and USB): sleeping` on each change (default build).
 
-In the default build, a connected USB host also receives binary link frames (telemetry every 100 ms, calibration reports in Calibrate) between the text lines. `mise run monitor` keeps them out of the text (and decodes them with `--frames`); a plain terminal (`monitor-raw`) shows them as stray characters. A text line marked `[n stray 0xA5]` held a byte 0xA5 outside a frame: debug text must stay ASCII.
+In the default build, a connected USB host also receives binary link frames (telemetry, diagnostics and pose every 40 ms each, calibration reports in Calibrate) between the text lines. `mise run monitor` keeps them out of the text (and decodes them with `--frames`); a plain terminal (`monitor-raw`) shows them as stray characters. A text line marked `[n stray 0xA5]` held a byte 0xA5 outside a frame: debug text must stay ASCII.
 
 **LEDs** (`core/status/led_pattern`; LEDs 1–5 = main indication, LED 6 = command source):
 
@@ -216,6 +217,19 @@ Stop at the first stage that misbehaves.
    - Measure the new frame's link lengths, and compare them with `kinematics::COXA/FEMUR/TIBIA_LENGTH`.
    - Recalibrate the joints per the `spooder-leg-kinematics` skill (live calibration in Calibrate, then export to `core/movement/calibration_defaults.cpp`), on the bench with the desktop calibrator (below).
 
+### Reading the battery voltage
+
+Telemetry carries the pack voltage as a sensor reading: `SENSOR_BATTERY` set and the voltage, or the bit clear when the build measures no battery (never 0 V for an absent one). Spooder's own `power_limits.h` leaves the divider unconfigured until it is wired.
+
+1. Wire the divider (see **Battery sense**) to J6 pin 8 (A2) and pin 16 (GND).
+2. In `firmware/servo2040/src/power_limits.h`, uncomment the two lines from `power_limits.example.h`: `SPOODER_BATTERY_ADC_PIN 28` and `SPOODER_BATTERY_DIVIDER_RATIO 0.2368f`. Both or neither, the pin 28 and a ratio between 0 and 1, or the build fails.
+3. Run `mise run upload`.
+4. Read the voltage in one of three places: the calibrator's telemetry view (**Battery**, `not measured` without the divider) and its battery chart, `mise run monitor --frames` (`battery <V> V` on the telemetry line), or the bridge's drive page (`BAT <V>V` on the sensor line).
+5. With a 2S pack at rest, compare it with a multimeter at the pack: within 2 %. If not, set the measured ratio in `power_limits.h` and repeat.
+6. On USB power with no pack, expect close to 0 V with the reading still shown (the bit set).
+
+In bench simulation the battery stays the measured reading; only the servo supply is modelled. The reading is reported only: nothing acts on it yet.
+
 ## Bench simulation (USB only)
 
 Bench simulation drives the real Servo 2040 end to end with no servo supply: gait, kinematics, pose frames, telemetry, protection, the e-stop and the fault clear behave as on a powered robot, while servo output is forced off and every servo call goes to a model (`core/robot/bench_sim`, spec `bench-simulation`). Both robot builds have it. It is for the desktop calibrator, the bridge and handhelds on the bench, never for a powered robot.
@@ -243,12 +257,12 @@ Bench simulation drives the real Servo 2040 end to end with no servo supply: gai
 
 Robot on the bench supply with **no servos** until step 4; default (link) robot build.
 
-The status screen has three pages: **drive** (the mode chip, voltage and current with bars, height and speed, stride and stick mode, `OUT ON`/`OUT OFF`; a white tick on the current bar holds the recent peak and on the voltage bar the recent low, for 3 s before easing back; a value turns amber for a second when it sets a new high or a deeper sag), **power** (the last 60 s of voltage and current as 10 Hz traces, with the lowest voltage and highest current) and **link** (frames per second each side accepts and rejects, the telemetry's age, the source the robot follows, the pad and its battery). A short press of the left button (GPIO0) shows the next page; the dots at the bottom mark the page. The header (mode, `STOPPED` in its place while the body is not running, `PAD`, link state) and the status strip (`NO FAULTS`, or the e-stop, every latched fault, `LINK LOST`, `SOURCE CONFLICT`, `USB IN CONTROL`, `SIM` in bench simulation, filled orange or amber) are on every page.
+The status screen has three pages: **drive** (the mode chip, voltage and current with bars, height and speed, stride and stick mode, `OUT ON`/`OUT OFF`, and the sensor line, `BAT 7.40V` first when the battery is measured; a white tick on the current bar holds the recent peak and on the voltage bar the recent low, for 3 s before easing back; a value turns amber for a second when it sets a new high or a deeper sag), **power** (the last 60 s of voltage and current, `100 MS EXTREMES · 60 S`: each 100 ms sample the lowest voltage and highest current of every telemetry window since the previous one, so peaks between frames show, with the lowest voltage and highest current; the drive bars' held peak and low take the same window extremes) and **link** (frames per second each side accepts and rejects, the telemetry's age, the source the robot follows, the pad and its battery). A short press of the left button (GPIO0) shows the next page; the dots at the bottom mark the page. The header (mode, `STOPPED` in its place while the body is not running, `PAD`, link state) and the status strip (`NO FAULTS`, or the e-stop, every latched fault, `LINK LOST`, `SOURCE CONFLICT`, `USB IN CONTROL`, `SIM` in bench simulation, filled orange or amber) are on every page.
 
 1. **Bridge alone, on USB.** The header shows `NO PAD` and `LOST`, the strip `LINK LOST`. The console prints `spooder bridge: build <id>` (the same form and rules as the robot's banner), then the Bluepad32 banner. The start-up log on the screen, after the logo, begins with `Build <id>` (`Build ..` and the id's end when it is longer than 22 characters), then `Boot`.
 2. **Link on a bench cable.** Wire the three link wires.
    - Within a second the header shows `LINK` and the robot's mode (`STOPPED` until the body first starts), the strip `NO FAULTS`, and the drive page the supply voltage and current and `OUT ON`/`OUT OFF`. `USB IN CONTROL` or `SOURCE CONFLICT` in the strip means a USB host claims control too.
-   - The link page shows about 50 frames per second accepted by the robot and about 30 by the bridge (telemetry, pose and diagnostics at 10 Hz each), none rejected.
+   - The link page shows about 50 frames per second accepted by the robot and about 75 by the bridge (telemetry, pose and diagnostics at 25 Hz each), none rejected.
    - LED 6 on the robot blinks magenta (link up, no gamepad).
    - Pull the cable: the strip shows `LINK LOST` within about 1 s on whichever page is shown, the power traces stop (a gap), and the robot sleeps (LED 6 fast amber).
 3. **Gamepad.** Put the pad in pairing mode (see below).
@@ -275,7 +289,7 @@ WiFi drive turns the bridge into a WiFi access point for one handheld instead of
 
 **Probe checks** (robot on the bench supply; build it with `mise run desktop-build`, then run `build/desktop/spooder-wifi-probe`; `--help` lists the flags). It sends a connected controller at 50 Hz to `192.168.4.1:52040` (`--addr`), after a 150 ms wait, and prints each second the frames sent, the robot frames received per type, the errors (datagrams that are not exactly one robot frame, with command frames counted among them) and the telemetry's body mode (`Stopped` while the body is not running), outputs and faults.
 
-1. **Telemetry:** `spooder-wifi-probe` alone. About 10 telemetry frames a second arrive, errors and command frames stay at zero; the screen shows `WF CTRL`.
+1. **Telemetry:** `spooder-wifi-probe` alone. About 25 telemetry frames a second arrive, errors and command frames stay at zero; the screen shows `WF CTRL`.
 2. **Mode request:** `--mode stand` makes the robot stand (at `--mode-after`, default 300 ms). Restarting the probe gives no fault clear and no mode change until its own mode request.
 3. **Lapse:** `--mode stand --pause-after 5s --pause-for 2s`. Within about 150 ms of the pause, plus the robot's own response, the robot sleeps and the screen shows `WF NONE`; after the pause the robot stays in Sleep (a new session requests Sleep until its first mode request).
 4. **Flood:** `--mode stand --flood 1000`. The robot stands, the link page still shows about 50 frames per second accepted by the robot, and the bridge console's counts of all outcomes together (rate-limited included) grow by at most 4,000 datagrams per 10 s report while its rate-limited count stays at zero: the UDP task reads only within the budget and lwIP drops the rest. Stopping the probe (Ctrl+C) still makes the robot sleep.
@@ -332,7 +346,7 @@ The pak's output goes to `Spooder.txt` in NextUI's logs folder (`$LOGS_PATH`) wh
 
 1. **Libraries:** over a shell on the device (SSH or ADB), in `Tools/tg5040/Spooder.pak`, `LD_LIBRARY_PATH=/usr/trimui/lib:/usr/lib:$PWD/lib ldd ./spooder-handheld` lists no library as not found.
 2. **Joining:** joined to another network, and to the bridge's setup network (`spooder-XXXX`), start the pak: its start screen, in the drive screen's Blackfyre look with the `A` RETRY and `B` QUIT keycaps, names that network and `spooder-drive-XXXX` without running `udhcpc`; `Menu` quits as `B` does. Join the bridge's network and retry: the drive screen appears, and the bridge's link page shows `HANDHELD IN CONTROL` (`WF CTRL` in the header). Then switch NextUI's WiFi to another network while driving: within about a second the link chip reads `OFF NETWORK`, the bridge's link page shows `HANDHELD NONE` and the robot sleeps; switch back: the pak requests Sleep and `Y` stands the robot again (task 3.3 of `handheld-network-check`).
-3. **Frames:** telemetry, pose and diagnostics at about 10 a second each; invalid, lost and late stay at zero over a minute.
+3. **Frames:** telemetry, pose and diagnostics at about 25 a second each; invalid, lost and late stay at zero over a minute.
 4. **Controls:** the screen's REQUESTED block shows the mode, height and speed, gait, stride, stick mode and e-stop, so `Y`, `Start`, `B`, `X`, `L1`/`R1`, the D-pad and `Select` + `Start` each change it as the table says; `Select` released before `Start` or `Y` changes nothing. The pak shows no stick or trigger values, and the gestures and the fault clear only through the robot, which on USB power alone stays stopped: with the bench supply on its terminals (still no servos), watch its telemetry on the drive screen's ROBOT block (body mode Walk under the left stick after `Start`, the gesture playing after `L2` + `A` from Stand, the emergency-stop fault gone after `Select` + `Y` held 1 s), and judge full stick travel by the robot's stride against the gamepad's (step 8.1, or the desktop calibrator's legs pane observing on USB).
 5. **Power saving:** `iw dev wlan0 get power_save` reads `off` while the pak runs; the previous value after `Menu`, and after `kill` of the binary; and `off` again after a suspend through `Power` and the resume.
 6. **Leaving:** `Menu`, a short `Power` press and a 2 s `Power` hold each request Sleep and act only once telemetry reports it.
@@ -388,7 +402,7 @@ The desktop app in `desktop/` speaks the link protocol on the robot's USB port. 
 5. **Calibrate.** Select a joint with the arrow keys or the pointer; `=`/`-` nudge fine, Shift coarse, `R` flips the direction. A change shows `pending` until the robot's report confirms it; clamped or rejected changes are marked and show the robot's value. The joint moves at 60°/s at most.
    - **4 views** (top bar) opens a second window with the whole robot from the pose: top, front, left and isometric. The body is a schematic plate, and the ground is at the lowest foot. The selected leg is in the accent and limits are ringed. Put it on a second screen to judge a stance, a gait or a gesture while driving or calibrating.
    - The **charts** tab shows, on one time axis, the last 30 s, 2 min or 10 min of:
-     - power: the supply voltage against its limits, and the current and averaged current against the trip and sustained limits, each with its held extreme (`low` voltage, `peak` current: held 3 s, then easing back to the reading);
+     - power: the supply's lowest voltage against its limits, and its highest current and the averaged current against the trip and sustained limits, both from each telemetry frame's window extremes (so a peak between frames shows), each with its held extreme (`low` voltage, `peak` current: held 3 s, then easing back to the reading); then the battery voltage, or `no battery measurement on this robot` without a configured divider;
      - links: frames accepted and rejected on the robot's, the bridge's and the host link;
      - a mode, output and fault timeline;
      - joints: the fastest joint speed per kind against the budget and rated speed, and the selected leg's servo angles;

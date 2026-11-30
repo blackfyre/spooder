@@ -23,10 +23,12 @@ New logic goes into `core/` unless it truly needs hardware. A controller mapping
 ```
 input   = readInput(now)                      // decode both links' bytes, then link_receiver::arbitrate;
                                               // or the serial keys. Bounded, never blocks
-measured = power_monitor::read()
-in.bench = bench_sim::step(entry, {now, USER button, measured.voltageV, real output on, USB host}).bench
+measured = power_monitor::read()             // {supply, battery}: the battery only with the divider configured
+in.bench = bench_sim::step(entry, {now, USER button, measured.supply.voltageV, real output on, USB host}).bench
                                               // main.cpp, before the tick; on entry: board.enterSimulation()
-reading = simulated ? bench_model::Supply::read(model servos) : measured
+reading = simulated ? bench_model::Supply::read(model servos) : measured.supply
+in.battery = measured.battery                // measured in bench simulation too
+fold reading into the supply window          // every tick, the telemetry tick's included
 prot    = protection::step(state, reading, now, input.clearFaults, input.emergencyStop, in.bench.supplyFault)
 hw.setInhibited(!prot.allowOutput)            // Hardware: BenchBoard's, routed to servo_output or the model
 requested = command fresh (≤ 1 s) ? input.mode : Sleep
@@ -38,9 +40,12 @@ joint_calibration::step(applied, requested, dt)        // 60°/s towards the req
 if run.runBody:   body::setOffsets(applied offsets); body::step(bodyState, cmd with run.mode, now);
                   hw.applyServos(bodyState, applied, legsOn)
 status_leds::show(...)
-every fifth tick: telemetry on both links      // non-blocking, whole frames or nothing
-two ticks later:  pose on both links          // link_receiver::makePose, 10 Hz
-four ticks later: diagnostics on both links   // the window's motion share, backstop, tick time, limits; built once
+every second tick (tick 0 of the pair, 25 Hz): telemetry, then diagnostics, on both links
+                                              // non-blocking, whole frames or nothing; the supply window
+                                              // (lowest voltage, highest current) and the diagnostics window
+                                              // (motion share, backstop, tick time, limits) cover the pair's
+                                              // two ticks, are built once and restart here
+the other tick (tick 1, 25 Hz): pose on both links   // link_receiver::makePose
 reports due (after a set, 1 Hz in Calibrate, ≤ 5 Hz): calibration report on each link
 ```
 
@@ -64,7 +69,8 @@ reports due (after a set, 1 Hz in Calibrate, ≤ 5 Hz): calibration report on ea
 | PIO 0 SM 0 + 1 DMA channel + `DMA_IRQ_0` (shared handler) | `ServoCluster` (`servo_output`) |
 | PIO 1 SM 0 + DMA + a repeating timer | WS2812 LEDs (`status_leds`, 10 fps) |
 | GPIO23 (`USER_SW`, the BOOT/USER switch, active low, internal pull-up) | bench simulation's entry button, read each tick in `main.cpp`; held through reset it is BOOTSEL |
-| ADC via the 74LV4051 mux (GPIO22/24/25 address, GPIO29 `SHARED_ADC`) | `power_monitor` (current at address 7, voltage at 6); sensor headers at 0–5 |
+| ADC channel 3 via the 74LV4051 mux (GPIO22/24/25 address, GPIO29 `SHARED_ADC`) | `power_monitor` (current at address 7, voltage at 6); sensor headers at 0–5 |
+| ADC channel 2 (GPIO28, A2 on J6, read directly) | `power_monitor`'s battery read, only when the divider is configured (`SPOODER_BATTERY_ADC_PIN`, `SPOODER_BATTERY_DIVIDER_RATIO` in `power_limits.h`): after the current and voltage, one discarded conversion, then 8 samples |
 | USB | stdio console, plus link frames (`usb_link`) in default builds; `CFG_TUD_CDC_TX_BUFSIZE=256` so a whole report fits |
 | UART1 on GPIO20/21 + `UART1_IRQ` | the bridge link (`link`): RX ring and a 256-byte whole-frame TX queue under the interrupt |
 | UART0 / stdio UART | **none**: GPIO0/1 are servos; never enable stdio UART |
@@ -75,16 +81,18 @@ J6 header (unpopulated; solder a header) allocation:
 |---|---|---|
 | 14 / 13 | 20 / 21 | UART1 TX/RX to the gamepad bridge (`link`); RX pull-up enabled in `link::setup` |
 | 10 / 9 | 26 / 27 | I²C1 SDA/SCL to the sensors (`add-body-sensing`); needs external pull-ups |
-| 8 | 28 | IMU interrupt |
-| 12 | 19 | spare (`I2C_INT`) |
+| 8 | 28 | the battery divider (A2, ADC channel 2, read directly): 107 kΩ / 33.2 kΩ, both 0.1 %, 100 nF across the bottom; its ground to pin 16 |
+| 12 | 19 | the I²C sensors' interrupt (`I2C_INT`; planned, `add-body-sensing`) |
 | 15 / 16 / 17 | — | 3V3 / GND / 5V |
 
 The board has no pull-ups on GPIO19–21 or 26–28. Check for clashes before claiming any pin or PIO resource.
 
+**Every ADC read selects its own channel, from core 0.** The battery (channel 2) and the mux (channel 3) share the one ADC. Each `Analog` read selects its channel, so the next tick's current and voltage reads are on channel 3 whatever ran before; `power_monitor::read` runs on core 0 only, from `main.cpp` before the tick. A future reader of the sensor inputs (the end stops) follows the same rule. No pull on GPIO28: a pull-down would sit in parallel with the divider's bottom resistor.
+
 ## The links
 
 - **Boundary:** `core/protocol` owns framing (versioned, CRC-16/CCITT-FALSE, fixed little-endian payloads, incremental decoder). `core/protocol/link_receiver` owns what a decoded frame means to the robot. The adapters (`link` on both boards, `usb_link` on the robot) only move bytes. Both firmwares compile the same protocol code; change it in one place, bump `protocol::VERSION` when the layout changes, regenerate `test/golden/protocol_v5.txt` (`SPOODER_WRITE_GOLDEN=1 mise run test`) and flash both boards together.
-- **Frames (version 4):** command (front-end to robot, 20 ms; bytes 11 and 12 the gesture request and its counter), telemetry (robot, 100 ms; byte 21 holds the source flags and, bits 3–4, the bridge link up and its gamepad, bit 5 bench simulation (`TELEMETRY_SIMULATED`); byte 22 the gesture playing; bytes 23–26 the bridge link's frame counts, on every link, so USB sees the bridge. Those fields went into reserved bytes without a version bump: an older robot sends zero. Bit 6 of byte 21, the body stopped (`TELEMETRY_BODY_STOPPED`: set while the supervisor's run state is not running, before the first start and after a fault stop, with the body mode and gait then the last ones; front-ends show `STOPPED`/`Stopped` in place of the mode), did bump the version, to 4, so that a front-end that does not know it discards the frames instead of showing a stale mode as live), calibration set (front-end, one joint), calibration report (robot, the whole table, 135 bytes) and pose (type 5, robot to every link, 117 bytes: per joint the commanded angle, the servo angle and the pulse). The pose was added without a version bump: it is additive, and the bridge decodes it as a valid frame, counts it as accepted and ignores it in Bluetooth drive and setup mode; in WiFi drive the bridge relays it to the handheld unchanged, with every other robot frame. Diagnostics (type 6, robot to every link, 31 bytes) followed the same rule; each window is built once per diagnostics tick and sent with the same values on both links, each link's frame with that link's own sequence number, and a refusal on one link does not stop the other. On UART1 a calibration report and a pose frame (252 B) fit the robot's 256-byte transmit queue together (a `static_assert` in `firmware/servo2040/src/link.cpp`). Twelve 16-bit fields cover the last five ticks and the configuration:
+- **Frames (version 5):** command (front-end to robot, 20 ms; bytes 11 and 12 the gesture request and its counter), telemetry (robot, 40 ms, 40-byte payload; byte 21 holds the source flags and, bits 3–4, the bridge link up and its gamepad, bit 5 bench simulation (`TELEMETRY_SIMULATED`); byte 22 the gesture playing; bytes 23–26 the bridge link's frame counts, on every link, so USB sees the bridge. Those fields went into reserved bytes without a version bump: an older robot sends zero. Bit 6 of byte 21, the body stopped (`TELEMETRY_BODY_STOPPED`: set while the supervisor's run state is not running, before the first start and after a fault stop, with the body mode and gait then the last ones; front-ends show `STOPPED`/`Stopped` in place of the mode), did bump the version, to 4, so that a front-end that does not know it discards the frames instead of showing a stale mode as live. Version 5 grew the payload from 32 to 40 bytes: bytes 27–28 the window's lowest supply voltage and 29–30 its highest current (mV, mA, clamped to 16 bits), over the ticks since the previous telemetry frame, its own tick's reading included, so they bracket the point values; bytes 31–32 the battery voltage (mV), meaningful only with `SENSOR_BATTERY` (bit 2 of the sensor-availability byte) set and zero without it, never 0 V for an absent battery; bytes 33–39 reserved, zero), calibration set (front-end, one joint), calibration report (robot, the whole table, 135 bytes) and pose (type 5, robot to every link, 117 bytes: per joint the commanded angle, the servo angle and the pulse). The pose was added without a version bump: it is additive, and the bridge decodes it as a valid frame, counts it as accepted and ignores it in Bluetooth drive and setup mode; in WiFi drive the bridge relays it to the handheld unchanged, with every other robot frame. Diagnostics (type 6, robot to every link, 31 bytes) followed the same rule; each window is built once per telemetry tick and sent with the same values on both links, each link's frame with that link's own sequence number, and a refusal on one link does not stop the other. On UART1 each tick's frames fit the robot's 256-byte transmit queue with a calibration report: report, telemetry and diagnostics (213 B), and report and pose (252 B), each a `static_assert` in `firmware/servo2040/src/link.cpp`. The steady stream is 195 B per 40 ms, about 42 % of the line. Twelve 16-bit fields cover the last two ticks and the configuration:
   - the smallest motion share the joint speed budget allowed (‰);
   - the backstop tick count;
   - the tick's longest and mean working time (µs; `Inputs::previousTickUs`, measured by `main.cpp` and the virtual robot, so each tick reports the previous one's time together with its motion share);
@@ -97,7 +105,7 @@ The board has no pull-ups on GPIO19–21 or 26–28. Check for clashes before cl
 - **Frames carry desired state, never events.** Counters stand in for events: the fault-clear counter (one clear per change) and the mode-request counter (advances `requestSeq` for the resume gate). After a link gap of 200 ms or more, the first frame only sets the counter baselines, so a restarted bridge cannot clear faults or count as a request.
 - **Staleness:** commands are stamped on arrival; the body's 1 s stale rule turns a silent link into Sleep, and a stale command never starts a stopped body.
 - **Decoder false starts:** the earliest candidate is kept until its CRC is checked. Each side calls `Decoder::idle()` when the line has been quiet longer than one frame, so a false start cannot hide a frame behind it.
-- **Rates:** commands every 20 ms (bridge), telemetry every 100 ms (robot), 115200 8N1 on UART1. A report takes about 11.7 ms on UART1.
+- **Rates:** commands every 20 ms (bridge); telemetry, diagnostics and pose every 40 ms each (robot, 25 Hz, so about 75 frames per second reach the bridge); 115200 8N1 on UART1. A report takes about 11.7 ms on UART1, a report and a pose about 21.9 ms.
 
 ## The bridge (TTGO T-Display, ESP32)
 
@@ -124,8 +132,8 @@ flowchart TD
 | Context | Core | Work |
 |---|---|---|
 | BTstack / Bluepad32 | 0 | Bluetooth; callbacks into `bridge.cpp` |
-| `robot_link` task, priority 5 | 1 | every 20 ms (`xTaskDelayUntil`): sample the GPIO35 e-stop button, send a command frame, decode telemetry and calibration reports |
-| Arduino `loop()`, priority 1 | 1 | `BP32.update()`, `gamepad_mapping::update`, hand the desired state to the link task, feed the power history, link rates and held extremes, redraw the screen (≤ 4 Hz, changed regions only) |
+| `robot_link` task, priority 5 | 1 | every 20 ms (`xTaskDelayUntil`): sample the GPIO35 e-stop button, send a command frame, decode telemetry (folding each frame's window extremes into the two accumulators under the `Status` lock) and calibration reports |
+| Arduino `loop()`, priority 1 | 1 | `BP32.update()`, `gamepad_mapping::update`, hand the desired state to the link task, take the link task's window-extremes accumulators (`core/status/window_extremes`, which it folds every telemetry frame into) for the power history and the held extremes, feed the link rates, redraw the screen (≤ 4 Hz, changed regions only) |
 
 - Shared state between `loop()` and the link task is copied under one spinlock (`portMUX`); nothing else is shared.
 - The screen must never delay command frames: keep drawing in `loop()`, never in the link task.
@@ -143,7 +151,7 @@ One radio at a time: WiFi drive is a boot path of its own and never starts Bluet
 | `udp` task, priority 2 | 1 | UDP port 52040: `recvfrom` with a one-window timeout, each datagram stamped on receipt inside the link lock and passed to `handheld_controller::accept`; at most 8 per 20 ms window, the rest left in lwIP's mailbox (`CONFIG_LWIP_UDP_RECVMBOX_SIZE=6`, below the budget); then the relay, `sendto(MSG_DONTWAIT)` to `relayTarget` |
 | `wifi-drive` task, priority 1 | 1 | the screen, the logo hold into setup mode, the page button, the switch notice, the outcome counts on the console |
 
-- **The handheld's datagrams are untrusted input**, validated in `core/wifi_drive/handheld_controller`: exactly one version 4 command frame of 21 bytes with a valid CRC, from the locked sender (the first valid one, until its 150 ms liveness lapses), with a sequence number 1–8 ahead of the last (0 or 128–255 behind is stale; 9–127 is a jump, which ends the session).
+- **The handheld's datagrams are untrusted input**, validated in `core/wifi_drive/handheld_controller`: exactly one version 5 command frame of 21 bytes with a valid CRC, from the locked sender (the first valid one, until its 150 ms liveness lapses), with a sequence number 1–8 ahead of the last (0 or 128–255 behind is stale; 9–127 is a jump, which ends the session).
 - **The bridge owns the link's safety rules for the handheld:** the first frame of a session only sets the counter baselines; each later change of the handheld's fault-clear, mode-request or gesture-request counter advances the bridge's own by one; a session starts in Sleep until its first mode request; a lapse reports no controller.
 - The relay sends a frame only to the live session's sender, and a session change clears the ring (`epoch`); after a session change, frames are dropped and counted until a link poll of the new session ends with the decoder empty (`relay_queue::beginPoll`/`endPoll`: until then they may have reached the UART during the previous session), so no frame crosses sessions. The bridge never sends its own command frames to the handheld.
 
