@@ -165,13 +165,13 @@ The cover and the power panel SHALL each be produced as a multi-part print file,
 
 ### Requirement: Sensor provisions
 The mount SHALL reserve:
-- a flat pad with two screw bosses for the I²C IMU breakout that `add-body-sensing` reads (on I²C1, GPIO26/27, with its interrupt on GPIO19, J6 pin 12), within 30 mm of the body's centre, with at least 10 mm between the breakout's outline and the servo converter's outline, and with a route to the Servo 2040's J6 header;
+- a flat pad with two screw bosses for the I²C IMU breakout that `add-body-sensing` reads (on I²C1, GPIO26/27, with its interrupt on GPIO19, J6 pin 12), within 60 mm of the body's centre, with at least 10 mm between the breakout's outline and the servo converter's outline, and with a route to the Servo 2040's J6 header;
 - a pass-through for four wires from the inside of the mount to below the frame top, for an I²C distance sensor under the body on the same bus;
 - an entry for six end-stop signal wires and a shared ground, with a route to the Servo 2040's sensor header (all six analogue sensor inputs are the end-stops').
 
 #### Scenario: IMU pad
 - **WHEN** the deck is checked
-- **THEN** the IMU pad lies within 30 mm of the body's centre, its breakout outline overlaps no held part, and at least 10 mm separates that outline from the servo converter's outline
+- **THEN** the IMU pad lies within 60 mm of the body's centre, its breakout outline overlaps no held part, and at least 10 mm separates that outline from the servo converter's outline
 
 #### Scenario: Pass-through over open frame
 - **WHEN** the pass-through is checked against the frame top's model
