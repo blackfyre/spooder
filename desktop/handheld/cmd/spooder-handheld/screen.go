@@ -589,11 +589,27 @@ func (s *screen) header(sc app.Screen) {
 	s.title()
 
 	cy := y + (l.gap(headerH)-l.gap(chipHeight))/2
-	type chipSpec struct {
-		text     string
-		face, fg sdl.Color
-		dot      *sdl.Color
+	chips := s.headerChips(sc)
+	x := l.w - l.gap(margin)
+	for i := len(chips) - 1; i >= 0; i-- {
+		c := chips[i]
+		x -= s.chipWidth(c.text, c.dot != nil)
+		s.chip(x, cy, c.text, c.face, c.fg, c.dot)
+		x -= l.gap(10)
 	}
+}
+
+// chipSpec is one header chip: its text, colours and status dot, if any.
+type chipSpec struct {
+	text     string
+	face, fg sdl.Color
+	dot      *sdl.Color
+}
+
+// headerChips gives the header's chips, left to right, the log chip
+// shortened to the room the others and the title leave.
+func (s *screen) headerChips(sc app.Screen) []chipSpec {
+	l := s.l
 	estop := chipSpec{"E-STOP OFF", colChip, colMuted, nil}
 	if sc.Requested.EStop {
 		estop = chipSpec{"E-STOP ON", colAccent, colOnAccent, nil}
@@ -657,13 +673,7 @@ func (s *screen) header(sc app.Screen) {
 		}
 		chips[logAt].text = s.fitChip(chips[logAt].text, true, room)
 	}
-	x := l.w - l.gap(margin)
-	for i := len(chips) - 1; i >= 0; i-- {
-		c := chips[i]
-		x -= s.chipWidth(c.text, c.dot != nil)
-		s.chip(x, cy, c.text, c.face, c.fg, c.dot)
-		x -= l.gap(10)
-	}
+	return chips
 }
 
 // logChip is the header's session log chip (openspec change

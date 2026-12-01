@@ -216,6 +216,46 @@ func TestStoppedLogChipFitsTheHeader(t *testing.T) {
 	}
 }
 
+// The header as drawn: with the battery warning, a stopped log with a long
+// reason and every other chip, the log chip is the one shortened, LOG
+// STOPPED kept with the battery chip beside it; with all seven, the chips
+// still leave the title its room.
+func TestHeaderChipsFitWithTheBatteryAndAStoppedLog(t *testing.T) {
+	f := testFonts(t)
+	l := newLayout(1280, 720, f)
+	s := &screen{f: f, l: l}
+	stopped := recorder.Status{State: recorder.Stopped, Reason: "create /mnt/SDCARD/Spooder/logs/handheld-000042.splog: input/output error"}
+	for _, c := range []struct {
+		name  string
+		sc    app.Screen
+		whole string // a prefix the log chip keeps
+	}{
+		{"battery low", app.Screen{SoundOn: true, Log: stopped, Robot: app.Robot{Have: true, Battery: session.BatteryLow}}, "LOG STOPPED"},
+		{"all seven", app.Screen{Log: stopped,
+			Link:  app.LinkView{HaveFrame: true, OffNetwork: true, SignalKnown: true, SignalDBm: -100},
+			Robot: app.Robot{Have: true, Simulated: true, Battery: session.BatteryFlat}}, "L"},
+	} {
+		chips := s.headerChips(c.sc)
+		var width int32
+		log := ""
+		for _, ch := range chips {
+			width += s.chipWidth(ch.text, ch.dot != nil) + l.gap(10)
+			if strings.HasPrefix(ch.text, "LO") {
+				log = ch.text
+			}
+		}
+		if chips[0].text != batteryLowChip && chips[0].text != batteryFlatChip {
+			t.Errorf("%s: the first chip is %q, not the battery's", c.name, chips[0].text)
+		}
+		if !strings.HasPrefix(log, c.whole) || !strings.HasSuffix(log, "…") {
+			t.Errorf("%s: the log chip reads %q", c.name, log)
+		}
+		if l.left+s.titleWidth()+l.gap(24) > l.w-l.gap(margin)-width+l.gap(10) {
+			t.Errorf("%s: the chips (%d) reach the title", c.name, width)
+		}
+	}
+}
+
 // The settings screen's rows, the log folder and a notice fit its panel,
 // and its keys and the start screen's fit across the screen.
 func TestSettingsScreenFits(t *testing.T) {
