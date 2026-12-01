@@ -77,19 +77,19 @@
  {
   "cmd": "add_parameter",
   "name": "USB_C_PLUG_LENGTH",
-  "value": "30.0 mm",
+  "value": "40 mm",
   "group": "measurements"
  },
  {
   "cmd": "add_parameter",
   "name": "USB_C_PLUG_WIDTH",
-  "value": "12.5 mm",
+  "value": "13 mm",
   "group": "measurements"
  },
  {
   "cmd": "add_parameter",
   "name": "USB_C_PLUG_THICKNESS",
-  "value": "7.0 mm",
+  "value": "9 mm",
   "group": "measurements"
  },
  {
@@ -412,11 +412,11 @@
    "plane": "F17",
    "corner": [
     46.22,
-    -6.25
+    -6.5
    ],
-   "length": 30.0,
-   "width": 12.5,
-   "height": 7.0,
+   "length": 40.0,
+   "width": 13.0,
+   "height": 9.0,
    "operation": "new_body"
   }
  },

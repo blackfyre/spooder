@@ -299,10 +299,10 @@
    "plane": "F1",
    "corner": [
     47.0,
-    -1.0
+    -0.5
    ],
    "length": 2.0,
-   "width": 32.0,
+   "width": 31.5,
    "height": 2.0,
    "operation": "new_body"
   }
@@ -382,7 +382,7 @@
     -21.0
    ],
    "length": 2.0,
-   "width": 22.0,
+   "width": 20.5,
    "height": 2.0,
    "operation": "new_body"
   }
@@ -399,10 +399,10 @@
    "plane": "F1",
    "corner": [
     35.0,
-    -27.0
+    -26.0
    ],
    "length": 2.0,
-   "width": 8.0,
+   "width": 7.0,
    "height": 2.0,
    "operation": "new_body"
   }
@@ -610,7 +610,7 @@
    "plane": "F1",
    "corner": [
     35.0,
-    -27.0
+    -28.0
    ],
    "length": 2.0,
    "width": 2.0,
@@ -630,7 +630,7 @@
    "plane": "F1",
    "corner": [
     35.0,
-    -27.0
+    -28.0
    ],
    "length": 26.0,
    "width": 2.0,

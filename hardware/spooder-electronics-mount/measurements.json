@@ -165,7 +165,7 @@
     "unit": "mm",
     "status": "nominal",
     "source": "the brief: the clips grip about 1 mm of panel",
-    "read_by": "mount.json: held/kcd4-switch (the panel's inner face at the cut-out, where its clear space starts); check.py: the clip wall at the cut-out's edges (check_power_panel)"
+    "read_by": "check.py: the clip wall at the cut-out's edges (check_power_panel); the study starts held/kcd4-switch and zone/kcd4-clear there by hand"
   },
   "KCD4_CLEAR_DEPTH": {
     "value": 47.0,
@@ -340,7 +340,7 @@
     "unit": "mm",
     "status": "nominal",
     "source": "Waveshare's STEP model ESP32-S3-Touch-LCD-3_5.stp in Waveshare's 2D/3D zip ESP32-S3-Touch-LCD-3.5-2Dand3D.zip (files.waveshare.com/wiki/ESP32-S3-Touch-LCD-3.5/, SHA-256 c5eeccf8ced97b3ea6cd2e1123cb89a7ab1fdd1a17001cb4c7f4e79f2c53e691, fetched 2026-11-30): component bounding boxes (build123d 0.13.0), glass top at z 1.10, the board's long axis y: the 2 × 16 header (HEADER-SMD-F-2_54-2X16PIN) centred along the long edge opposite the buttons (y -20.61 to 20.59); to confirm on the board (task 2.3)",
-    "read_by": "mount.json: zone/ws35-jumpers; planned: task 5.2, the space behind J8"
+    "read_by": "planned: task 5.2, the space behind J8 (the footprint study places zone/ws35-jumpers from it by hand)"
   },
   "WS35_J8_LENGTH": {
     "value": 41.2,
@@ -361,7 +361,7 @@
     "unit": "mm",
     "status": "nominal",
     "source": "Waveshare's STEP model ESP32-S3-Touch-LCD-3_5.stp in Waveshare's 2D/3D zip ESP32-S3-Touch-LCD-3.5-2Dand3D.zip (files.waveshare.com/wiki/ESP32-S3-Touch-LCD-3.5/, SHA-256 c5eeccf8ced97b3ea6cd2e1123cb89a7ab1fdd1a17001cb4c7f4e79f2c53e691, fetched 2026-11-30): component bounding boxes (build123d 0.13.0), glass top at z 1.10, the board's long axis y: the header's outer face 4.21 in from the glass's long edge; to confirm on the board (task 2.3)",
-    "read_by": "mount.json: zone/ws35-jumpers; planned: task 5.2, the space behind J8"
+    "read_by": "planned: task 5.2, the space behind J8 (the footprint study places zone/ws35-jumpers from it by hand)"
   },
   "WS35_J8_DEPTH": {
     "value": 12.6,
@@ -496,61 +496,19 @@
     "source": "design.md, \"The bridge board, its screen and its buttons\": the screen's depth below the lid's top starts at 4; set with the clearance in task 2.6",
     "read_by": "mount.json: LID_UNDER_Z, the lid's underside over the converter; check.py: the bezel check (check_bezel)"
   },
-  "SZBK07_LENGTH": {
-    "value": 60.0,
-    "unit": "mm",
-    "status": "nominal",
-    "source": "reseller listings (about 60 × 53–54 × 27–28 by batch), the larger figures (v1 `SZBK07_SIZE`); measured in task 2.5",
-    "read_by": "mount.json: held/servo-converter"
-  },
-  "SZBK07_WIDTH": {
-    "value": 54.0,
-    "unit": "mm",
-    "status": "nominal",
-    "source": "as `SZBK07_LENGTH`",
-    "read_by": "mount.json: held/servo-converter"
-  },
-  "SZBK07_HEIGHT": {
-    "value": 28.0,
-    "unit": "mm",
-    "status": "nominal",
-    "source": "as `SZBK07_LENGTH`",
-    "read_by": "mount.json: held/servo-converter"
-  },
-  "SZBK07_HEATSINK_TOP": {
-    "value": 28.0,
-    "unit": "mm",
-    "status": "nominal",
-    "source": "taken as the full outline height (v1 `SZBK07_HEATSINK_TOP`); measured in task 2.5",
-    "read_by": "planned: task 7.4, the cooling channel"
-  },
-  "SZBK07_TERMINAL_SPAN": {
-    "value": 30.0,
-    "unit": "mm",
-    "status": "nominal",
-    "source": "assumed from reseller photos: a 4-way block about 25 long in the middle of each short end (v1 `SZBK07_TERMINAL_SPAN`)",
-    "read_by": "mount.json: zone/servo-converter-in-wires and -out-wires; planned: task 5.3, the routes' ends at its terminals"
-  },
-  "SZBK07_TERMINALS_ON_SHORT_ENDS": {
-    "value": 1,
-    "unit": "",
-    "status": "nominal",
-    "source": "reseller photos: input terminals on one short end, output on the other (v1 `SZBK07_TERMINALS_ON_SHORT_ENDS`; 1 is true); measured in task 2.5",
-    "read_by": "planned: task 5.3, the routes' ends at its terminals"
-  },
   "FAN_SIDE": {
     "value": 30.0,
     "unit": "mm",
     "status": "nominal",
     "source": "carried from v1 (`add-electronics-mount` task 1.1, never measured; v1's `FAN_SIZE`): the 3010 fan size",
-    "read_by": "planned: task 7.4, the fan holders"
+    "read_by": "mount.json: held/fan-inlet and held/fan-outlet; planned: task 7.4, the fan holders"
   },
   "FAN_THICKNESS": {
     "value": 10.0,
     "unit": "mm",
     "status": "nominal",
     "source": "carried from v1 (`add-electronics-mount` task 1.1, never measured; v1's `FAN_SIZE`): the 3010 fan size",
-    "read_by": "planned: task 7.4, the fan holders"
+    "read_by": "mount.json: held/fan-inlet and held/fan-outlet; planned: task 7.4, the fan holders"
   },
   "FAN_HOLE_SPACING": {
     "value": 24.0,
@@ -613,35 +571,35 @@
     "unit": "mm",
     "status": "nominal",
     "source": "carried from v1 (`add-electronics-mount` task 1.1, never measured; v1's `SCHOTTKY_SLEEVE_D`): the heat-shrink's size before shrinking",
-    "read_by": "planned: task 5.1, the diode's tie point"
+    "read_by": "mount.json: held/schottky; planned: task 5.1, the diode's tie point"
   },
   "SCHOTTKY_SLEEVE_LENGTH": {
     "value": 20.0,
     "unit": "mm",
     "status": "nominal",
     "source": "carried from v1 (`add-electronics-mount` task 1.1, never measured; v1's `SCHOTTKY_SLEEVE_LENGTH`): assumed, the body and both solder joints",
-    "read_by": "planned: task 5.1, the diode's tie point"
+    "read_by": "mount.json: held/schottky; planned: task 5.1, the diode's tie point"
   },
   "LSM6DSO_LENGTH": {
     "value": 20.0,
     "unit": "mm",
     "status": "nominal",
     "source": "carried from v1 (`add-electronics-mount` task 1.1, never measured; v1's `LSM6DSO_SIZE`): assumed, no breakout has been chosen yet",
-    "read_by": "planned: task 5.1, the IMU pad"
+    "read_by": "mount.json: held/imu; planned: task 5.1, the IMU pad"
   },
   "LSM6DSO_WIDTH": {
     "value": 15.0,
     "unit": "mm",
     "status": "nominal",
     "source": "carried from v1 (`add-electronics-mount` task 1.1, never measured; v1's `LSM6DSO_SIZE`): as `LSM6DSO_LENGTH`",
-    "read_by": "planned: task 5.1, the IMU pad"
+    "read_by": "mount.json: held/imu; planned: task 5.1, the IMU pad"
   },
   "LSM6DSO_HEIGHT": {
     "value": 3.0,
     "unit": "mm",
     "status": "nominal",
     "source": "carried from v1 (`add-electronics-mount` task 1.1, never measured; v1's `LSM6DSO_HEIGHT`): assumed, the breakout's board and parts on its bosses",
-    "read_by": "planned: task 5.1, the IMU pad"
+    "read_by": "mount.json: held/imu; planned: task 5.1, the IMU pad"
   },
   "LSM6DSO_HOLE_SPACING": {
     "value": 15.0,
@@ -679,25 +637,25 @@
     "read_by": "mount.json: held/fuse; planned: task 5.1, the fuse's tie point"
   },
   "USB_C_PLUG_WIDTH": {
-    "value": 12.5,
+    "value": 13.0,
     "unit": "mm",
     "status": "nominal",
-    "source": "v1's `USB_C_PLUG`: assumed, a common USB-C cable's overmould, about 12 × 6.5 × 30",
-    "read_by": "check.py: the USB-C ports' access envelopes (check_access)"
+    "source": "design.md, \"Wiring constraints from the user (2026-12-01)\": a bulky straight plug's overmould, 13 × 9 mm in section and 40 mm long from the port's face, strain relief included; a measured cable may replace it",
+    "read_by": "mount.json: zone/access/s2040-usbc and ws35-usbc; check.py: the USB-C ports' access envelopes (check_access)"
   },
   "USB_C_PLUG_THICKNESS": {
-    "value": 7.0,
+    "value": 9.0,
     "unit": "mm",
     "status": "nominal",
     "source": "as `USB_C_PLUG_WIDTH`",
-    "read_by": "check.py: the USB-C ports' access envelopes (check_access)"
+    "read_by": "mount.json: zone/access/s2040-usbc and ws35-usbc; check.py: the USB-C ports' access envelopes (check_access)"
   },
   "USB_C_PLUG_LENGTH": {
-    "value": 30.0,
+    "value": 40.0,
     "unit": "mm",
     "status": "nominal",
     "source": "as `USB_C_PLUG_WIDTH`",
-    "read_by": "check.py: the USB-C ports' access envelopes (check_access)"
+    "read_by": "mount.json: zone/access/s2040-usbc and ws35-usbc; check.py: the USB-C ports' access envelopes (check_access)"
   },
   "S2040_LENGTH": {
     "value": 62.0,
@@ -726,5 +684,103 @@
     "status": "nominal",
     "source": "carried from v1 (`S2040_PCB_THICKNESS`, a standard 1.6 mm board; never measured): the servo plugs stand on the header from the PCB's top",
     "read_by": "mount.json: zone/servo-plugs"
+  },
+  "SBEC_LENGTH": {
+    "value": 73.0,
+    "unit": "mm",
+    "status": "measured",
+    "source": "the user, with calipers, 2026-12-01 (design.md, \"The servo converter is now the JDHMBD 20A SBEC\"): A, its length, the leads leaving its short ends",
+    "read_by": "mount.json: held/servo-converter"
+  },
+  "SBEC_WIDTH": {
+    "value": 28.0,
+    "unit": "mm",
+    "status": "measured",
+    "source": "the user, with calipers, 2026-12-01 (design.md, \"The servo converter is now the JDHMBD 20A SBEC\"): B, its width",
+    "read_by": "mount.json: held/servo-converter (on edge, its height)"
+  },
+  "SBEC_HEIGHT": {
+    "value": 21.5,
+    "unit": "mm",
+    "status": "measured",
+    "source": "the user, with calipers, 2026-12-01 (design.md, \"The servo converter is now the JDHMBD 20A SBEC\"): C, its height with the heatsink plate",
+    "read_by": "mount.json: held/servo-converter (on edge, its width across)"
+  },
+  "SBEC_IN_LEAD_LENGTH": {
+    "value": 300.0,
+    "unit": "mm",
+    "status": "nominal",
+    "source": "the user's photos: the input pair roughly 30 cm, read long (design.md, \"The servo converter is now the JDHMBD 20A SBEC\"); measured in task 2.5",
+    "read_by": "reference-only: recorded for task 2.5; the spare-lead spaces (zone/servo-converter-leads-in and -out) are sized by hand, not from it"
+  },
+  "SBEC_OUT_LEAD_LENGTH": {
+    "value": 400.0,
+    "unit": "mm",
+    "status": "nominal",
+    "source": "the user's photos: the two output pairs roughly 40 cm, read long (design.md, \"The servo converter is now the JDHMBD 20A SBEC\"); measured in task 2.5",
+    "read_by": "reference-only: recorded for task 2.5; the spare-lead spaces (zone/servo-converter-leads-in and -out) are sized by hand, not from it"
+  },
+  "WIRE_14AWG_OD": {
+    "value": 3.8,
+    "unit": "mm",
+    "status": "nominal",
+    "source": "design.md, \"Freedom to redesign (user, 2026-12-01)\": silicone 14 AWG's outer diameter, the conservative reading of the servo converter's leads (16–18 AWG from the photos); measured in task 2.5",
+    "read_by": "check.py: the servo converter's leads' bends (check_routes)"
+  },
+  "WIRE_14AWG_BEND_R": {
+    "value": 11.4,
+    "unit": "mm",
+    "status": "nominal",
+    "source": "3 × `WIRE_14AWG_OD`, the rule of thumb of `WIRE_12AWG_BEND_R` (design.md, \"Freedom to redesign (user, 2026-12-01)\")",
+    "read_by": "check.py: the servo converter's leads' bends (check_routes)"
+  },
+  "USB_CABLE_BEND_R": {
+    "value": 20.0,
+    "unit": "mm",
+    "status": "nominal",
+    "source": "design.md, \"Wiring constraints from the user (2026-12-01)\": room for the cable to bend away at a 20 mm radius beyond the plug; a measured cable may replace it",
+    "read_by": "mount.json: zone/access/s2040-usbc-cable and ws35-usbc-cable"
+  },
+  "KCD4_BODY_DEPTH": {
+    "value": 25.0,
+    "unit": "mm",
+    "status": "nominal",
+    "source": "assumed: a 30 × 22 snap-in rocker's body with its 6.3 mm tabs, about 25 behind the clip wall (no datasheet in hand); measured with the switch",
+    "read_by": "mount.json: held/kcd4-switch (the body; its terminals at its back face, inside zone/kcd4-clear)"
+  },
+  "DIVIDER_SLEEVE_D": {
+    "value": 6.0,
+    "unit": "mm",
+    "status": "nominal",
+    "source": "assumed: the divider's two resistors (telemetry-v5) in series in heat-shrink of the Schottky sleeve's size (`SCHOTTKY_SLEEVE_D`)",
+    "read_by": "mount.json: held/divider; planned: task 5.1, its tie point"
+  },
+  "DIVIDER_SLEEVE_LENGTH": {
+    "value": 25.0,
+    "unit": "mm",
+    "status": "nominal",
+    "source": "assumed: two 0.25 W resistors (6.3 mm bodies) in series with their joint and lead ends, in heat-shrink",
+    "read_by": "mount.json: held/divider; planned: task 5.1, its tie point"
+  },
+  "WAGO_221_413_LENGTH": {
+    "value": 18.6,
+    "unit": "mm",
+    "status": "nominal",
+    "source": "assumed: WAGO's 221 series, a 3-conductor block about 18.6 wide (across its levers) by 18.3 deep by 8.6 tall, the 221-415's section; the two on hand are measured with the 221-420s (task 2.4a)",
+    "read_by": "mount.json: held/wago-221-413-plus and -minus (the output pairs' junctions before EXT); planned: task 5.1, their keyed pockets"
+  },
+  "WAGO_221_413_WIDTH": {
+    "value": 18.3,
+    "unit": "mm",
+    "status": "nominal",
+    "source": "as `WAGO_221_413_LENGTH`",
+    "read_by": "mount.json: held/wago-221-413-plus and -minus (the output pairs' junctions before EXT); planned: task 5.1, their keyed pockets"
+  },
+  "WAGO_221_413_HEIGHT": {
+    "value": 8.6,
+    "unit": "mm",
+    "status": "nominal",
+    "source": "as `WAGO_221_413_LENGTH`",
+    "read_by": "mount.json: held/wago-221-413-plus and -minus (the output pairs' junctions before EXT); planned: task 5.1, their keyed pockets"
   }
 }

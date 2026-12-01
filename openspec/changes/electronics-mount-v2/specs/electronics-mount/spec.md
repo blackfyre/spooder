@@ -30,7 +30,7 @@ The mount's parts SHALL be generated from named measurements by a committed comm
 - **THEN** the build fails and names both values
 
 ### Requirement: What the mount holds
-The mount SHALL hold the Servo 2040, the Waveshare ESP32-S3-Touch-LCD-3.5 bridge board, the servo converter (the 20 A BEC set to 6 V), one XL4005-M 5 V buck converter, the inline fuse holder, two WAGO 221-420 splitters (one per battery polarity), the battery sense divider and the Schottky diode on the Servo 2040's 5 V feed. Each SHALL be located with clearance and retained so that it cannot shift in use. The bridge board SHALL be screwed down through its four M2 mounting holes. The buck converter SHALL be screwed down through its mounting holes, or held by a printed clamp where it has none; its output trimmer SHALL be set to 5.0 V and sealed before it is fitted. Each splitter SHALL sit in its own pocket that locates it on every side, with a tie-down holding its wires. The divider and the Schottky diode, each carried inline on its leads in heat-shrink, SHALL be tied down at a tie point on their own routes. No held part SHALL overlap a printed part or another held part. The cover SHALL enclose every held part except the faces that are meant to show through it:
+The mount SHALL hold the Servo 2040, the Waveshare ESP32-S3-Touch-LCD-3.5 bridge board, the servo converter (the 20 A BEC set to 6 V), one XL4005-M 5 V buck converter, the inline fuse holder, two WAGO 221-420 splitters (one per battery polarity), two WAGO 221-413 junctions (one per output polarity of the servo converter), the battery sense divider and the Schottky diode on the Servo 2040's 5 V feed. Each SHALL be located with clearance and retained so that it cannot shift in use. The bridge board SHALL be screwed down through its four M2 mounting holes. The buck converter SHALL be screwed down through its mounting holes, or held by a printed clamp where it has none; its output trimmer SHALL be set to 5.0 V and sealed before it is fitted. Each splitter and each junction SHALL sit in its own pocket that locates it on every side, keyed and marked so that the + and − blocks cannot be swapped, with a tie-down holding its wires. The divider and the Schottky diode, each carried inline on its leads in heat-shrink, SHALL be tied down at a tie point on their own routes. No held part SHALL overlap a printed part or another held part. The cover SHALL enclose every held part except the faces that are meant to show through it:
 - the bridge's screen;
 - its BOOT button, or the printed plunger that works it;
 - the inlet's mating face;
@@ -47,11 +47,11 @@ No held part SHALL have a micro-USB connector.
 - **THEN** the inlet does not move in the power panel, and the solder joints behind it carry no load from the wires
 
 ### Requirement: Cable routes
-Each cable run SHALL have a reserved route that no printed or held part enters, except an inline part lying inside its own route. The Schottky diode SHALL lie inside the route of the buck's output to J6, and the divider inside the route of the sense lead, and neither anywhere else. Each of those routes SHALL be wide enough along its length to carry its part in heat-shrink. The runs are:
+Each cable run SHALL have a reserved route that no printed or held part enters, except an inline part lying inside its own route. The Schottky diode SHALL lie inside the route of the buck's output to J6, and the divider inside the route of the sense lead, and neither anywhere else. Each of those routes SHALL be wide enough along its length to carry its part in heat-shrink. The two WAGO 221-413 junctions SHALL lie inside the route of the servo converter's output, and nowhere else. The runs are:
 - the inlet's positive to the fuse and on to the + splitter, and the inlet's negative to the − splitter;
 - the + splitter to the switch, and the switch to the servo converter's input;
 - the − splitter to the servo converter's input;
-- the servo converter's output to the Servo 2040's EXT terminal;
+- the servo converter's output to the Servo 2040's EXT terminal, its two output pairs joined per polarity in a WAGO 221-413 and one short lead per pole from each junction to EXT;
 - the + splitter to the buck's input, the buck's input negative to J6 pin 1 and its output negative to J6 pin 3 (both logic GND);
 - the buck's output to J6 pin 17 (through the Schottky diode), and through the bridge feed's disconnect connector to the bridge's 5 V (VBUS) header pin;
 - the buck's output, before the Schottky diode, to the fans' positives, and the fans' negatives to the buck's output negative;
@@ -64,7 +64,7 @@ Each route SHALL end at the terminals this list names, and the build SHALL fail,
 
 #### Scenario: Routes kept clear
 - **WHEN** the routes are checked
-- **THEN** no printed or held part overlaps a reserved route, apart from the Schottky diode wholly inside the buck's output route to J6 and the divider wholly inside the sense lead's route
+- **THEN** no printed or held part overlaps a reserved route, apart from the Schottky diode wholly inside the buck's output route to J6, the divider wholly inside the sense lead's route and the two WAGO 221-413 junctions wholly inside the servo converter's output route
 
 #### Scenario: Link wires crossed
 - **WHEN** the layout ends the bridge's GPIO17 TX route at J6 pin 14 instead of pin 13

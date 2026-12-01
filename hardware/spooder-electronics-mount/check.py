@@ -830,17 +830,19 @@ def check_fit(design: Design) -> list[str]:
 
 
 def check_cover_budget(design: Design) -> list[str]:
-    """Every held part lies inside the cover's planned inside: |x| and |y| at
-    most INNER_X, |x| + |y| at most INNER_DIAG (the octagon inside the
-    cover's walls; design.md, "Feasibility first: a footprint budget"), and,
-    when the design names it, its top at most LID_UNDER_Z - FIT (the lid's
-    underside, with the same clearance as INNER_X and INNER_DIAG). Run when the design names the plan (the footprint study and
-    later)."""
+    """Every held part and every route box lies inside the cover's planned
+    inside: |x| and |y| at most INNER_X, |x| + |y| at most INNER_DIAG (the
+    octagon inside the cover's walls; design.md, "Feasibility first: a
+    footprint budget"), and, when the design names it, its top at most
+    LID_UNDER_Z - FIT (the lid's underside, with the same clearance as
+    INNER_X and INNER_DIAG). Run when the design names the plan (the
+    footprint study and later)."""
     p = {k: v["value"] for k, v in design.parameters.items()}
     if "INNER_X" not in p or "INNER_DIAG" not in p:
         return []
     failures = []
-    for name, mesh in sorted(design.held.items()):
+    routes = {n: m for n, m in design.zone_meshes.items() if n.startswith(ROUTE_PREFIX)}
+    for name, mesh in sorted({**design.held, **routes}.items()):
         v = np.asarray(mesh.vertices)
         xy = np.abs(v[:, :2])
         side = float(xy.max())
@@ -1541,12 +1543,18 @@ MINUS = "wago-221-420-minus"
 @dataclass(frozen=True)
 class Route:
     """A run of the spec's "Cable routes": the terminals it ends at, its
-    polarity at a splitter (+, -, or None), whether it is a heavy (12 AWG)
-    run, and the inline parts it carries."""
+    polarity at a splitter (+, -, or None), whether it is a heavy run, and
+    the inline parts it carries. A heavy run's wire is `gauge` AWG (its
+    bends read WIRE_<gauge>AWG_BEND_R and WIRE_<gauge>AWG_OD), with
+    `conductors` wires side by side in each bend's plane and `across` wires
+    deep across it."""
     ends: tuple[str, ...]
     polarity: str | None = None
     heavy: bool = False
     inline: tuple[str, ...] = ()
+    gauge: int = 12
+    conductors: int = 1
+    across: int = 1
 
 
 # Every run of the spec's "Cable routes" (and "Power chain with the servos
@@ -1560,9 +1568,19 @@ ROUTES = {
     "fuse-to-plus": Route(("fuse/out", PLUS), "+", heavy=True),
     "inlet-neg-to-minus": Route(("inlet/-", MINUS), "-", heavy=True),
     "plus-to-switch": Route((PLUS, "switch/in"), "+", heavy=True),
-    "switch-to-converter": Route(("switch/out", "servo-converter/in+"), "+", heavy=True),
-    "minus-to-converter": Route((MINUS, "servo-converter/in-"), "-", heavy=True),
-    "converter-to-ext": Route(("servo-converter/out", "s2040/ext"), heavy=True),
+    # The servo converter's own flying leads, read as 14 AWG (design.md,
+    # "Freedom to redesign": conservative until task 2.5 measures them).
+    "switch-to-converter": Route(("switch/out", "servo-converter/in+"), "+", heavy=True, gauge=14),
+    "minus-to-converter": Route((MINUS, "servo-converter/in-"), "-", heavy=True, gauge=14),
+    # Its two twisted output pairs, one over the other, each pair's + and -
+    # side by side in a bend's plane and each pair two wires deep across it
+    # (design.md, "Layout rerun (task 3.3): built").
+    # The two pairs join per polarity in a WAGO 221-413 each before EXT
+    # (design.md, "The servo converter is now the JDHMBD 20A SBEC"), drawn
+    # inside the run's junction box.
+    "converter-to-ext": Route(("servo-converter/out", "s2040/ext"), heavy=True,
+                              inline=("held/wago-221-413-minus", "held/wago-221-413-plus"), gauge=14, conductors=2,
+                              across=4),
     "plus-to-buck": Route((PLUS, "buck/in+"), "+"),
     "buck-in-neg": Route(("buck/in-", "j6/1"), "-"),
     "buck-out-neg": Route(("buck/out-", "j6/3"), "-"),
@@ -1625,21 +1643,35 @@ def terminal_boxes(design: Design) -> dict[str, np.ndarray]:
     return {n.removeprefix("terminal/"): np.asarray(m.bounds) for n, m in design.terminal_meshes.items()}
 
 
-def bend_failures(route: str, a_name: str, A: np.ndarray, b_name: str, B: np.ndarray, r: float, od: float) -> list[str]:
+def bend_failures(route: str, a_name: str, A: np.ndarray, b_name: str, B: np.ndarray, r: float, od: float,
+                  gauge: int = 12, conductors: int = 1, across: int = 1) -> list[str]:
     """Where two touching boxes of a heavy route run along different axes
     (a turn), the wire turns inside them with an inner radius of at least r:
-    the quarter annulus of inner radius r and width od, square to the
-    outer corner the two boxes make, lies in their union (in the plane of
-    the two axes)."""
+    the quarter annulus of inner radius r and width od times the
+    conductors side by side, square to the outer corner the two boxes make,
+    lies in their union (in the plane of the two axes), and each box is at
+    least od times `across` thick across that plane, where the turning
+    wires lie, over a depth the two boxes share."""
     a, b = int(np.argmax(A[1] - A[0])), int(np.argmax(B[1] - B[0]))
     if a == b:
         return []
+    c = 3 - a - b
+    deep = od * across
+    thin = [(n, float(X[1][c] - X[0][c])) for n, X in ((a_name, A), (b_name, B)) if X[1][c] - X[0][c] < deep - MESH_TOL]
+    wires = f"{across} wires' diameters" if across > 1 else "the wire's diameter"
+    if thin:
+        return [f"{ROUTE_PREFIX}{route}: {n} is {t:.2f} mm thick across its turn, less than {wires} "
+                f"WIRE_{gauge}AWG_OD ({deep:g})" for n, t in thin]
+    shared = float(min(A[1][c], B[1][c]) - max(A[0][c], B[0][c]))
+    if shared < deep - MESH_TOL:
+        return [f"{ROUTE_PREFIX}{route}: {a_name} and {b_name} share {max(shared, 0.0):.2f} mm across their turn, less "
+                f"than {wires} WIRE_{gauge}AWG_OD ({deep:g})"]
     ca, cb = A.mean(axis=0), B.mean(axis=0)
     sx = 1.0 if ca[a] > cb[a] else -1.0   # A runs from the corner towards sx along a
     sy = 1.0 if cb[b] > ca[b] else -1.0   # B runs from the corner towards sy along b
     oa = B[0][a] if sx > 0 else B[1][a]   # the outer corner: B's far face along a,
     ob = A[0][b] if sy > 0 else A[1][b]   # A's far face along b
-    s = r + od
+    s = r + od * conductors
     th, rho = np.meshgrid(np.linspace(0, math.pi / 2, 46), np.linspace(r, s, 6))
     pa = oa + sx * s - sx * rho * np.cos(th)
     pb = ob + sy * s - sy * rho * np.sin(th)
@@ -1650,8 +1682,9 @@ def bend_failures(route: str, a_name: str, A: np.ndarray, b_name: str, B: np.nda
 
     if (inside(A) | inside(B)).all():
         return []
-    return [f"{ROUTE_PREFIX}{route}: turns from {a_name} to {b_name} without room for a 12 AWG bend of inner radius "
-            f"WIRE_12AWG_BEND_R ({r:g}) and the wire's diameter WIRE_12AWG_OD ({od:g})"]
+    pair = f" for {conductors} conductors side by side" if conductors > 1 else ""
+    return [f"{ROUTE_PREFIX}{route}: turns from {a_name} to {b_name} without room for a {gauge} AWG bend of inner "
+            f"radius WIRE_{gauge}AWG_BEND_R ({r:g}) and the wire's diameter WIRE_{gauge}AWG_OD ({od:g}){pair}"]
 
 
 def check_routes(design: Design, complete: bool = False) -> list[str]:
@@ -1661,7 +1694,7 @@ def check_routes(design: Design, complete: bool = False) -> list[str]:
     of the wrong polarity ends at a splitter, and the - splitter takes only
     MINUS_ROUTES; each inline part lies wholly inside one box of its own
     route (check_overlaps fails it in any other); each turn of a heavy route
-    has room for the 12 AWG bend. With `complete` (the mount), once any
+    has room for its wire's bend. With `complete` (the mount), once any
     route is drawn every route must be."""
     routes, failures = route_boxes(design)
     terms = terminal_boxes(design)
@@ -1718,14 +1751,15 @@ def check_routes(design: Design, complete: bool = False) -> list[str]:
                         failures.append(f"{label}: terminal/{t} lies on the side of {bname}, not at its end: the "
                                         f"12 AWG wire would turn inside it")
         if spec.heavy and len(boxes) > 1:
-            if "WIRE_12AWG_BEND_R" not in p or "WIRE_12AWG_OD" not in p:
-                failures.append(f"{label}: the design has no WIRE_12AWG_BEND_R or WIRE_12AWG_OD for its bends")
+            kr, kod = f"WIRE_{spec.gauge}AWG_BEND_R", f"WIRE_{spec.gauge}AWG_OD"
+            if kr not in p or kod not in p:
+                failures.append(f"{label}: the design has no {kr} or {kod} for its bends")
             else:
                 for i in range(len(boxes)):
                     for j in range(i + 1, len(boxes)):
                         if bounds_touch(boxes[i][2], boxes[j][2]):
                             failures += bend_failures(r, boxes[i][1], boxes[i][2], boxes[j][1], boxes[j][2],
-                                                      p["WIRE_12AWG_BEND_R"], p["WIRE_12AWG_OD"])
+                                                      p[kr], p[kod], spec.gauge, spec.conductors, spec.across)
     for pin, rs in sorted(pins.items()):
         if len(rs) > J6_MAX_ROUTES:
             failures.append(f"terminal/{pin}: {len(rs)} routes end at it ({', '.join(rs)}); a J6 pin takes at most "
@@ -1740,6 +1774,44 @@ def check_routes(design: Design, complete: bool = False) -> list[str]:
     if complete and routes:
         for r in sorted(set(ROUTES) - set(routes)):
             failures.append(f"{ROUTE_PREFIX}{r}: the run is not drawn (every run of the route table has a route)")
+    return failures
+
+
+# The reserved zones a route may pass through, by zone, with the runs that
+# may: the switch's clear space by its own wires (their first bend lies in
+# it), the servo plugs' space by the servo leads, the jumpers' space behind
+# J8 by the bridge's wires, the 5 V disconnect's envelope by its own lead.
+# Every other zone (an air channel, the plug's space, an access envelope, a
+# lead store) is entered by no route. Source: spec, "Cable routes", "Power
+# panel" (Depth) and "Access and service"; design.md, "Wiring constraints
+# from the user" (nothing routed in a USB-C port's clearance).
+ROUTE_ZONES = {
+    CLEAR_ZONE: ("plus-to-switch", "switch-to-converter"),
+    "zone/servo-plugs": ("servo-leads",),
+    "zone/ws35-jumpers": ("link-tx", "link-rx", "link-gnd", "bridge-5v"),
+    "zone/access/bridge-5v-disconnect": ("bridge-5v",),
+}
+
+
+def check_route_space(design: Design) -> list[str]:
+    """Each run's reserved route is its own: no box of one run shares volume
+    with a box of another, and no route enters a reserved zone other than
+    those ROUTE_ZONES opens to it (check_overlaps covers printed and held
+    parts)."""
+    failures = []
+    for pair in design.pairs:
+        a, b = pair["names"]
+        if not (a.startswith(ROUTE_PREFIX) or b.startswith(ROUTE_PREFIX)):
+            continue
+        if role(a, design) != "zone" or role(b, design) != "zone":
+            continue
+        if a.startswith(ROUTE_PREFIX) and b.startswith(ROUTE_PREFIX):
+            if route_name(a) != route_name(b):
+                failures.append(f"{a} and {b}: two runs share space ({pair['volume']:.2f} mm³)")
+            continue
+        route, zone = (a, b) if a.startswith(ROUTE_PREFIX) else (b, a)
+        if route_name(route) not in ROUTE_ZONES.get(zone, ()):
+            failures.append(f"{route} enters {zone} ({pair['volume']:.2f} mm³)")
     return failures
 
 
@@ -1933,20 +2005,56 @@ TF_CARD = (15.0, 11.0, 1.0)
 ACCESS_TOUCH = 0.5
 
 
+# The cable's bend beyond a USB-C plug: zone/access/<port>-cable, from the
+# plug's far end, at least USB_CABLE_BEND_R further along the axis and above
+# the plug. Source: design.md, "Wiring constraints from the user".
+CABLE_BEND = "USB_CABLE_BEND_R"
+
+
+def cable_failures(design: Design, zone: str, zb: np.ndarray, ob: np.ndarray, k: int, bend: float) -> list[str]:
+    """The cable zone of a USB-C envelope zb (leaving its part's box ob
+    along axis k): it starts at the plug's far end, spans the plug's section
+    there (across and from its bottom), reaches USB_CABLE_BEND_R beyond it
+    and rises USB_CABLE_BEND_R above the plug's top."""
+    name = zone + "-cable"
+    c = design.zone_meshes.get(name)
+    if c is None:
+        return [f"{zone}: no {name} keeps room for the cable to bend away beyond the plug"]
+    cb = np.asarray(c.bounds)
+    out = 1 if zb.mean(axis=0)[k] > ob.mean(axis=0)[k] else 0   # the side the plug leaves by
+    far = zb[out][k]
+    start, reach = (cb[0][k], cb[1][k] - far) if out else (cb[1][k], far - cb[0][k])
+    failures = []
+    j = next(i for i in (0, 1) if i != k)   # the plug's horizontal cross axis
+    if (cb[0][j] > zb[0][j] + 1e-3 or cb[1][j] < zb[1][j] - 1e-3 or cb[0][2] > zb[0][2] + 1e-3
+            or cb[1][2] < zb[0][2] or cb[0][j] > zb[1][j] or cb[1][j] < zb[0][j]):
+        failures.append(f"{name}: does not span the plug's section where it leaves the plug")
+    if abs(start - far) > ACCESS_TOUCH:
+        failures.append(f"{name}: starts {abs(start - far):.2f} mm from the plug's far end; it must start there")
+    if reach < bend - 1e-3:
+        failures.append(f"{name}: reaches {reach:.1f} mm beyond the plug, less than {CABLE_BEND} ({bend:g})")
+    if cb[1][2] - zb[1][2] < bend - 1e-3:
+        failures.append(f"{name}: rises {cb[1][2] - zb[1][2]:.1f} mm above the plug, less than {CABLE_BEND} ({bend:g})")
+    return failures
+
+
 def check_access(design: Design) -> list[str]:
-    """Once printed parts are drawn: each port's access envelope is
+    """Once printed parts are drawn (in the footprint study, which names
+    USB_CABLE_BEND_R, the USB-C ports' only): each port's access envelope is
     declared, starts at its part and takes its plug (USB_C_PLUG_* or a TF
     card) along the axis it leaves the part by; the bridge's 5 V disconnect
     connector lies in its envelope, which lies outside the board's
-    footprint and reaches up past the board's top. check_overlaps fails any
-    part that enters an envelope, the cover and its bumpers apart (they come
-    off)."""
-    if not design.parts:
-        return []
+    footprint and reaches up past the board's top; with USB_CABLE_BEND_R,
+    each USB-C envelope's cable zone keeps room for the cable's bend
+    (cable_failures). check_overlaps fails any part that enters an envelope,
+    the cover and its bumpers apart (they come off)."""
     p = params_of(design)
+    study = not design.parts and CABLE_BEND in p
+    if not design.parts and not study:
+        return []
     failures = []
     for zone, (owner, kind) in ACCESS.items():
-        if owner not in design.held:
+        if owner not in design.held or (study and kind != "usb-c"):
             continue
         z = design.zone_meshes.get(zone)
         what = "USB-C port" if kind == "usb-c" else "TF slot"
@@ -1975,6 +2083,8 @@ def check_access(design: Design) -> list[str]:
         mid = zb.mean(axis=0)
         if any(not ob[0][i] - 1e-3 <= mid[i] <= ob[1][i] + 1e-3 for i in range(3) if i != k):
             failures.append(f"{zone}: its middle lies off {owner}'s face it leaves by")
+        if kind == "usb-c" and CABLE_BEND in p:
+            failures += cable_failures(design, zone, zb, ob, k, p[CABLE_BEND])
     if DISCONNECT in design.terminal_meshes:
         tb = np.asarray(design.terminal_meshes[DISCONNECT].bounds)
         z = design.zone_meshes.get(DISCONNECT_ZONE)
@@ -2522,6 +2632,7 @@ def run_checks(design: Design, measurements: dict, readme: str, complete: bool =
     failures += check_power_panel(design)
     failures += check_clamp(design)
     failures += check_routes(design, complete)
+    failures += check_route_space(design)
     failures += check_splitters(design)
     failures += check_bezel(design)
     failures += check_plunger(design)
@@ -3260,7 +3371,8 @@ class TestUnits(unittest.TestCase):
     def test_route_table(self):
         # Every end the table names is a terminal of one block or of a J6 pin
         # at most twice; every inline part is in one route.
-        self.assertEqual(sorted(INLINE_PARTS), ["held/divider", "held/schottky"])
+        self.assertEqual(sorted(INLINE_PARTS), ["held/divider", "held/schottky", "held/wago-221-413-minus",
+                                                "held/wago-221-413-plus"])
         uses: dict = {}
         for name, r in ROUTES.items():
             for t in r.ends:
@@ -3431,6 +3543,107 @@ class TestUnits(unittest.TestCase):
         self.assertTrue(overlap_allowed("cover-inlays", "zone/access/ws35-usbc"))
         self.assertFalse(overlap_allowed("deck", "zone/access/ws35-usbc"))
         self.assertTrue(overlap_allowed("deck", "zone/insert/a"))
+
+    def test_route_space(self):
+        # A run in a zone ROUTE_ZONES opens to it passes; in any other zone,
+        # or sharing space with another run, it fails; a run's own boxes may
+        # overlap.
+        pairs = [{"names": ["zone/route/switch-to-converter/1", CLEAR_ZONE], "volume": 5.0},
+                 {"names": ["zone/route/link-tx", CLEAR_ZONE], "volume": 4.0},
+                 {"names": ["zone/servo-converter-air", "zone/route/plus-to-buck/2"], "volume": 3.0},
+                 {"names": ["zone/route/sense/1", "zone/route/link-gnd"], "volume": 8.0},
+                 {"names": ["zone/route/sense/1", "zone/route/sense/2"], "volume": 8.0},
+                 {"names": ["zone/kcd4-clear", "zone/power-panel-recess"], "volume": 9.0},
+                 {"names": ["held/fuse", "zone/route/sense/1"], "volume": 2.0}]
+        d = Design(Path("x"), [], {}, [], {}, [], [], pairs, [])
+        self.assertEqual(check_route_space(d), [
+            "zone/route/link-tx enters zone/kcd4-clear (4.00 mm³)",
+            "zone/route/plus-to-buck/2 enters zone/servo-converter-air (3.00 mm³)",
+            "zone/route/sense/1 and zone/route/link-gnd: two runs share space (8.00 mm³)"])
+
+    def test_bend_for_two_conductors(self):
+        # A turn with room for one 14 AWG wire (inner radius 11.4, outer
+        # 15.2 from the corner) passes for one conductor and fails for the
+        # pair side by side, which needs 19.0.
+        a = np.array([[0.0, 0.0, 0.0], [7.2, 15.2, 4.0]])     # along y, from the corner
+        b = np.array([[0.0, 8.0, 0.0], [15.2, 15.2, 4.0]])    # along x
+        self.assertEqual(bend_failures("x", "a", a, "b", b, 11.4, 3.8, 14, 1), [])
+        self.assertEqual(bend_failures("x", "a", a, "b", b, 11.4, 3.8, 14, 2), [
+            "zone/route/x: turns from a to b without room for a 14 AWG bend of inner radius WIRE_14AWG_BEND_R "
+            "(11.4) and the wire's diameter WIRE_14AWG_OD (3.8) for 2 conductors side by side"])
+
+    def test_bend_box_too_thin_across(self):
+        # Room in the plane of the turn, but a box thinner than the wire
+        # across it: the wire cannot lie in it.
+        a = np.array([[0.0, 0.0, 0.0], [7.2, 15.2, 2.0]])
+        b = np.array([[0.0, 8.0, 0.0], [15.2, 15.2, 4.0]])
+        self.assertEqual(bend_failures("x", "a", a, "b", b, 11.4, 3.8, 14, 1), [
+            "zone/route/x: a is 2.00 mm thick across its turn, less than the wire's diameter WIRE_14AWG_OD (3.8)"])
+        # The converter's stacked pairs need four wires' depth across the turn.
+        a4 = np.array([[0.0, 0.0, 0.0], [11.0, 19.0, 3.8]])
+        b4 = np.array([[0.0, 8.0, 0.0], [19.0, 19.0, 3.8]])
+        self.assertEqual(bend_failures("x", "a", a4, "b", b4, 11.4, 3.8, 14, 2, 4), [
+            "zone/route/x: a is 3.80 mm thick across its turn, less than 4 wires' diameters WIRE_14AWG_OD (15.2)",
+            "zone/route/x: b is 3.80 mm thick across its turn, less than 4 wires' diameters WIRE_14AWG_OD (15.2)"])
+        self.assertEqual(ROUTES["converter-to-ext"].across, 4)
+        # Each deep enough, but offset across the turn: no depth in common.
+        a5 = np.array([[0.0, 0.0, 0.0], [11.0, 19.0, 15.2]])
+        b5 = np.array([[0.0, 8.0, 15.2], [19.0, 19.0, 30.4]])
+        self.assertEqual(bend_failures("x", "a", a5, "b", b5, 11.4, 3.8, 14, 2, 4), [
+            "zone/route/x: a and b share 0.00 mm across their turn, less than 4 wires' diameters WIRE_14AWG_OD (15.2)"])
+
+    def test_usb_cable_zones_in_the_study(self):
+        # With no printed parts but USB_CABLE_BEND_R named, each USB-C
+        # envelope and its cable zone are required; a short or missing cable
+        # zone fails, and the TF slot's envelope is not yet asked for.
+        params = {k: {"value": v} for k, v in (("USB_C_PLUG_LENGTH", 40.0), ("USB_C_PLUG_WIDTH", 13.0),
+                                                 ("USB_C_PLUG_THICKNESS", 9.0), ("USB_CABLE_BEND_R", 20.0))}
+        held = {"held/servo-2040": self.box((-31, -21, 30), (31, 21, 42)),
+                WS35: self.box((-46, -30, 58), (46, 30, 70))}
+        zones = {"zone/access/s2040-usbc": self.box((-71, -6.5, 32), (-31, 6.5, 41)),
+                 "zone/access/s2040-usbc-cable": self.box((-96, -6.5, 32), (-71, 6.5, 61)),
+                 "zone/access/ws35-usbc": self.box((46, -6.5, 60), (86, 6.5, 69)),
+                 "zone/access/ws35-usbc-cable": self.box((86, -6.5, 60), (111, 6.5, 89))}
+
+        def run(zs):
+            return check_access(Design(Path("x"), [], params, [], held, [], [], [], [], zs))
+        self.assertEqual(run(zones), [])
+        short = dict(zones, **{"zone/access/ws35-usbc-cable": self.box((86, -6.5, 60), (100, 6.5, 89))})
+        self.assertEqual(run(short), ["zone/access/ws35-usbc-cable: reaches 14.0 mm beyond the plug, less than "
+                                      "USB_CABLE_BEND_R (20)"])
+        low = dict(zones, **{"zone/access/s2040-usbc-cable": self.box((-96, -6.5, 32), (-71, 6.5, 50))})
+        self.assertEqual(run(low), ["zone/access/s2040-usbc-cable: rises 9.0 mm above the plug, less than "
+                                    "USB_CABLE_BEND_R (20)"])
+        aside = dict(zones, **{"zone/access/s2040-usbc-cable": self.box((-96, 10, 32), (-71, 23, 61))})
+        self.assertEqual(run(aside), ["zone/access/s2040-usbc-cable: does not span the plug's section where it leaves "
+                                      "the plug"])
+        gone = {k: v for k, v in zones.items() if k != "zone/access/s2040-usbc-cable"}
+        self.assertEqual(run(gone), ["zone/access/s2040-usbc: no zone/access/s2040-usbc-cable keeps room for the "
+                                     "cable to bend away beyond the plug"])
+        no_bend = {k: v for k, v in params.items() if k != "USB_CABLE_BEND_R"}
+        self.assertEqual(check_access(Design(Path("x"), [], no_bend, [], held, [], [], [], [], {})), [])
+
+    def test_converter_leads_read_their_gauge(self):
+        # The servo converter's runs read the 14 AWG parameters, not the 12.
+        zone = {"zone/route/converter-to-ext/1": self.box((0, 0, 0), (11, 30, 8)),
+                "zone/route/converter-to-ext/2": self.box((0, 19, 0), (40, 30, 8))}
+        d = Design(Path("x"), [], {"WIRE_12AWG_BEND_R": {"value": 13.5}, "WIRE_12AWG_OD": {"value": 4.5}}, [], {},
+                   [], [], [], [], zone, {})
+        self.assertIn("zone/route/converter-to-ext: the design has no WIRE_14AWG_BEND_R or WIRE_14AWG_OD for its "
+                      "bends", check_routes(d))
+        self.assertEqual(ROUTES["switch-to-converter"].gauge, 14)
+        self.assertEqual(ROUTES["minus-to-converter"].gauge, 14)
+        self.assertEqual(ROUTES["inlet-pos-to-fuse"].gauge, 12)
+
+    def test_cover_budget_holds_routes(self):
+        # A route box outside the cover's inside fails like a held part.
+        p = {"INNER_X": {"value": 60.0}, "INNER_DIAG": {"value": 90.0}}
+        zones = {"zone/route/sense/1": self.box((50, 30, 30), (58, 42, 32)),
+                 "zone/servo-converter-air": self.box((50, 30, 30), (58, 42, 32))}
+        d = Design(Path("x"), [], p, [], {}, [], [], [], [], zones)
+        self.assertEqual(check_cover_budget(d), [
+            "zone/route/sense/1: reaches |x| or |y| 58.00 and |x| + |y| 100.00, outside the cover's inside "
+            "(INNER_X 60.00, INNER_DIAG 90.00)"])
 
     def test_distinct_names(self):
         d = Design(Path("x"), [], {}, [], {}, [], [], [], ["deck: two printed bodies share the name"])
