@@ -1,6 +1,6 @@
 ---
 name: spooder-firmware-shape
-description: Structural rules for the Spooder firmwares (robot on the Pimoroni Servo 2040, bridge on the Waveshare ESP32-S3-Touch-LCD-3.5) — core/ versus firmware/ split, the core 0 control loop, the power-protection layer between commands, movement and servo output, the bridge link boundary, J6 pin allocation, PIO/DMA/UART usage, the bridge's boot paths (WiFi drive, setup mode) and its emergency-stop rule, task layout and WiFi drive UDP task, state machines, named constants and failure handling. Use before adding a module or sensor, moving code, using the second core, changing the link, or reviewing a change for structure.
+description: Structural rules for the Spooder firmwares (robot on the Pimoroni Servo 2040, bridge on the Waveshare ESP32-S3-Touch-LCD-3.5) — core/ versus firmware/ split, the core 0 control loop, the power-protection layer between commands, movement and servo output, the bridge link boundary, J6 pin allocation, PIO/DMA/UART usage, the bridge's boot paths (WiFi drive, setup mode) and its emergency-stop rule, task layout and WiFi drive UDP task, the SD log's writer task and its zero-wait rule, state machines, named constants and failure handling. Use before adding a module or sensor, moving code, using the second core, changing the link, or reviewing a change for structure.
 ---
 
 # Spooder firmware shape
@@ -114,7 +114,7 @@ The board has no pull-ups on GPIO19–21 or 26–28. Check for clashes before cl
 
 ## The bridge (Waveshare ESP32-S3-Touch-LCD-3.5, ESP32-S3)
 
-Two boot paths, chosen once in `app_main` before WiFi starts (`bridge_boot_mode_select`, the decision in `core/wifi_drive/drive_mode`): WiFi drive at every power-up, setup mode only after a restart that asked for it. The build has no Bluetooth (`CONFIG_BT_ENABLED=n`; Bluetooth drive, Bluepad32, BTstack, the GPIO32 drive mode switch and the GPIO35 e-stop button were removed after v1.0.0). The bridge leaves a path only by restarting. Both paths start the same way: Arduino, `robot_link::start` (so command frames never wait on what follows), the board bring-up (`board_power`: the AXP2101's settings, read back, and the panel reset through the TCA9554, over `board_i2c`, the board I²C bus's one owner; failures are reported and the path carries on), then the display and WiFi.
+Two boot paths, chosen once in `app_main` before WiFi starts (`bridge_boot_mode_select`, the decision in `core/wifi_drive/drive_mode`): WiFi drive at every power-up, setup mode only after a restart that asked for it. The build has no Bluetooth (`CONFIG_BT_ENABLED=n`; Bluetooth drive, Bluepad32, BTstack, the GPIO32 drive mode switch and the GPIO35 e-stop button were removed after v1.0.0). The bridge leaves a path only by restarting. Both paths start the same way: Arduino, `robot_link::start` (so command frames never wait on what follows), the board bring-up (`board_power`: the AXP2101's settings, read back, and the panel reset through the TCA9554, over `board_i2c`, the board I²C bus's one owner; failures are reported and the path carries on), the SD log (`sd_log::start`), then the display and WiFi.
 
 The boot mode has one representation, `drive_mode::Mode` (`Wifi`, `Setup`), from the decision to every branch: `bridge_boot_mode_select` converts it with the exhaustive `toBootMode()` to the C mirror `bridge_boot_mode` (each value pinned by `static_assert`) for `app_main`'s exhaustive `switch`, and each path starts the link with `robot_link::start(drive_mode::Mode)`, whose branches are exhaustive `switch` statements without `default:`, so a new boot mode fails the build (`-Werror=switch`) until every branch handles it.
 
@@ -130,7 +130,7 @@ flowchart TD
   R --> A
 ```
 
-- Pins: link UART1 TX GPIO17, RX GPIO18 (with its pull-up), on J8; panel ST7796 on SPI2, SCLK 5, MOSI 1, DC 3, no CS, reset through the TCA9554's EXIO1, backlight PWM on GPIO6; board I²C SCL GPIO7, SDA GPIO8 (AXP2101 0x34, TCA9554 0x20; only `board_i2c` touches it). GPIO0 (BOOT) is a strapping pin: it is read while the logo is shown (setup mode) and once the status screen is up (`page_button`), never at reset. GPIO43/44 (UART0) carry the ROM boot log and stay unused; J8's GPIO9–11 are the TF card's lines (`bridge-sd-log`) and stay unwired. The pins are named constants in their adapters (`link.cpp`, `display.cpp`, `board_i2c.cpp`).
+- Pins: link UART1 TX GPIO17, RX GPIO18 (with its pull-up), on J8; panel ST7796 on SPI2, SCLK 5, MOSI 1, DC 3, no CS, reset through the TCA9554's EXIO1, backlight PWM on GPIO6; board I²C SCL GPIO7, SDA GPIO8 (AXP2101 0x34, TCA9554 0x20; only `board_i2c` touches it). GPIO0 (BOOT) is a strapping pin: it is read while the logo is shown (setup mode) and once the status screen is up (`page_button`), never at reset. GPIO43/44 (UART0) carry the ROM boot log and stay unused; GPIO9–11 (also on J8) are the TF slot's 1-bit SD bus (D0 9, CMD 10, CLK 11), the SD log's SDMMC host (`sd_log.cpp`), and stay unwired on J8. The pins are named constants in their adapters (`link.cpp`, `display.cpp`, `board_i2c.cpp`, `sd_log.cpp`).
 - Shared state between a boot path's tasks and the link task is copied under the link's one spinlock (`portMUX`); nothing else is shared.
 - The screen must never delay command frames: keep drawing in the boot path's screen task, below the link task's priority, never in the link task.
 - Console output uses `printf` on the ESP32-S3's USB-Serial-JTAG (the USB-C port); output before a host opens the port is lost.
@@ -144,6 +144,7 @@ WiFi drive is the bridge's only drive mode (`wifi_drive_start`, `main/wifi_drive
 | WiFi, lwIP | 0 | the access point `spooder-drive-XXXX` (WPA2, channel 1, 192.168.4.1, one station; password in NVS `spooder`/`drive_pass`, separate from setup mode's) |
 | `robot_link` task, priority 5 | 1 | every 20 ms (`xTaskDelayUntil`): a command frame whose desired state is `handheld_controller::desired(now)` judged every period, its stop `handheld_controller::commandStop` (the handheld's flag, kept through a lapse); telemetry (each frame's window extremes folded into the two accumulators under the `Status` lock) and calibration reports decoded; the robot's raw frames go into `relay_queue` (8 frames, never waiting: a full ring drops and counts) |
 | `udp` task, priority 2 | 1 | UDP port 52040: `recvfrom` with a one-window timeout, each datagram stamped on receipt inside the link lock and passed to `handheld_controller::accept`; at most 8 per 20 ms window, the rest left in lwIP's mailbox (`CONFIG_LWIP_UDP_RECVMBOX_SIZE=6`, below the budget); then the relay, `sendto(MSG_DONTWAIT)` to `relayTarget` |
+| `sd-log` task, priority 1 | 0 | the SD log's writer (see SD log below) |
 | `wifi-drive` task, priority 1 | 1 | the screen (≤ 4 Hz, changed regions only; it takes the link task's window-extremes accumulators, `core/status/window_extremes`, for the power history and the held extremes), the logo hold into setup mode, the page button, the outcome counts on the console |
 
 - **The handheld's datagrams are untrusted input**, validated in `core/wifi_drive/handheld_controller`: exactly one version 5 command frame of 21 bytes with a valid CRC, from the locked sender (the first valid one, until its 150 ms liveness lapses), with a sequence number 1–8 ahead of the last (0 or 128–255 behind is stale; 9–127 is a jump, which ends the session).
@@ -162,6 +163,7 @@ Setup mode is a boot path of its own.
 |---|---|---|
 | WiFi, lwIP (`CONFIG_LWIP_TCPIP_TASK_AFFINITY_CPU0`), DNS server (async UDP) | 0 | the access point (one station), every DNS name → 192.168.4.1 |
 | `robot_link` task, priority 5 | 1 | as in WiFi drive, but the desired state is `portal_controller::desired()` judged every period and the stop none; at most one calibration set per period after the command frame; reports into `calibration_sync` |
+| `sd-log` task, priority 1 | 0 | the SD log's writer, as in WiFi drive |
 | `setup` task, priority 1 | 1 | `WebServer::handleClient()` and the setup screen (≤ 4 Hz) |
 
 - The HTTP handlers reach the portal controller and calibration sync only through `robot_link`'s portal functions, under the link's spinlock. `GET /api/state`, mode posts and joint posts count as polls; captive-portal probes do not.
@@ -170,6 +172,16 @@ Setup mode is a boot path of its own.
 - **Safe methods change nothing**: `GET` handlers and captive-portal probes only read or redirect; every state change is a `POST`. Nothing changes on page load.
 - **Origin check on state-changing requests**: the portal has no cookies or sign-in (the WPA2 password is the authentication), but a `POST` should still be refused with `403` unless its `Origin` (or `Referer`) is `http://192.168.4.1`, failing closed when both are missing. *Not implemented yet*: today the `POST` handlers accept any origin. The risk is small (password-protected access point, no internet), the check is about ten lines.
 - **Polling, not push**: the page polls `GET /api/state`; keep it that way unless a measured freshness need says otherwise.
+
+### SD log
+
+The bridge records its wired link to a microSD card in both boot paths (`main/sd_log`, the hardware-free decisions in `core/session_log`; spec `bridge-sd-log`). Each boot path starts it with `sd_log::start(mode)` after the board bring-up.
+
+- **The link task never waits for the log.** It offers every frame it sends and every frame the decoder accepts, and the decoder's counts at every poll, unconditionally; the producer encodes only while a file is open and sends each record to the 32 KiB message buffer with a zero timeout (`SEND_TIMEOUT_TICKS = 0`, pinned by a `static_assert`). A refused record is dropped and counted, and written as one records dropped event before the next record. Never give that send a timeout, never call the card, the file system or `board_i2c` from the link task, and never measure the command interval again: `robot_link::takeLongestCommandIntervalMs()` is the one measurement.
+- **The writer task** (`sd-log`, priority 1, on core 0, so it shares no core with the link and UDP tasks; WiFi's and lwIP's tasks on core 0 preempt it) drains the buffer into a 4 KiB DMA-capable staging block, writes at 4 KiB or 1 s, syncs every 2 s and rolls to the next file before 64 MiB. It never takes the link spinlock; the screen reads a briefly locked copy of its view. The SDMMC driver blocks on a semaphore during DMA, so the task yields while the card is busy.
+- **Card detect** is a build setting (`SD_CARD_DETECT`, off): V1 cannot be told from V2 in firmware. The writer reads EXIO3 only through `board_i2c::expanderReadInputs`, never configures or writes the expander, and treats any error as unknown and probes.
+- **The card is untrusted too:** never format, repair, overwrite or delete; open files create-new; a failure to start a file is Full, CardError or NoCard by the same rule as a failed write, and a card in Full or CardError is not mounted again until it has been removed.
+- The log's state is shown on the link page and the setup screen and as a header mark, never in the status strip.
 
 ## Untrusted input and output
 

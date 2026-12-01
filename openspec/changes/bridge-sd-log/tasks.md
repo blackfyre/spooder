@@ -29,7 +29,7 @@
 
 ## 5. Documentation
 
-- [ ] 5.1 Document the SD log: `docs/` (the card to use: FAT32, 32 GB or less; where the files are; their names; converting them with the desktop converter; what the screen shows), the `spooder-hardware-check` skill (the on-board checks below), the `spooder-firmware-shape` skill (the writer task, its priority and the zero-wait rule), `firmware/bridge/CLAUDE.md` (`main/sd_log`), `core/CLAUDE.md` (`session_log/`), and `CHANGELOG.md` under Unreleased. Verify `mise run lint`, `mise run test`, `mise run build`, `mise run build --serial`, `mise run build-bridge`, `mise run desktop-test`, `mise run desktop-build`, `mise run e2e`, `mise run handheld-test`, `mise run handheld-build` and `mise run handheld-package` pass.
+- [x] 5.1 Document the SD log: `docs/` (the card to use: FAT32, 32 GB or less; where the files are; their names; converting them with the desktop converter; what the screen shows), the `spooder-hardware-check` skill (the on-board checks below), the `spooder-firmware-shape` skill (the writer task, its priority and the zero-wait rule), `firmware/bridge/CLAUDE.md` (`main/sd_log`), `core/CLAUDE.md` (`session_log/`), and `CHANGELOG.md` under Unreleased. Verify `mise run lint`, `mise run test`, `mise run build`, `mise run build --serial`, `mise run build-bridge`, `mise run desktop-test`, `mise run desktop-build`, `mise run e2e`, `mise run handheld-test`, `mise run handheld-build` and `mise run handheld-package` pass.
 
 ## 6. Hardware confirmation
 
