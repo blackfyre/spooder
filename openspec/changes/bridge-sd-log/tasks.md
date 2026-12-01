@@ -2,7 +2,8 @@
 
 ## 0. Before starting
 
-- [ ] 0.1 Confirm the sequencing (design: Sequencing): `waveshare-bridge` is applied on the base branch and `handheld-session-log` is archived, so `openspec/specs/session-log/spec.md`, `desktop/internal/sessionlog`, `spooder-log`, `test/golden/session_log_common.txt` and `test/golden/session_log_handheld.txt` exist. Re-read the archived `session-log` spec against design D4's table and this change's `session-log` delta, and update them if the archived format moved (kind 6 or event 128 taken, fields changed). Verify `openspec validate bridge-sd-log --strict` passes and D4's table matches the archived spec.
+- [x] 0.1 Confirm the sequencing (design: Sequencing; Assumptions recorded after review: Sequencing at implementation): the pieces this change builds on exist on the base branch: `waveshare-bridge`'s code (`board_i2c::expanderReadInputs`, `board_i2c::EXIO_SD_DETECT`, `robot_link::takeLongestCommandIntervalMs()`) and `handheld-session-log`'s format (`desktop/internal/sessionlog`, `spooder-log`, `test/golden/session_log_common.txt`, `test/golden/session_log_handheld.txt`). Where `handheld-session-log` is not yet archived, its `session-log` delta stands for `openspec/specs/session-log/spec.md`. Re-read it against design D4's table and this change's `session-log` delta, and update them if the format moved (kind 6 or event 128 taken, fields changed). Verify `openspec validate bridge-sd-log --strict` passes and D4's table matches that spec.
+- [ ] 0.2 At this change's archive, once `handheld-session-log` and `waveshare-bridge` are archived (they are archived before this change), re-read the archived `openspec/specs/session-log/spec.md` against design D4's table and this change's `session-log` delta, and update them if the archived format moved. Verify `openspec validate bridge-sd-log --strict` passes and D4's table matches the archived spec.
 
 ## 1. Hardware-free log core (`core/session_log`)
 
