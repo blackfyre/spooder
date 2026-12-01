@@ -2,7 +2,7 @@
 
 Spooder's own printed mount for its electronics on the frame top. Version 2 (the OpenSpec change `electronics-mount-v2`) is built in MitCad and replaces v1 here; v1, generated with build123d, is whole at the tag `v1.0.0` (`git checkout v1.0.0 -- hardware/spooder-electronics-mount`).
 
-**State:** the MitCad toolchain and the checks are in place and the design holds only the frame top's reference and the named measurements, so `print/` and `step/` are empty. The sections from "Parts and colours" on still describe v1 until the v2 layout replaces them (the change's tasks 3 to 10). `check.py` already holds the checks of v2's parts (the power panel, the routes and their ends, the splitters, the bezel, the BOOT plunger, the access envelopes, the heat-set insert cavities and the markings), each run once the bodies it reads are drawn; the body names they read are in the change's design.md, "The new checks (task group 4)".
+**State:** the MitCad toolchain and the checks are in place. The design holds task 3.3's layout of held parts, reserved zones and cable routes, and the deck with its holders (task group 5): the deck, the + splitter's holder, the buck's shelf, the 221-413s' shelf and the four spacers, which `print/` and `step/` hold. The bridge's holder (task 5.2), the tie holes of every route (task 5.3), the power panel, the cover, the bumpers and the fan holders are not drawn yet. The sections after "Parts and colours" still describe v1 until the v2 layout replaces them (the change's tasks 6 to 10). `check.py` holds the checks of v2's parts (the power panel, the routes and their ends, the splitters, the bezel, the BOOT plunger, the access envelopes, the heat-set insert cavities and the markings), each run once the bodies it reads are drawn; the body names they read are in the change's design.md, "The new checks (task group 4)", and the deck's in "Deck and holders (task group 5)".
 
 | File | What it is |
 |---|---|
@@ -24,22 +24,15 @@ uv run --locked --quiet --script hardware/spooder-electronics-mount/check.py --c
 
 ## Parts and colours
 
-Everything prints in PETG. Each file holds one copy of its part, in the robot's orientation (the frame top's coordinates): turn it to its print orientation in the slicer. `test_build.py` checks this table against the built part set.
+Everything prints in PETG. Each file holds one copy of its part, in the robot's orientation (the frame top's coordinates): turn it to its print orientation in the slicer. `layout.json` lists each part with its files, colours and copies.
 
 | File | Part | Copies | Colour | Print orientation |
 |---|---|---|---|---|
-| `print/deck.stl` | the deck: plate, tabs to the ring's inserts, the Servo 2040's standoffs, the SZBK07's stops, the XT60's cradle, the cover's posts and the holders' pockets | 1 | black | flat, its underside on the bed, as in the file |
-| `print/spacer.stl` | a spacer under the deck at a floor insert | 4 | white | on its end, as in the file |
-| `print/cover.3mf` | the cover, with the inlays as its second part | 1 | black, inlays yellow | lid-down: turn it over |
-| `print/bumper.stl` | a corner guard (bumper) | 4 | yellow | on its top: turn it over, the slots' sloped ends facing up |
-| `print/lm2596-standoff.stl` | a standoff under the LM2596 | 2 | white | on its end, as in the file |
-| `print/imu-pad.stl` | the LSM6DSO's pad with its two bosses | 1 | white | flat, as in the file |
-| `print/intake-fan-holder.stl` | the intake fan's holder | 1 | white | standing, its foot on the bed, as in the file |
-| `print/exhaust-fan-holder-left.stl` | the exhaust fan's left column and cheek | 1 | white | standing, its foot on the bed, as in the file |
-| `print/exhaust-fan-holder-right.stl` | the exhaust fan's right column and cheek | 1 | white | standing, its foot on the bed, as in the file |
-| `print/t-display-holder.stl` | the T-Display's holder, a portal over the LM2596, with a slot in its right wall for the T-Display's 5V and link wires | 1 | white | on its back: its rear face (−y) on the bed |
-
-`images/print/<part>.png` shows each part as it stands on the plate. The CAD files are `step/<part>.step`, the same names. The overhang check uses each part's print orientation above; the cover's 3MF is one object of two parts, so assign the yellow filament to the inlays in the slicer.
+| `print/deck.stl` | the deck: the plate on the frame top's ring with tabs to its four ring inserts and clear holes at all eight inserts; the Servo 2040's standoffs, the IMU pad's bosses, the servo converter's side stops, the − splitter's keyed pocket, the 221-413s' lower pocket walls and their shelf's pins, the fuse's tie post, the + holder's post and column, the lid's four posts and the power panel's seat (a groove and two bosses), these with M3 heat-set cavities; the servo lead entry, the end-stop entry, the I²C pass-through, tie slots and the engraved `+` and `−` marks | 1 | black | flat, its underside on the bed, as in the file |
+| `print/plus-holder.stl` | the + splitter's holder over the Servo 2040: a shelf with the keyed pocket, open where its wires leave, the divider's shelf with two tie slots and the engraved `+`; it rests on the deck's post (a pin) and is screwed to the deck's column | 1 | black | its shelf's underside on the bed, as in the file |
+| `print/buck-shelf.stl` | the buck's shelf over the servo converter, on two columns that stop the converter's ends; the buck is screwed to it, its rear column is screwed to the deck from below and its front column sits on a pin | 1 | black | upside down: the shelf's top on the bed |
+| `print/junction-shelf.stl` | the shelf between the two 221-413s, with the upper one's pocket walls and the engraved `+`; it sits on the deck's lower pocket walls by three pins | 1 | black | its underside on the bed, as in the file |
+| `print/spacer.stl` | a spacer under the deck at a floor insert | 4 | black | on its end, as in the file |
 
 ## Printing
 
@@ -52,21 +45,21 @@ Starting settings for a Bambu P1P with an AMS and a 0.4 mm nozzle (assumed: not 
 
 ## Hardware
 
-Besides the electronics themselves (the SZBK07, one LM2596 module, the XT60 socket, the inline 15 A ATO fuse holder, a 1N5819 Schottky diode in 6 mm heat-shrink, the Servo 2040, the T-Display, and later the LSM6DSO breakout):
+For the deck and its holders (task group 5; the power panel's, the cover's, the bumpers' and the bridge holder's hardware follow with those parts), besides the electronics themselves (the servo converter, the XL4005-M buck, the inline 15 A ATO fuse holder, the two WAGO 221-420s and two 221-413s, the divider and the 1N5819 Schottky diode each in 6 mm heat-shrink, the Servo 2040, and later the LSM6DSO breakout):
 
 | Item | Count | Where |
 |---|---|---|
-| M3 heat-set insert, Ø4.4 hole × 5 mm | 3 | the cover's posts on the deck (the frame top has its own eight) |
-| M3 × 6 button head (ISO 7380) | 4 | the deck to the ring's inserts, in counterbores |
-| M3 × 10 button head | 4 | the deck through the spacers to the floor's inserts |
-| M3 × 10 button head | 3 | the cover, down through the lid into the posts' inserts |
+| M3 × 4.6 × 4.0 heat-set insert | 6 | the deck's four lid posts and the power panel's two bosses, in tapered cavities (the frame top has its own eight) |
+| M3 × 6 button head (ISO 7380) | 4 | the deck to the ring's inserts |
+| M3 × 10 button head | 4 | the deck through the spacers to the floor's inserts, in counterbores |
+| M3 × 10 self-tapping screw for plastics | 1 | the + holder's right arm into the deck's column |
+| M3 × 8 self-tapping screw for plastics | 1 | the buck shelf's rear column, from under the deck (in a counterbore) |
 | M2.5 × 6 self-tapping screw for plastics | 4 | the Servo 2040 onto the deck's standoffs |
-| M2.5 × 6 self-tapping screw for plastics | 2 | the LM2596 onto its standoffs (its 3 mm holes do not pass an M3) |
+| M2.5 × 3 self-tapping screw for plastics | 2 | the XL4005-M onto the buck shelf (its Ø3.0 holes pass an M2.5; the shelf is 2.35 mm, its pilots 2.0 mm deep) |
 | M2 × 5 self-tapping screw for plastics | 2 | the LSM6DSO breakout onto its pad's bosses, when fitted |
-| cable tie, at most 3 mm wide and 1.8 mm thick | 4 | the diode, the XT60 and the fuse holder (two), through the deck's tie holes (3.4 × 2.0 mm) |
-| 3010 fan, 5 V, 2-pin (optional) | up to 2 | the exhaust position (blowing out) and the intake position (blowing in) |
+| cable tie, at most 3 mm wide and 1.8 mm thick | 5 | the − splitter's wires and the Schottky diode (through the deck's slots), the fuse holder (through its post), the divider (through the + holder's slots) and the 221-413s (through their shelf's slots) |
 
-The screw lengths follow from the stack: the deck's counterbores leave 1 mm of plate under each head, the floor's spacers are 5.75 mm, the lid is 2.4 mm over a 5 mm insert, and each self-tapping screw passes a 1.6 mm board into a pilot 5 mm deep (the Servo 2040's standoffs), 4 mm deep (the IMU's bosses) or down the whole standoff (the LM2596's), so no screw is longer than its pilot. Check them against the measured parts.
+The screw lengths follow from the stack: the floor screws' counterbores leave 1.2 mm of deck under each head over a 5.78 mm spacer, and each self-tapping screw passes its board or arm into a pilot 5 mm deep (the Servo 2040's standoffs), 3.5 mm (the IMU's bosses), 2.0 mm (the buck's), 10 mm (the + holder's column) or 8 mm (the buck shelf's column), so no screw is longer than its pilot. Check them against the measured parts.
 
 ## Assembly order
 
@@ -216,14 +209,14 @@ These are v2's named measurements (`measurements.json`, each equal to the design
 | `WS35_J8_EDGE_INSET` | 4.21 | nominal | Waveshare's STEP model ESP32-S3-Touch-LCD-3_5.stp in Waveshare's 2D/3D zip ESP32-S3-Touch-LCD-3.5-2Dand3D.zip (files.waveshare.com/wiki/ESP32-S3-Touch-LCD-3.5/, SHA-256 c5eeccf8ced97b3ea6cd2e1123cb89a7ab1fdd1a17001cb4c7f4e79f2c53e691, fetched 2026-11-30): component bounding boxes (build123d 0.13.0), glass top at z 1.10, the board's long axis y: the header's outer face 4.21 in from the glass's long edge; to confirm on the board (task 2.3) | planned: task 5.2, the space behind J8 (the footprint study places zone/ws35-jumpers from it by hand) | not yet |
 | `WS35_J8_DEPTH` | 12.6 | nominal | Waveshare's STEP model ESP32-S3-Touch-LCD-3_5.stp in Waveshare's 2D/3D zip ESP32-S3-Touch-LCD-3.5-2Dand3D.zip (files.waveshare.com/wiki/ESP32-S3-Touch-LCD-3.5/, SHA-256 c5eeccf8ced97b3ea6cd2e1123cb89a7ab1fdd1a17001cb4c7f4e79f2c53e691, fetched 2026-11-30): component bounding boxes (build123d 0.13.0), glass top at z 1.10, the board's long axis y: the header's face 12.60 below the glass top (z -11.50), 1.10 beyond the standoffs; to confirm on the board (task 2.3) | mount.json: zone/ws35-jumpers; planned: task 5.2, the holder's standoffs and the space behind J8 | not yet |
 | `DUPONT_JUMPER_DEPTH` | 20 | nominal | assumed: a straight Dupont male jumper's 14 mm housing beyond J8's face, plus its wire bent over within 6 mm; measured with the stack in task 2.6 | mount.json: zone/ws35-jumpers; planned: task 5.2, the holder's standoffs and the space behind J8 | not yet |
-| `WAGO_221_420_LENGTH` | 29.8 | reference | WAGO's STEP model `hardware/wago-221-420/221-420_HI.stp` (its bounding box, build123d 0.13.0); levers closed or open to confirm in task 2.4a: along the wire entry axis | mount.json: held/wago-221-420-plus and -minus (the boxes check.py's splitter checks read); planned: task 5.1, the splitter pockets | not yet |
-| `WAGO_221_420_WIDTH` | 18.3 | reference | WAGO's STEP model `hardware/wago-221-420/221-420_HI.stp` (its bounding box, build123d 0.13.0); levers closed or open to confirm in task 2.4a | mount.json: held/wago-221-420-plus and -minus (the boxes check.py's splitter checks read); planned: task 5.1, the splitter pockets | not yet |
-| `WAGO_221_420_HEIGHT` | 15.75 | reference | WAGO's STEP model `hardware/wago-221-420/221-420_HI.stp` (its bounding box, build123d 0.13.0); levers closed or open to confirm in task 2.4a | mount.json: held/wago-221-420-plus and -minus (the boxes whose top check.py's wall check reads); planned: task 5.1, the pockets and the wall between them | not yet |
+| `WAGO_221_420_LENGTH` | 29.8 | reference | WAGO's STEP model `hardware/wago-221-420/221-420_HI.stp` (its bounding box, build123d 0.13.0); levers closed or open to confirm in task 2.4a: along the wire entry axis | mount.json: held/wago-221-420-plus and -minus (the pockets are drawn round them; check.py's splitter checks read them) | not yet |
+| `WAGO_221_420_WIDTH` | 18.3 | reference | WAGO's STEP model `hardware/wago-221-420/221-420_HI.stp` (its bounding box, build123d 0.13.0); levers closed or open to confirm in task 2.4a | mount.json: held/wago-221-420-plus and -minus (the pockets are drawn round them; check.py's splitter checks read them) | not yet |
+| `WAGO_221_420_HEIGHT` | 15.75 | reference | WAGO's STEP model `hardware/wago-221-420/221-420_HI.stp` (its bounding box, build123d 0.13.0); levers closed or open to confirm in task 2.4a | mount.json: held/wago-221-420-plus and -minus (the pockets' walls stand as high; check.py's wall check reads their tops) | not yet |
 | `XL4005_LENGTH` | 54 | nominal | assumed: the common 5 A XL4005/XL4015 module of reseller listings; measured in task 2.4 | mount.json: held/buck | not yet |
 | `XL4005_WIDTH` | 23 | nominal | assumed: the common 5 A XL4005/XL4015 module of reseller listings; measured in task 2.4 | mount.json: held/buck | not yet |
 | `XL4005_HEIGHT` | 18 | nominal | assumed: the common 5 A XL4005/XL4015 module of reseller listings; measured in task 2.4 (the inductor and capacitors above the board) | mount.json: held/buck | not yet |
-| `XL4005_HOLE_D` | 3 | nominal | assumed: the common 5 A XL4005/XL4015 module of reseller listings; measured in task 2.4: a Ø3.0 hole, which passes an M2.5 but not an M3 (as v1's LM2596); if it has none, a printed clamp holds it (design.md, "The buck") | planned: task 5.1, the buck's screws or clamp | not yet |
-| `XL4005_HOLE_INSET` | 3 | nominal | assumed: the common 5 A XL4005/XL4015 module of reseller listings; measured in task 2.4: two holes on the diagonal, each this far in from both edges at its corner | planned: task 5.1, the buck's screws or clamp | not yet |
+| `XL4005_HOLE_D` | 3 | nominal | assumed: the common 5 A XL4005/XL4015 module of reseller listings; measured in task 2.4: a Ø3.0 hole, which passes an M2.5 but not an M3 (as v1's LM2596); if it has none, a printed clamp holds it (design.md, "The buck") | reference-only: the M2.5 screw its Ø3.0 hole passes, into the buck shelf's pilots (README, Hardware) | not yet |
+| `XL4005_HOLE_INSET` | 3 | nominal | assumed: the common 5 A XL4005/XL4015 module of reseller listings; measured in task 2.4: two holes on the diagonal, each this far in from both edges at its corner | mount.json: the buck shelf's two M2.5 pilots | not yet |
 | `INSERT_M3_MOUTH_D` | 4 | nominal | the spec's "Heat-set insert holes" (the insert's datasheet, Markforged's guide): the insert's core at the mouth; the test print's middle cavity, set to the one whose insert sits flush, straight and holds | check.py: the insert-hole check (insert_failures) | not yet |
 | `INSERT_M3_BOTTOM_D` | 3.9 | nominal | the spec's "Heat-set insert holes" (the insert's datasheet, Markforged's guide): the insert's lead-in at the bottom; set by the same test print | check.py: the insert-hole check (insert_failures) | not yet |
 | `INSERT_M3_DEPTH` | 4 | nominal | the spec's "Heat-set insert holes" (the insert's datasheet, Markforged's guide): the insert's length | check.py: the insert-hole check (insert_failures) | not yet |
@@ -243,16 +236,16 @@ These are v2's named measurements (`measurements.json`, each equal to the design
 | `SERVO_PLUG_THICKNESS` | 4.5 | nominal | carried from v1 (`add-electronics-mount` task 1.1, never measured; v1's `SERVO_PLUG_SECTION`): as `SERVO_PLUG_WIDTH` | planned: task 5.3, the lead slots it must pass | not yet |
 | `SCHOTTKY_BODY_LENGTH` | 5.2 | nominal | carried from v1 (`add-electronics-mount` task 1.1, never measured; v1's `SCHOTTKY_BODY`): the DO-41 outline (a 1N5819) | planned: task 5.3, the sleeve check | not yet |
 | `SCHOTTKY_BODY_D` | 2.7 | nominal | carried from v1 (`add-electronics-mount` task 1.1, never measured; v1's `SCHOTTKY_BODY`): the DO-41 outline (a 1N5819) | planned: task 5.3, the sleeve check | not yet |
-| `SCHOTTKY_SLEEVE_D` | 6 | nominal | carried from v1 (`add-electronics-mount` task 1.1, never measured; v1's `SCHOTTKY_SLEEVE_D`): the heat-shrink's size before shrinking | mount.json: held/schottky; planned: task 5.1, the diode's tie point | not yet |
-| `SCHOTTKY_SLEEVE_LENGTH` | 20 | nominal | carried from v1 (`add-electronics-mount` task 1.1, never measured; v1's `SCHOTTKY_SLEEVE_LENGTH`): assumed, the body and both solder joints | mount.json: held/schottky; planned: task 5.1, the diode's tie point | not yet |
-| `LSM6DSO_LENGTH` | 20 | nominal | carried from v1 (`add-electronics-mount` task 1.1, never measured; v1's `LSM6DSO_SIZE`): assumed, no breakout has been chosen yet | mount.json: held/imu; planned: task 5.1, the IMU pad | not yet |
-| `LSM6DSO_WIDTH` | 15 | nominal | carried from v1 (`add-electronics-mount` task 1.1, never measured; v1's `LSM6DSO_SIZE`): as `LSM6DSO_LENGTH` | mount.json: held/imu; planned: task 5.1, the IMU pad | not yet |
-| `LSM6DSO_HEIGHT` | 3 | nominal | carried from v1 (`add-electronics-mount` task 1.1, never measured; v1's `LSM6DSO_HEIGHT`): assumed, the breakout's board and parts on its bosses | mount.json: held/imu; planned: task 5.1, the IMU pad | not yet |
-| `LSM6DSO_HOLE_SPACING` | 15 | nominal | carried from v1 (`add-electronics-mount` task 1.1, never measured; v1's `LSM6DSO_HOLE_SPACING`): assumed, two holes along the length | planned: task 5.1, the IMU pad's screws | not yet |
-| `LSM6DSO_HOLE_D` | 2.2 | nominal | carried from v1 (`add-electronics-mount` task 1.1, never measured; v1's `LSM6DSO_HOLE_D`): assumed, M2 | planned: task 5.1, the IMU pad's screws | not yet |
-| `FUSE_HOLDER_LENGTH` | 35 | nominal | carried from v1 (`add-electronics-mount` task 1.1, never measured; v1's `FUSE_HOLDER_SIZE`): assumed, an inline ATO blade-fuse holder between its lead exits | mount.json: held/fuse; planned: task 5.1, the fuse's tie point | not yet |
-| `FUSE_HOLDER_WIDTH` | 14 | nominal | carried from v1 (`add-electronics-mount` task 1.1, never measured; v1's `FUSE_HOLDER_SIZE`): as `FUSE_HOLDER_LENGTH` | mount.json: held/fuse; planned: task 5.1, the fuse's tie point | not yet |
-| `FUSE_HOLDER_HEIGHT` | 10 | nominal | carried from v1 (`add-electronics-mount` task 1.1, never measured; v1's `FUSE_HOLDER_SIZE`): as `FUSE_HOLDER_LENGTH` | mount.json: held/fuse; planned: task 5.1, the fuse's tie point | not yet |
+| `SCHOTTKY_SLEEVE_D` | 6 | nominal | carried from v1 (`add-electronics-mount` task 1.1, never measured; v1's `SCHOTTKY_SLEEVE_D`): the heat-shrink's size before shrinking | mount.json: held/schottky (its tie slots lie at its route's ends) | not yet |
+| `SCHOTTKY_SLEEVE_LENGTH` | 20 | nominal | carried from v1 (`add-electronics-mount` task 1.1, never measured; v1's `SCHOTTKY_SLEEVE_LENGTH`): assumed, the body and both solder joints | mount.json: held/schottky (its tie slots lie at its route's ends) | not yet |
+| `LSM6DSO_LENGTH` | 20 | nominal | carried from v1 (`add-electronics-mount` task 1.1, never measured; v1's `LSM6DSO_SIZE`): assumed, no breakout has been chosen yet | mount.json: held/imu and the IMU pad's bosses | not yet |
+| `LSM6DSO_WIDTH` | 15 | nominal | carried from v1 (`add-electronics-mount` task 1.1, never measured; v1's `LSM6DSO_SIZE`): as `LSM6DSO_LENGTH` | mount.json: held/imu and the IMU pad's bosses | not yet |
+| `LSM6DSO_HEIGHT` | 3 | nominal | carried from v1 (`add-electronics-mount` task 1.1, never measured; v1's `LSM6DSO_HEIGHT`): assumed, the breakout's board and parts on its bosses | mount.json: held/imu (on the pad's bosses) | not yet |
+| `LSM6DSO_HOLE_SPACING` | 15 | nominal | carried from v1 (`add-electronics-mount` task 1.1, never measured; v1's `LSM6DSO_HOLE_SPACING`): assumed, two holes along the length | mount.json: the IMU pad's two bosses | not yet |
+| `LSM6DSO_HOLE_D` | 2.2 | nominal | carried from v1 (`add-electronics-mount` task 1.1, never measured; v1's `LSM6DSO_HOLE_D`): assumed, M2 | reference-only: the M2 screw its hole takes, into the IMU pad's bosses (README, Hardware) | not yet |
+| `FUSE_HOLDER_LENGTH` | 35 | nominal | carried from v1 (`add-electronics-mount` task 1.1, never measured; v1's `FUSE_HOLDER_SIZE`): assumed, an inline ATO blade-fuse holder between its lead exits | mount.json: held/fuse (its tie post stands under it) | not yet |
+| `FUSE_HOLDER_WIDTH` | 14 | nominal | carried from v1 (`add-electronics-mount` task 1.1, never measured; v1's `FUSE_HOLDER_SIZE`): as `FUSE_HOLDER_LENGTH` | mount.json: held/fuse (its tie post stands under it) | not yet |
+| `FUSE_HOLDER_HEIGHT` | 10 | nominal | carried from v1 (`add-electronics-mount` task 1.1, never measured; v1's `FUSE_HOLDER_SIZE`): as `FUSE_HOLDER_LENGTH` | mount.json: held/fuse (its tie post stands under it) | not yet |
 | `USB_C_PLUG_WIDTH` | 13 | nominal | design.md, "Wiring constraints from the user (2026-12-01)": a bulky straight plug's overmould, 13 × 9 mm in section and 40 mm long from the port's face, strain relief included; a measured cable may replace it | mount.json: zone/access/s2040-usbc and ws35-usbc; check.py: the USB-C ports' access envelopes (check_access) | not yet |
 | `USB_C_PLUG_THICKNESS` | 9 | nominal | as `USB_C_PLUG_WIDTH` | mount.json: zone/access/s2040-usbc and ws35-usbc; check.py: the USB-C ports' access envelopes (check_access) | not yet |
 | `USB_C_PLUG_LENGTH` | 40 | nominal | as `USB_C_PLUG_WIDTH` | mount.json: zone/access/s2040-usbc and ws35-usbc; check.py: the USB-C ports' access envelopes (check_access) | not yet |
@@ -260,6 +253,7 @@ These are v2's named measurements (`measurements.json`, each equal to the design
 | `S2040_WIDTH` | 42 | reference | `hardware/pimoroni-servo2040/README.md`: the board 62.00 × 42.00 mm (Pimoroni's drawing) | mount.json: held/servo-2040 and zone/servo-plugs | not yet |
 | `S2040_HEIGHT` | 12 | reference | `hardware/pimoroni-servo2040/README.md`: 62 × 42 × 12 mm with connectors (product page), from the PCB's underside (v1 `S2040_HEIGHT`) | mount.json: held/servo-2040 and zone/servo-plugs | not yet |
 | `S2040_PCB_THICKNESS` | 1.6 | nominal | carried from v1 (`S2040_PCB_THICKNESS`, a standard 1.6 mm board; never measured): the servo plugs stand on the header from the PCB's top | mount.json: zone/servo-plugs | not yet |
+| `S2040_HOLE_INSET` | 2.7 | reference | `hardware/pimoroni-servo2040/README.md`: four M2.5 mounting holes 2.70 mm in from each edge (Pimoroni's drawing; v1's `S2040_HOLES`) | mount.json: the deck's four Servo 2040 standoffs | not yet |
 | `SBEC_LENGTH` | 73 | measured | the user, with calipers, 2026-12-01 (design.md, "The servo converter is now the JDHMBD 20A SBEC"): A, its length, the leads leaving its short ends | mount.json: held/servo-converter | `73` (calipers, the user, 2026-12-01) |
 | `SBEC_WIDTH` | 28 | measured | the user, with calipers, 2026-12-01 (design.md, "The servo converter is now the JDHMBD 20A SBEC"): B, its width | mount.json: held/servo-converter (on edge, its height) | `28` (calipers, the user, 2026-12-01) |
 | `SBEC_HEIGHT` | 21.5 | measured | the user, with calipers, 2026-12-01 (design.md, "The servo converter is now the JDHMBD 20A SBEC"): C, its height with the heatsink plate | mount.json: held/servo-converter (on edge, its width across) | `21.5` (calipers, the user, 2026-12-01) |
@@ -269,11 +263,11 @@ These are v2's named measurements (`measurements.json`, each equal to the design
 | `WIRE_14AWG_BEND_R` | 11.4 | nominal | 3 × `WIRE_14AWG_OD`, the rule of thumb of `WIRE_12AWG_BEND_R` (design.md, "Freedom to redesign (user, 2026-12-01)") | check.py: the servo converter's leads' bends (check_routes) | not yet |
 | `USB_CABLE_BEND_R` | 20 | nominal | design.md, "Wiring constraints from the user (2026-12-01)": room for the cable to bend away at a 20 mm radius beyond the plug; a measured cable may replace it | mount.json: zone/access/s2040-usbc-cable and ws35-usbc-cable | not yet |
 | `KCD4_BODY_DEPTH` | 25 | nominal | assumed: a 30 × 22 snap-in rocker's body with its 6.3 mm tabs, about 25 behind the clip wall (no datasheet in hand); measured with the switch | mount.json: held/kcd4-switch (the body; its terminals at its back face, inside zone/kcd4-clear) | not yet |
-| `DIVIDER_SLEEVE_D` | 6 | nominal | assumed: the divider's two resistors (telemetry-v5) in series in heat-shrink of the Schottky sleeve's size (`SCHOTTKY_SLEEVE_D`) | mount.json: held/divider; planned: task 5.1, its tie point | not yet |
-| `DIVIDER_SLEEVE_LENGTH` | 25 | nominal | assumed: two 0.25 W resistors (6.3 mm bodies) in series with their joint and lead ends, in heat-shrink | mount.json: held/divider; planned: task 5.1, its tie point | not yet |
-| `WAGO_221_413_LENGTH` | 18.6 | nominal | assumed: WAGO's 221 series, a 3-conductor block about 18.6 wide (across its levers) by 18.3 deep by 8.6 tall, the 221-415's section; the two on hand are measured with the 221-420s (task 2.4a) | mount.json: held/wago-221-413-plus and -minus (the output pairs' junctions before EXT); planned: task 5.1, their keyed pockets | not yet |
-| `WAGO_221_413_WIDTH` | 18.3 | nominal | as `WAGO_221_413_LENGTH` | mount.json: held/wago-221-413-plus and -minus (the output pairs' junctions before EXT); planned: task 5.1, their keyed pockets | not yet |
-| `WAGO_221_413_HEIGHT` | 8.6 | nominal | as `WAGO_221_413_LENGTH` | mount.json: held/wago-221-413-plus and -minus (the output pairs' junctions before EXT); planned: task 5.1, their keyed pockets | not yet |
+| `DIVIDER_SLEEVE_D` | 6 | nominal | assumed: the divider's two resistors (telemetry-v5) in series in heat-shrink of the Schottky sleeve's size (`SCHOTTKY_SLEEVE_D`) | mount.json: held/divider (on the + holder's shelf, between its tie slots) | not yet |
+| `DIVIDER_SLEEVE_LENGTH` | 25 | nominal | assumed: two 0.25 W resistors (6.3 mm bodies) in series with their joint and lead ends, in heat-shrink | mount.json: held/divider (on the + holder's shelf, between its tie slots) | not yet |
+| `WAGO_221_413_LENGTH` | 18.6 | nominal | assumed: WAGO's 221 series, a 3-conductor block about 18.6 wide (across its levers) by 18.3 deep by 8.6 tall, the 221-415's section; the two on hand are measured with the 221-420s (task 2.4a) | mount.json: held/wago-221-413-plus and -minus (their pockets: the deck's walls and the junction shelf) | not yet |
+| `WAGO_221_413_WIDTH` | 18.3 | nominal | as `WAGO_221_413_LENGTH` | mount.json: held/wago-221-413-plus and -minus (their pockets: the deck's walls and the junction shelf) | not yet |
+| `WAGO_221_413_HEIGHT` | 8.6 | nominal | as `WAGO_221_413_LENGTH` | mount.json: held/wago-221-413-plus and -minus (their pockets: the deck's walls and the junction shelf) | not yet |
 
 Also measure, with no constant of their own yet:
 - the XT60E-M's screw thread and the panel cut-out its housing needs (task 2.2);

@@ -6,5 +6,15 @@
  {"comment": "The views mise run cad-preview renders, centred on the frame top (r 78.8 keep-clear region, ring top at z 25.75)."},
  {"cmd": "add_named_view", "name": "top", "eye": [0, 0, 400], "target": [0, 0, 25.75], "up": [0, 1, 0], "height": 180},
  {"cmd": "add_named_view", "name": "iso", "eye": [260, -260, 240], "target": [0, 0, 40], "up": [0, 0, 1], "height": 200},
- {"cmd": "add_named_view", "name": "underside", "eye": [0, 0, -400], "target": [0, 0, 20], "up": [0, 1, 0], "height": 180}
+ {"cmd": "add_named_view", "name": "underside", "eye": [0, 0, -400], "target": [0, 0, 20], "up": [0, 1, 0], "height": 180},
+ {"cmd": "set_body_appearance", "uid": "F1014.b0", "appearance": "petg-black"},
+ {"cmd": "set_print_bed_face", "uid": "F1014.b0", "face": "F1014:bottom"},
+ {"cmd": "set_body_appearance", "uid": "F1122.b0", "appearance": "petg-black"},
+ {"cmd": "set_print_bed_face", "uid": "F1122.b0", "face": "F1122:bottom"},
+ {"cmd": "set_body_appearance", "uid": "F1144.b0", "appearance": "petg-black"},
+ {"cmd": "set_print_bed_face", "uid": "F1144.b0", "face": "F1144:top"},
+ {"cmd": "set_body_appearance", "uid": "F1153.b0", "appearance": "petg-black"},
+ {"cmd": "set_print_bed_face", "uid": "F1153.b0", "face": "F1153:bottom"},
+ {"cmd": "set_body_appearance", "uid": "F1164.b0", "appearance": "petg-black"},
+ {"cmd": "set_print_bed_face", "uid": "F1164.b0", "face": "F1164:bottom"}
 ]

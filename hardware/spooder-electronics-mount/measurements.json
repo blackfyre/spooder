@@ -382,21 +382,21 @@
     "unit": "mm",
     "status": "reference",
     "source": "WAGO's STEP model `hardware/wago-221-420/221-420_HI.stp` (its bounding box, build123d 0.13.0); levers closed or open to confirm in task 2.4a: along the wire entry axis",
-    "read_by": "mount.json: held/wago-221-420-plus and -minus (the boxes check.py's splitter checks read); planned: task 5.1, the splitter pockets"
+    "read_by": "mount.json: held/wago-221-420-plus and -minus (the pockets are drawn round them; check.py's splitter checks read them)"
   },
   "WAGO_221_420_WIDTH": {
     "value": 18.3,
     "unit": "mm",
     "status": "reference",
     "source": "WAGO's STEP model `hardware/wago-221-420/221-420_HI.stp` (its bounding box, build123d 0.13.0); levers closed or open to confirm in task 2.4a",
-    "read_by": "mount.json: held/wago-221-420-plus and -minus (the boxes check.py's splitter checks read); planned: task 5.1, the splitter pockets"
+    "read_by": "mount.json: held/wago-221-420-plus and -minus (the pockets are drawn round them; check.py's splitter checks read them)"
   },
   "WAGO_221_420_HEIGHT": {
     "value": 15.75,
     "unit": "mm",
     "status": "reference",
     "source": "WAGO's STEP model `hardware/wago-221-420/221-420_HI.stp` (its bounding box, build123d 0.13.0); levers closed or open to confirm in task 2.4a",
-    "read_by": "mount.json: held/wago-221-420-plus and -minus (the boxes whose top check.py's wall check reads); planned: task 5.1, the pockets and the wall between them"
+    "read_by": "mount.json: held/wago-221-420-plus and -minus (the pockets' walls stand as high; check.py's wall check reads their tops)"
   },
   "XL4005_LENGTH": {
     "value": 54.0,
@@ -424,14 +424,14 @@
     "unit": "mm",
     "status": "nominal",
     "source": "assumed: the common 5 A XL4005/XL4015 module of reseller listings; measured in task 2.4: a Ø3.0 hole, which passes an M2.5 but not an M3 (as v1's LM2596); if it has none, a printed clamp holds it (design.md, \"The buck\")",
-    "read_by": "planned: task 5.1, the buck's screws or clamp"
+    "read_by": "reference-only: the M2.5 screw its Ø3.0 hole passes, into the buck shelf's pilots (README, Hardware)"
   },
   "XL4005_HOLE_INSET": {
     "value": 3.0,
     "unit": "mm",
     "status": "nominal",
     "source": "assumed: the common 5 A XL4005/XL4015 module of reseller listings; measured in task 2.4: two holes on the diagonal, each this far in from both edges at its corner",
-    "read_by": "planned: task 5.1, the buck's screws or clamp"
+    "read_by": "mount.json: the buck shelf's two M2.5 pilots"
   },
   "INSERT_M3_MOUTH_D": {
     "value": 4.0,
@@ -571,70 +571,70 @@
     "unit": "mm",
     "status": "nominal",
     "source": "carried from v1 (`add-electronics-mount` task 1.1, never measured; v1's `SCHOTTKY_SLEEVE_D`): the heat-shrink's size before shrinking",
-    "read_by": "mount.json: held/schottky; planned: task 5.1, the diode's tie point"
+    "read_by": "mount.json: held/schottky (its tie slots lie at its route's ends)"
   },
   "SCHOTTKY_SLEEVE_LENGTH": {
     "value": 20.0,
     "unit": "mm",
     "status": "nominal",
     "source": "carried from v1 (`add-electronics-mount` task 1.1, never measured; v1's `SCHOTTKY_SLEEVE_LENGTH`): assumed, the body and both solder joints",
-    "read_by": "mount.json: held/schottky; planned: task 5.1, the diode's tie point"
+    "read_by": "mount.json: held/schottky (its tie slots lie at its route's ends)"
   },
   "LSM6DSO_LENGTH": {
     "value": 20.0,
     "unit": "mm",
     "status": "nominal",
     "source": "carried from v1 (`add-electronics-mount` task 1.1, never measured; v1's `LSM6DSO_SIZE`): assumed, no breakout has been chosen yet",
-    "read_by": "mount.json: held/imu; planned: task 5.1, the IMU pad"
+    "read_by": "mount.json: held/imu and the IMU pad's bosses"
   },
   "LSM6DSO_WIDTH": {
     "value": 15.0,
     "unit": "mm",
     "status": "nominal",
     "source": "carried from v1 (`add-electronics-mount` task 1.1, never measured; v1's `LSM6DSO_SIZE`): as `LSM6DSO_LENGTH`",
-    "read_by": "mount.json: held/imu; planned: task 5.1, the IMU pad"
+    "read_by": "mount.json: held/imu and the IMU pad's bosses"
   },
   "LSM6DSO_HEIGHT": {
     "value": 3.0,
     "unit": "mm",
     "status": "nominal",
     "source": "carried from v1 (`add-electronics-mount` task 1.1, never measured; v1's `LSM6DSO_HEIGHT`): assumed, the breakout's board and parts on its bosses",
-    "read_by": "mount.json: held/imu; planned: task 5.1, the IMU pad"
+    "read_by": "mount.json: held/imu (on the pad's bosses)"
   },
   "LSM6DSO_HOLE_SPACING": {
     "value": 15.0,
     "unit": "mm",
     "status": "nominal",
     "source": "carried from v1 (`add-electronics-mount` task 1.1, never measured; v1's `LSM6DSO_HOLE_SPACING`): assumed, two holes along the length",
-    "read_by": "planned: task 5.1, the IMU pad's screws"
+    "read_by": "mount.json: the IMU pad's two bosses"
   },
   "LSM6DSO_HOLE_D": {
     "value": 2.2,
     "unit": "mm",
     "status": "nominal",
     "source": "carried from v1 (`add-electronics-mount` task 1.1, never measured; v1's `LSM6DSO_HOLE_D`): assumed, M2",
-    "read_by": "planned: task 5.1, the IMU pad's screws"
+    "read_by": "reference-only: the M2 screw its hole takes, into the IMU pad's bosses (README, Hardware)"
   },
   "FUSE_HOLDER_LENGTH": {
     "value": 35.0,
     "unit": "mm",
     "status": "nominal",
     "source": "carried from v1 (`add-electronics-mount` task 1.1, never measured; v1's `FUSE_HOLDER_SIZE`): assumed, an inline ATO blade-fuse holder between its lead exits",
-    "read_by": "mount.json: held/fuse; planned: task 5.1, the fuse's tie point"
+    "read_by": "mount.json: held/fuse (its tie post stands under it)"
   },
   "FUSE_HOLDER_WIDTH": {
     "value": 14.0,
     "unit": "mm",
     "status": "nominal",
     "source": "carried from v1 (`add-electronics-mount` task 1.1, never measured; v1's `FUSE_HOLDER_SIZE`): as `FUSE_HOLDER_LENGTH`",
-    "read_by": "mount.json: held/fuse; planned: task 5.1, the fuse's tie point"
+    "read_by": "mount.json: held/fuse (its tie post stands under it)"
   },
   "FUSE_HOLDER_HEIGHT": {
     "value": 10.0,
     "unit": "mm",
     "status": "nominal",
     "source": "carried from v1 (`add-electronics-mount` task 1.1, never measured; v1's `FUSE_HOLDER_SIZE`): as `FUSE_HOLDER_LENGTH`",
-    "read_by": "mount.json: held/fuse; planned: task 5.1, the fuse's tie point"
+    "read_by": "mount.json: held/fuse (its tie post stands under it)"
   },
   "USB_C_PLUG_WIDTH": {
     "value": 13.0,
@@ -684,6 +684,13 @@
     "status": "nominal",
     "source": "carried from v1 (`S2040_PCB_THICKNESS`, a standard 1.6 mm board; never measured): the servo plugs stand on the header from the PCB's top",
     "read_by": "mount.json: zone/servo-plugs"
+  },
+  "S2040_HOLE_INSET": {
+    "value": 2.7,
+    "unit": "mm",
+    "status": "reference",
+    "source": "`hardware/pimoroni-servo2040/README.md`: four M2.5 mounting holes 2.70 mm in from each edge (Pimoroni's drawing; v1's `S2040_HOLES`)",
+    "read_by": "mount.json: the deck's four Servo 2040 standoffs"
   },
   "SBEC_LENGTH": {
     "value": 73.0,
@@ -753,34 +760,34 @@
     "unit": "mm",
     "status": "nominal",
     "source": "assumed: the divider's two resistors (telemetry-v5) in series in heat-shrink of the Schottky sleeve's size (`SCHOTTKY_SLEEVE_D`)",
-    "read_by": "mount.json: held/divider; planned: task 5.1, its tie point"
+    "read_by": "mount.json: held/divider (on the + holder's shelf, between its tie slots)"
   },
   "DIVIDER_SLEEVE_LENGTH": {
     "value": 25.0,
     "unit": "mm",
     "status": "nominal",
     "source": "assumed: two 0.25 W resistors (6.3 mm bodies) in series with their joint and lead ends, in heat-shrink",
-    "read_by": "mount.json: held/divider; planned: task 5.1, its tie point"
+    "read_by": "mount.json: held/divider (on the + holder's shelf, between its tie slots)"
   },
   "WAGO_221_413_LENGTH": {
     "value": 18.6,
     "unit": "mm",
     "status": "nominal",
     "source": "assumed: WAGO's 221 series, a 3-conductor block about 18.6 wide (across its levers) by 18.3 deep by 8.6 tall, the 221-415's section; the two on hand are measured with the 221-420s (task 2.4a)",
-    "read_by": "mount.json: held/wago-221-413-plus and -minus (the output pairs' junctions before EXT); planned: task 5.1, their keyed pockets"
+    "read_by": "mount.json: held/wago-221-413-plus and -minus (their pockets: the deck's walls and the junction shelf)"
   },
   "WAGO_221_413_WIDTH": {
     "value": 18.3,
     "unit": "mm",
     "status": "nominal",
     "source": "as `WAGO_221_413_LENGTH`",
-    "read_by": "mount.json: held/wago-221-413-plus and -minus (the output pairs' junctions before EXT); planned: task 5.1, their keyed pockets"
+    "read_by": "mount.json: held/wago-221-413-plus and -minus (their pockets: the deck's walls and the junction shelf)"
   },
   "WAGO_221_413_HEIGHT": {
     "value": 8.6,
     "unit": "mm",
     "status": "nominal",
     "source": "as `WAGO_221_413_LENGTH`",
-    "read_by": "mount.json: held/wago-221-413-plus and -minus (the output pairs' junctions before EXT); planned: task 5.1, their keyed pockets"
+    "read_by": "mount.json: held/wago-221-413-plus and -minus (their pockets: the deck's walls and the junction shelf)"
   }
 }

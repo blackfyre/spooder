@@ -1820,6 +1820,26 @@ def check_route_space(design: Design) -> list[str]:
 # The block turned round in its pocket is shrunk by this before it is tried
 # against the printed parts, so a touch is not a collision. Source: chosen.
 KEY_SLACK = 0.1
+# A point counts as inside a route box within this. Source: chosen.
+ROUTE_FACE_TOL = 1e-3
+
+
+def in_box(q: np.ndarray, box: np.ndarray, tol: float = ROUTE_FACE_TOL) -> bool:
+    return bool(((q >= box[0] - tol) & (q <= box[1] + tol)).all())
+
+
+def through_route(p: np.ndarray, shift: np.ndarray, block: np.ndarray, routes: list[np.ndarray]) -> bool:
+    """Whether the line from p (inside the block) along shift leaves the
+    block's box (two corners) through a reserved route: a route box holds
+    the point where the line crosses the block's face, and not p itself
+    (a route inside the block is no opening in its pocket's wall). There
+    the spec's "Cable routes" forbids a wall (the block's own wires, or a
+    run passing the pocket)."""
+    d = shift / np.linalg.norm(shift)
+    # Where the line leaves the block's box (horizontal: x and y only).
+    exits = [((block[1][k] if d[k] > 0 else block[0][k]) - p[k]) / d[k] for k in (0, 1) if abs(d[k]) > 1e-12]
+    e = p + d * min(exits)
+    return any(in_box(e, r) and not in_box(p, r, -ROUTE_FACE_TOL) for r in routes)
 
 
 def check_splitters(design: Design) -> list[str]:
@@ -1828,7 +1848,9 @@ def check_splitters(design: Design) -> list[str]:
     round about the vertical through its centre meets a printed part), and
     between every two blocks, at every height up to the taller block's top,
     a printed wall stands: straight lines from points inside one block to
-    the same points moved to the other each cross a printed part."""
+    the same points moved to the other each cross a printed part, or leave
+    the block through a reserved route at its face (`through_route`), where
+    no wall may stand."""
     blocks = {n: m for n, m in sorted(design.held.items()) if n.startswith(SPLITTER_PREFIX)}
     if not blocks or not design.parts:
         return []
@@ -1844,6 +1866,7 @@ def check_splitters(design: Design) -> list[str]:
         # Each copy is a closed mesh of its own, as the inside test needs.
         if not any(meshes_overlap(turned, t) for part in design.parts for t in placed_meshes(part)):
             failures.append(f"{name}: its pocket also seats it turned round (no key against its lever side)")
+    routes = [np.asarray(m.bounds) for n, m in design.zone_meshes.items() if n.startswith(ROUTE_PREFIX)]
     names = list(blocks)
     for i in range(len(names)):
         for j in range(i + 1, len(names)):
@@ -1862,6 +1885,7 @@ def check_splitters(design: Design) -> list[str]:
                 shift = other.mean(axis=0) - box.mean(axis=0)
                 shift[2] = 0.0
                 crossed = segments_cross(pts, pts + shift, printed)
+                crossed |= np.array([through_route(q, shift, box, routes) for q in pts], dtype=bool)
                 missed += list(pts[~crossed][:, 2])
             if not sampled:
                 failures.append(f"{names[i]} and {names[j]}: no point inside the blocks to test the wall between them")
@@ -2616,6 +2640,54 @@ def splitter_failures(held_names) -> list[str]:
             for name in sorted(held_names) if name.startswith(SPLITTER_PREFIX) and name not in SPLITTER_POLARITY]
 
 
+# The IMU pad: the breakout's centre within this of the body's centre (the
+# frame top's z axis), and at least this between its outline and the servo
+# converter's. Source: spec delta, "Sensor provisions".
+IMU = "held/imu"
+CONVERTER = "held/servo-converter"
+IMU_MAX_R = 60.0
+IMU_CONVERTER_GAP = 10.0
+# A boss under the breakout meets it within this. Source: chosen.
+IMU_REST = 0.1
+
+
+def check_sensor_provisions(design: Design, complete: bool = False) -> list[str]:
+    """The IMU pad: the breakout (held/imu) centred within IMU_MAX_R of the
+    body's centre, its plan outline IMU_CONVERTER_GAP from the servo
+    converter's, and resting on printed material in each end quarter of its
+    length
+    (the pad's two bosses: rays down from its underside meet a printed
+    part within IMU_REST). check_overlaps keeps it off every held
+    part. With `complete` (the mount, once it has printed parts) the IMU must
+    be there."""
+    if IMU not in design.held:
+        return [f"no {IMU}: the IMU pad has nothing to hold"] if complete and design.parts else []
+    b = np.asarray(design.held[IMU].bounds)
+    c = b.mean(axis=0)
+    failures = []
+    r = float(np.hypot(c[0], c[1]))
+    if r > IMU_MAX_R + MESH_TOL:
+        failures.append(f"{IMU}: centred {r:.1f} mm from the body's centre, more than {IMU_MAX_R:g}")
+    if CONVERTER in design.held:
+        o = np.asarray(design.held[CONVERTER].bounds)
+        gap = float(np.linalg.norm(np.maximum(np.maximum(o[0][:2] - b[1][:2], b[0][:2] - o[1][:2]), 0)))
+        if gap < IMU_CONVERTER_GAP - MESH_TOL:
+            failures.append(f"{IMU}: its outline is {gap:.1f} mm from {CONVERTER}'s, less than {IMU_CONVERTER_GAP:g}")
+    if design.parts:
+        printed = np.concatenate([t for part in design.parts for t in placed_meshes(part)])
+        k = int(np.argmax(b[1][:2] - b[0][:2]))   # along its length
+        u = np.linspace(b[0][0] + 0.2, b[1][0] - 0.2, 25)
+        v = np.linspace(b[0][1] + 0.2, b[1][1] - 0.2, 19)
+        pts = np.array([(x, y, b[0][2] + 0.01) for x in u for y in v])
+        rest = ray_first(pts, (0, 0, -1), tris_near(printed, np.array([b[0] - 1, b[1]]))) <= IMU_REST + 0.01
+        quarter = (b[1][k] - b[0][k]) / 4
+        ends = [(pts[rest][:, k] < b[0][k] + quarter).any(), (pts[rest][:, k] > b[1][k] - quarter).any()]
+        if not all(ends):
+            failures.append(f"{IMU}: does not rest on printed bosses at both ends of its length (the pad's two "
+                            f"bosses)")
+    return failures
+
+
 def run_checks(design: Design, measurements: dict, readme: str, complete: bool = False) -> list[str]:
     """Every check on a read design. `complete`: the mount itself, whose
     route table must be drawn whole once any route is."""
@@ -2639,6 +2711,7 @@ def run_checks(design: Design, measurements: dict, readme: str, complete: bool =
     failures += check_access(design)
     failures += insert_failures(design)
     failures += check_markings(design)
+    failures += check_sensor_provisions(design, complete)
     return failures
 
 
@@ -3483,6 +3556,39 @@ class TestUnits(unittest.TestCase):
             wall = self.part("wall", (14, -2, z0), (16, 12, h))
             found = check_splitters(Design(Path("x"), [], {}, [wall], held, [], [], [], []))
             self.assertEqual(any("no wall at least as high as the blocks" in f for f in found), not ok, (z0, h, found))
+        # The wall opened where a route leaves the blocks (no wall may stand
+        # in it).
+        walls = [self.part("wall-a", (14, -2, 0), (16, 3, 16)), self.part("wall-b", (14, 7, 0), (16, 12, 16))]
+        # Separated only through a route at the blocks' faces: not a route
+        # off them in the gap, nor one inside a block.
+        for route, ok in ((None, False), (((10, 2.5, -1), (20, 7.5, 17)), True),
+                          (((14.5, 2.5, -1), (15.5, 7.5, 17)), False),
+                          (((1, 2.5, -1), (9, 7.5, 17)), False)):
+            zones = {} if route is None else {"zone/route/r": self.box(*route)}
+            found = check_splitters(Design(Path("x"), [], {}, walls, held, [], [], [], [], zones))
+            self.assertEqual(any("no wall at least as high as the blocks" in f for f in found), not ok, (route, found))
+
+    def test_imu_pad_place(self):
+        conv = self.box((29.5, -39, 28.85), (51, 34, 56.85))
+        bosses = [self.part("boss-a", (-63, -2, 26), (-60, 1, 31.84)), self.part("boss-b", (-48, -2, 26), (-45, 1, 31.84))]
+        imu = ((-64, -8, 31.85), (-44, 7, 34.85))
+        for lo, hi, parts, want in ((*imu, bosses, None),
+                                    ((-72, -8, 31.85), (-52, 7, 34.85), [], "more than 60"),
+                                    ((5, -8, 31.85), (25, 7, 34.85), [], "less than 10"),
+                                    # Above the converter, 10 mm clear of it in z: its outline overlaps.
+                                    ((30, -8, 66.85), (50, 7, 69.85), [], "less than 10"),
+                                    (*imu, bosses[:1], "both ends"),
+                                    # One support across its middle: no boss at either end.
+                                    (*imu, [self.part("mid", (-55, -2, 26), (-53, 1, 31.84))], "both ends"),
+                                    (*imu, [], None)):
+            held = {"held/imu": self.box(lo, hi), "held/servo-converter": conv}
+            found = check_sensor_provisions(Design(Path("x"), [], {}, parts, held, [], [], [], []))
+            if want is None:
+                self.assertEqual(found, [], (lo, found))
+            else:
+                self.assertTrue(any(want in f for f in found), (lo, found))
+        missing = check_sensor_provisions(Design(Path("x"), [], {}, bosses, {}, [], [], [], []), complete=True)
+        self.assertTrue(any("no held/imu" in f for f in missing), missing)
 
     def test_runs_through_an_inlay(self):
         # A 0.6 mm inlay flush in a 2.4 mm wall: one 2.4 mm run of material.
