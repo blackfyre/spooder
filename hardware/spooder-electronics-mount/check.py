@@ -1200,6 +1200,12 @@ CLAMP_FROM_TAILS = 15.0
 # The clamp presses on the wire through a pad at most this thick: its gap
 # to the wire's route. Source: chosen (rubber or heat-shrink).
 CLAMP_PAD = 2.0
+# A held part that carries an inlet wire on from the end of its route, in
+# line with it: the clamp may grip it there instead of the wire. The inline
+# fuse holder's lead is soldered to the + tail, so within CLAMP_FROM_TAILS of
+# the tails the + conductor is the holder's body. Source: design.md, "Power
+# panel (task group 6): built".
+CLAMP_CARRIERS = {"inlet-pos-to-fuse": "held/fuse"}
 # A flat plate pressed on the panel, tilted up to GUARD_TILT from square to
 # it in GUARD_STEP steps all round, meets the guard or a bumper at least
 # GUARD_MARGIN before the rocker. Source: chosen (spec: "Knock on the power
@@ -1451,7 +1457,9 @@ def check_clamp(design: Design) -> list[str]:
     place where rays out of the boxes' face, at nine points across both
     boxes and the gap between them along the axis they lie apart on, all
     meet the clamp within CLAMP_PAD: the clamp's own material spans both
-    wires there, not only its bounding box."""
+    wires there, not only its bounding box. A held part of CLAMP_CARRIERS
+    that starts where its route's box ends, across from it, takes the wire
+    on, and the clamp may cross it instead."""
     if part_named(design, PANEL) is None:
         return []
     clamp = part_named(design, CLAMP)
@@ -1475,6 +1483,16 @@ def check_clamp(design: Design) -> list[str]:
         sgn = 1.0 if box.mean(axis=0)[a] >= tc[a] else -1.0
         end = tb[1][a] if sgn > 0 else tb[0][a]
         lo, hi = (end, end + CLAMP_FROM_TAILS) if sgn > 0 else (end - CLAMP_FROM_TAILS, end)
+        # A carrier that starts where the route's box ends, across from it,
+        # takes the wire on: the clamp crosses the carrier there.
+        carrier = design.held.get(CLAMP_CARRIERS.get(r, ""))
+        if carrier is not None:
+            cb = np.asarray(carrier.bounds, dtype=float)
+            far, start = (box[1][a], cb[0][a]) if sgn > 0 else (box[0][a], cb[1][a])
+            if abs(start - far) <= ROUTE_FACE_TOL and all(
+                    cb[0][i] <= box[1][i] + ROUTE_FACE_TOL and cb[1][i] >= box[0][i] - ROUTE_FACE_TOL
+                    for i in range(3) if i != a):
+                box = cb
         wires.append((a, max(lo, box[0][a]), min(hi, box[1][a]), box))
     if failures:
         return failures
@@ -3195,6 +3213,8 @@ class TestBadDesigns(unittest.TestCase):
         self.assertFails("panel-clamp-far", "inlet-clamp: does not cross both zone/route/inlet-pos-to-fuse and "
                                             "zone/route/inlet-neg-to-minus within 15 mm")
         self.assertFails("panel-clamp-u", "inlet-clamp: does not cross both")
+        self.assertPasses("panel-clamp-fuse")
+        self.assertFails("panel-clamp-fuse-gap", "inlet-clamp: does not cross both")
         self.assertFails("panel-unguarded", "held/kcd4-switch: a flat plate pressed on the panel at 0°")
         self.assertFails("panel-ribs", "held/kcd4-switch: a straight edge pressed on the panel")
         self.assertFalse(any("flat plate" in f for f in failures_of("panel-ribs")))

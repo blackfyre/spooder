@@ -33,6 +33,8 @@ Everything prints in PETG. Each file holds one copy of its part, in the robot's 
 | `print/buck-shelf.stl` | the buck's shelf over the servo converter, on two columns that stop the converter's ends; the buck is screwed to it, its rear column is screwed to the deck from below and its front column sits on a pin | 1 | black | upside down: the shelf's top on the bed |
 | `print/junction-shelf.stl` | the shelf between the two 221-413s, with the upper one's pocket walls and the engraved `+`; it sits on the deck's lower pocket walls by three pins | 1 | black | its underside on the bed, as in the file |
 | `print/spacer.stl` | a spacer under the deck at a floor insert | 4 | black | on its end, as in the file |
+| `print/power-panel.3mf` | the power panel: a bulkhead on the deck's seat (a foot in the groove, a tab screwed into each boss), its face behind the cover's opening; the KCD4 rocker in a well that stands 0.8 mm prouder than the rocker (the guard), the cut-out's 1 mm clip wall at the well's floor; the XT60E-M's cut-out behind a collar round the mated plug, its flange screwed to the back with two M2.5 pilots; black inlays: `OFF SERVO ON` beside the rocker, the inlet's frame, `+` above and `−` below it, `2S LIPO` and the lightning triangle beside it | 1 | orange, black inlays | face down: its outer face on the bed |
+| `print/inlet-clamp.stl` | the clamp behind the inlet: a saddle round the inlet's negative wire and the fuse holder on its + tail, over a pad, screwed to the deck from below | 1 | black | on its rear face (−y) |
 
 ## Printing
 
@@ -45,7 +47,7 @@ Starting settings for a Bambu P1P with an AMS and a 0.4 mm nozzle (assumed: not 
 
 ## Hardware
 
-For the deck and its holders (task group 5; the power panel's, the cover's, the bumpers' and the bridge holder's hardware follow with those parts), besides the electronics themselves (the servo converter, the XL4005-M buck, the inline 15 A ATO fuse holder, the two WAGO 221-420s and two 221-413s, the divider and the 1N5819 Schottky diode each in 6 mm heat-shrink, the Servo 2040, and later the LSM6DSO breakout):
+For the deck, its holders, the power panel and the inlet clamp (task groups 5 and 6; the cover's, the bumpers' and the bridge holder's hardware follow with those parts), besides the electronics themselves (the servo converter, the XL4005-M buck, the inline 15 A ATO fuse holder, the two WAGO 221-420s and two 221-413s, the divider and the 1N5819 Schottky diode each in 6 mm heat-shrink, the Servo 2040, and later the LSM6DSO breakout):
 
 | Item | Count | Where |
 |---|---|---|
@@ -57,6 +59,10 @@ For the deck and its holders (task group 5; the power panel's, the cover's, the 
 | M2.5 × 6 self-tapping screw for plastics | 4 | the Servo 2040 onto the deck's standoffs |
 | M2.5 × 3 self-tapping screw for plastics | 2 | the XL4005-M onto the buck shelf (its Ø3.0 holes pass an M2.5; the shelf is 2.35 mm, its pilots 2.0 mm deep) |
 | M2 × 5 self-tapping screw for plastics | 2 | the LSM6DSO breakout onto its pad's bosses, when fitted |
+| M3 × 6 button head (ISO 7380) | 2 | the power panel's tabs into the deck's two bosses' inserts |
+| M2.5 × 6 self-tapping screw for plastics | 2 | the XT60E-M's flange into the power panel's pilots (from inside; the pilots are 4 mm deep in the 7.8 mm panel) |
+| M2.5 × 10 self-tapping screw for plastics | 1 | the inlet clamp, from under the deck (in a counterbore) into its 9 mm pilot |
+| rubber or heat-shrink pad, 1 mm | 1 | between the inlet clamp and the wire and fuse holder it holds (the clamp stands 1.0 mm off them) |
 | cable tie, at most 3 mm wide and 1.8 mm thick | 5 | the − splitter's wires and the Schottky diode (through the deck's slots), the fuse holder (through its post), the divider (through the + holder's slots) and the 221-413s (through their shelf's slots) |
 
 The screw lengths follow from the stack: the floor screws' counterbores leave 1.2 mm of deck under each head over a 5.78 mm spacer, and each self-tapping screw passes its board or arm into a pilot 5 mm deep (the Servo 2040's standoffs), 3.5 mm (the IMU's bosses), 2.0 mm (the buck's), 10 mm (the + holder's column) or 8 mm (the buck shelf's column), so no screw is longer than its pilot. Check them against the measured parts.
@@ -164,22 +170,25 @@ These are v2's named measurements (`measurements.json`, each equal to the design
 
 | Constant | Value | Status | Source | Read by | Measured |
 |---|---|---|---|---|---|
-| `XT60E_FLANGE_LENGTH` | 27.1 | nominal | the XT60E1-M datasheet, as the brief gives it | mount.json: held/xt60e-inlet (the flange's outline); planned: task 6.1, the power panel's flange seat | not yet |
-| `XT60E_FLANGE_WIDTH` | 12.1 | nominal | the XT60E1-M datasheet, as the brief gives it | mount.json: held/xt60e-inlet (the flange's outline); planned: task 6.1, the power panel's flange seat | not yet |
-| `XT60E_FLANGE_THICKNESS` | 2 | nominal | assumed: the datasheet as given does not state it; measured in task 2.2 | planned: task 6.1, the power panel's flange seat | not yet |
-| `XT60E_HOLE_SPACING` | 20.5 | nominal | the XT60E1-M datasheet, as the brief gives it | planned: task 6.1, the flange screw holes | not yet |
-| `XT60E_SCREW_D` | 2.5 | nominal | assumed M2.5 (design.md, "Power panel"); size and thread measured in task 2.2 | planned: task 6.1, the flange screws' pilot (the printed-parts skill's fit for this size) | not yet |
+| `XT60E_FLANGE_LENGTH` | 27.1 | nominal | the XT60E1-M datasheet, as the brief gives it | mount.json: held/xt60e-inlet (the flange's outline, which seats on the power panel's back face) | not yet |
+| `XT60E_FLANGE_WIDTH` | 12.1 | nominal | the XT60E1-M datasheet, as the brief gives it | mount.json: held/xt60e-inlet (the flange's outline, which seats on the power panel's back face) | not yet |
+| `XT60E_FLANGE_THICKNESS` | 2 | nominal | assumed: the datasheet as given does not state it; measured in task 2.2 | mount.json: held/xt60e-inlet (the flange behind the mating face, on the power panel's back face) | not yet |
+| `XT60E_HOLE_SPACING` | 20.5 | nominal | the XT60E1-M datasheet, as the brief gives it | mount.json: power-panel (the flange screws' pilots) and zone/screwdriver/inlet-lower, -upper | not yet |
+| `XT60E_SCREW_D` | 2.5 | nominal | assumed M2.5 (design.md, "Power panel"); size and thread measured in task 2.2 | mount.json: power-panel (the flange screws' pilots, the screw less 0.3) | not yet |
 | `XT60E_CONTACT_PITCH` | 7.2 | nominal | the XT60E1-M datasheet, as the brief gives it | planned: task 5.3, the inlet wires' routes from the tails | not yet |
 | `XT60E_OVERALL_DEPTH` | 16.7 | nominal | the XT60E1-M datasheet, as the brief gives it (overall) | mount.json: held/xt60e-inlet, the inlet's depth behind its mating face | not yet |
 | `XT60E_TAIL_LENGTH` | 5 | nominal | the XT60E1-M datasheet, as the brief gives it (solder tails) | mount.json: held/xt60e-inlet (to the tails' ends); planned: task 5.3, the terminals terminal/inlet/+ and - at the tails' ends, from which check.py's clamp check measures | not yet |
-| `XT60E_HOUSING_PROUD` | 2.4 | nominal | assumed: the panel's full wall (`WALL`), so that with the inlet fitted from behind, its flange on the panel's inner face, the mating face is flush with the panel's outer face (design.md, "The footprint study"); measured in task 2.2 | planned: task 6.1, the panel's thickness at the inlet (its mating face flush with the panel's outer face) | not yet |
-| `XT60E_HOUSING_WIDTH` | 15.5 | nominal | assumed: v1's Amass XT60 outline (v1 `XT60_SIZE`); the cut-out is this plus `FIT`, measured in task 2.2 | mount.json: zone/xt60-plug (the plug's section); planned: task 6.1, the inlet's cut-out | not yet |
-| `XT60E_HOUSING_HEIGHT` | 8.2 | nominal | assumed: v1's Amass XT60 outline (v1 `XT60_SIZE`); the cut-out is this plus `FIT`, measured in task 2.2 | mount.json: zone/xt60-plug (the plug's section); planned: task 6.1, the inlet's cut-out | not yet |
+| `XT60E_HOUSING_PROUD` | 2.4 | nominal | assumed: the panel's full wall (`WALL`), so that with the inlet fitted from behind, its flange on the panel's inner face, the mating face is flush with the panel's outer face (design.md, "The footprint study"); measured in task 2.2 | mount.json: held/xt60e-inlet (the flange's place behind the mating face, so the power panel's back face, from which its collar stands to the face) | not yet |
+| `XT60E_HOUSING_WIDTH` | 15.5 | nominal | assumed: v1's Amass XT60 outline (v1 `XT60_SIZE`); the cut-out is this plus `FIT`, measured in task 2.2 | mount.json: zone/xt60-plug (the plug's section), held/xt60e-inlet (the housing) and power-panel (the inlet's cut-out, this plus FIT) | not yet |
+| `XT60E_HOUSING_HEIGHT` | 8.2 | nominal | assumed: v1's Amass XT60 outline (v1 `XT60_SIZE`); the cut-out is this plus `FIT`, measured in task 2.2 | mount.json: zone/xt60-plug (the plug's section), held/xt60e-inlet (the housing) and power-panel (the inlet's cut-out, this plus FIT) | not yet |
 | `XT60_PLUG_LENGTH` | 20 | nominal | carried from v1 (`add-electronics-mount` task 1.1, never measured; v1's `XT60_PLUG_LENGTH`): the battery's plug beyond the socket's face when mated, with its solder joints | mount.json: zone/xt60-plug; check.py: the mated plug inside the keep-clear region (check_plug) | not yet |
-| `KCD4_CUTOUT_LENGTH` | 30.2 | nominal | the brief: a 30 × 22 snap-in body; the cut-out 0.2 over it (design.md, `KCD4_CUTOUT`), confirmed by the panel coupon (task 11.2) | mount.json: held/kcd4-switch (rocker upright); planned: task 6.1, the switch's cut-out | not yet |
-| `KCD4_CUTOUT_WIDTH` | 22.2 | nominal | as `KCD4_CUTOUT_LENGTH` | mount.json: held/kcd4-switch; planned: task 6.1, the switch's cut-out | not yet |
-| `KCD4_CLIP_GRIP` | 1 | nominal | the brief: the clips grip about 1 mm of panel | check.py: the clip wall at the cut-out's edges (check_power_panel); the study starts held/kcd4-switch and zone/kcd4-clear there by hand | not yet |
+| `KCD4_CUTOUT_LENGTH` | 30.2 | nominal | the brief: a 30 × 22 snap-in body; the cut-out 0.2 over it (design.md, `KCD4_CUTOUT`), confirmed by the panel coupon (task 11.2) | mount.json: held/kcd4-switch (rocker upright), zone/kcd4-cutout and power-panel (the switch's cut-out) | not yet |
+| `KCD4_CUTOUT_WIDTH` | 22.2 | nominal | as `KCD4_CUTOUT_LENGTH` | mount.json: held/kcd4-switch, zone/kcd4-cutout and power-panel (the switch's cut-out) | not yet |
+| `KCD4_CLIP_GRIP` | 1 | nominal | the brief: the clips grip about 1 mm of panel | mount.json: zone/kcd4-cutout (the clip wall's depth); check.py: the clip wall at the cut-out's edges (check_power_panel) | not yet |
 | `KCD4_CLEAR_DEPTH` | 47 | nominal | the brief: 47 mm behind the panel | mount.json: held/kcd4-switch (its clear space behind the panel); check.py: the switch's clear space (check_power_panel) | not yet |
+| `KCD4_BEZEL_LENGTH` | 32 | nominal | assumed: a 30 × 22 snap-in rocker's front bezel, about 32 × 25 (no KCD4 datasheet in hand; a 30.2 × 22.2 rocker of Würth Elektronik's, 471023262153, has a 36.0 × 28.2 sealed bezel); measured with the switch at the panel coupon (task 11.2) | mount.json: held/kcd4-switch (the bezel and rocker in front of the panel's seat) and power-panel (the switch's well, this plus 2 × FIT) | not yet |
+| `KCD4_BEZEL_WIDTH` | 25 | nominal | as `KCD4_BEZEL_LENGTH` | mount.json: held/kcd4-switch (the bezel and rocker in front of the panel's seat) and power-panel (the switch's well, this plus 2 × FIT) | not yet |
+| `KCD4_FRONT_PROUD` | 6.5 | nominal | assumed: the bezel (about 2) and the rocker's raised end (about 4.5) above the panel's face; measured with the switch at the panel coupon (task 11.2) | mount.json: held/kcd4-switch (the rocker's reach in front of the seat); check.py: the guard (check_power_panel: the rocker at least 0.5 behind the power panel's face, now 0.8) | not yet |
 | `WS35_GLASS_LENGTH` | 92.44 | nominal | Waveshare's dimension drawing ESP32-S3-Touch-LCD-3.5.pdf in Waveshare's 2D/3D zip ESP32-S3-Touch-LCD-3.5-2Dand3D.zip (files.waveshare.com/wiki/ESP32-S3-Touch-LCD-3.5/, SHA-256 c5eeccf8ced97b3ea6cd2e1123cb89a7ab1fdd1a17001cb4c7f4e79f2c53e691, fetched 2026-11-30) (LENS O.D); to confirm on the board (task 2.3) | mount.json: held/ws35-board | not yet |
 | `WS35_GLASS_WIDTH` | 61 | nominal | Waveshare's dimension drawing ESP32-S3-Touch-LCD-3.5.pdf in Waveshare's 2D/3D zip ESP32-S3-Touch-LCD-3.5-2Dand3D.zip (files.waveshare.com/wiki/ESP32-S3-Touch-LCD-3.5/, SHA-256 c5eeccf8ced97b3ea6cd2e1123cb89a7ab1fdd1a17001cb4c7f4e79f2c53e691, fetched 2026-11-30) (LENS O.D); to confirm on the board (task 2.3) | mount.json: held/ws35-board | not yet |
 | `WS35_GLASS_CORNER_R` | 6 | nominal | Waveshare's dimension drawing ESP32-S3-Touch-LCD-3.5.pdf in Waveshare's 2D/3D zip ESP32-S3-Touch-LCD-3.5-2Dand3D.zip (files.waveshare.com/wiki/ESP32-S3-Touch-LCD-3.5/, SHA-256 c5eeccf8ced97b3ea6cd2e1123cb89a7ab1fdd1a17001cb4c7f4e79f2c53e691, fetched 2026-11-30) (4 × R6.00); to confirm on the board (task 2.3) | planned: task 5.2, the lid's border over the glass | not yet |

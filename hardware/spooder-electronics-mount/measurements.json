@@ -67,35 +67,35 @@
     "unit": "mm",
     "status": "nominal",
     "source": "the XT60E1-M datasheet, as the brief gives it",
-    "read_by": "mount.json: held/xt60e-inlet (the flange's outline); planned: task 6.1, the power panel's flange seat"
+    "read_by": "mount.json: held/xt60e-inlet (the flange's outline, which seats on the power panel's back face)"
   },
   "XT60E_FLANGE_WIDTH": {
     "value": 12.1,
     "unit": "mm",
     "status": "nominal",
     "source": "the XT60E1-M datasheet, as the brief gives it",
-    "read_by": "mount.json: held/xt60e-inlet (the flange's outline); planned: task 6.1, the power panel's flange seat"
+    "read_by": "mount.json: held/xt60e-inlet (the flange's outline, which seats on the power panel's back face)"
   },
   "XT60E_FLANGE_THICKNESS": {
     "value": 2.0,
     "unit": "mm",
     "status": "nominal",
     "source": "assumed: the datasheet as given does not state it; measured in task 2.2",
-    "read_by": "planned: task 6.1, the power panel's flange seat"
+    "read_by": "mount.json: held/xt60e-inlet (the flange behind the mating face, on the power panel's back face)"
   },
   "XT60E_HOLE_SPACING": {
     "value": 20.5,
     "unit": "mm",
     "status": "nominal",
     "source": "the XT60E1-M datasheet, as the brief gives it",
-    "read_by": "planned: task 6.1, the flange screw holes"
+    "read_by": "mount.json: power-panel (the flange screws' pilots) and zone/screwdriver/inlet-lower, -upper"
   },
   "XT60E_SCREW_D": {
     "value": 2.5,
     "unit": "mm",
     "status": "nominal",
     "source": "assumed M2.5 (design.md, \"Power panel\"); size and thread measured in task 2.2",
-    "read_by": "planned: task 6.1, the flange screws' pilot (the printed-parts skill's fit for this size)"
+    "read_by": "mount.json: power-panel (the flange screws' pilots, the screw less 0.3)"
   },
   "XT60E_CONTACT_PITCH": {
     "value": 7.2,
@@ -123,21 +123,21 @@
     "unit": "mm",
     "status": "nominal",
     "source": "assumed: the panel's full wall (`WALL`), so that with the inlet fitted from behind, its flange on the panel's inner face, the mating face is flush with the panel's outer face (design.md, \"The footprint study\"); measured in task 2.2",
-    "read_by": "planned: task 6.1, the panel's thickness at the inlet (its mating face flush with the panel's outer face)"
+    "read_by": "mount.json: held/xt60e-inlet (the flange's place behind the mating face, so the power panel's back face, from which its collar stands to the face)"
   },
   "XT60E_HOUSING_WIDTH": {
     "value": 15.5,
     "unit": "mm",
     "status": "nominal",
     "source": "assumed: v1's Amass XT60 outline (v1 `XT60_SIZE`); the cut-out is this plus `FIT`, measured in task 2.2",
-    "read_by": "mount.json: zone/xt60-plug (the plug's section); planned: task 6.1, the inlet's cut-out"
+    "read_by": "mount.json: zone/xt60-plug (the plug's section), held/xt60e-inlet (the housing) and power-panel (the inlet's cut-out, this plus FIT)"
   },
   "XT60E_HOUSING_HEIGHT": {
     "value": 8.2,
     "unit": "mm",
     "status": "nominal",
     "source": "assumed: v1's Amass XT60 outline (v1 `XT60_SIZE`); the cut-out is this plus `FIT`, measured in task 2.2",
-    "read_by": "mount.json: zone/xt60-plug (the plug's section); planned: task 6.1, the inlet's cut-out"
+    "read_by": "mount.json: zone/xt60-plug (the plug's section), held/xt60e-inlet (the housing) and power-panel (the inlet's cut-out, this plus FIT)"
   },
   "XT60_PLUG_LENGTH": {
     "value": 20.0,
@@ -151,21 +151,21 @@
     "unit": "mm",
     "status": "nominal",
     "source": "the brief: a 30 × 22 snap-in body; the cut-out 0.2 over it (design.md, `KCD4_CUTOUT`), confirmed by the panel coupon (task 11.2)",
-    "read_by": "mount.json: held/kcd4-switch (rocker upright); planned: task 6.1, the switch's cut-out"
+    "read_by": "mount.json: held/kcd4-switch (rocker upright), zone/kcd4-cutout and power-panel (the switch's cut-out)"
   },
   "KCD4_CUTOUT_WIDTH": {
     "value": 22.2,
     "unit": "mm",
     "status": "nominal",
     "source": "as `KCD4_CUTOUT_LENGTH`",
-    "read_by": "mount.json: held/kcd4-switch; planned: task 6.1, the switch's cut-out"
+    "read_by": "mount.json: held/kcd4-switch, zone/kcd4-cutout and power-panel (the switch's cut-out)"
   },
   "KCD4_CLIP_GRIP": {
     "value": 1.0,
     "unit": "mm",
     "status": "nominal",
     "source": "the brief: the clips grip about 1 mm of panel",
-    "read_by": "check.py: the clip wall at the cut-out's edges (check_power_panel); the study starts held/kcd4-switch and zone/kcd4-clear there by hand"
+    "read_by": "mount.json: zone/kcd4-cutout (the clip wall's depth); check.py: the clip wall at the cut-out's edges (check_power_panel)"
   },
   "KCD4_CLEAR_DEPTH": {
     "value": 47.0,
@@ -173,6 +173,27 @@
     "status": "nominal",
     "source": "the brief: 47 mm behind the panel",
     "read_by": "mount.json: held/kcd4-switch (its clear space behind the panel); check.py: the switch's clear space (check_power_panel)"
+  },
+  "KCD4_BEZEL_LENGTH": {
+    "value": 32.0,
+    "unit": "mm",
+    "status": "nominal",
+    "source": "assumed: a 30 × 22 snap-in rocker's front bezel, about 32 × 25 (no KCD4 datasheet in hand; a 30.2 × 22.2 rocker of Würth Elektronik's, 471023262153, has a 36.0 × 28.2 sealed bezel); measured with the switch at the panel coupon (task 11.2)",
+    "read_by": "mount.json: held/kcd4-switch (the bezel and rocker in front of the panel's seat) and power-panel (the switch's well, this plus 2 × FIT)"
+  },
+  "KCD4_BEZEL_WIDTH": {
+    "value": 25.0,
+    "unit": "mm",
+    "status": "nominal",
+    "source": "as `KCD4_BEZEL_LENGTH`",
+    "read_by": "mount.json: held/kcd4-switch (the bezel and rocker in front of the panel's seat) and power-panel (the switch's well, this plus 2 × FIT)"
+  },
+  "KCD4_FRONT_PROUD": {
+    "value": 6.5,
+    "unit": "mm",
+    "status": "nominal",
+    "source": "assumed: the bezel (about 2) and the rocker's raised end (about 4.5) above the panel's face; measured with the switch at the panel coupon (task 11.2)",
+    "read_by": "mount.json: held/kcd4-switch (the rocker's reach in front of the seat); check.py: the guard (check_power_panel: the rocker at least 0.5 behind the power panel's face, now 0.8)"
   },
   "WS35_GLASS_LENGTH": {
     "value": 92.44,
