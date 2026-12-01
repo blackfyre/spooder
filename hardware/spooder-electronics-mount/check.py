@@ -1535,14 +1535,18 @@ def overlap_allowed(body: str, zone: str) -> bool:
     """A body that may share volume with a zone: an insert cavity's zone
     (the insert check reads it), the switch in its cut-out and its clear
     space, an inline part in a box of its own route (check_routes bounds
-    it), and the cover with its inlays and bumpers in an access envelope
-    (reached with the cover off)."""
+    it), the cover with its inlays and bumpers in an access envelope
+    (reached with the cover off), and the cover in its grilles' regions of
+    its walls."""
     if zone.startswith(INSERT_PREFIX):
         return True
     if zone in (CUTOUT_ZONE, CLEAR_ZONE):
         return body == SWITCH
     if zone.startswith(ROUTE_PREFIX):
         return INLINE_PARTS.get(body) == route_name(zone)
+    if zone in (VENT_IN, VENT_OUT):
+        m = INLAY_RE.match(body)
+        return body == COVER or (m is not None and m.group("part") == COVER)
     if zone.startswith(ACCESS_PREFIX):
         m = INLAY_RE.match(body)
         return body == COVER or (m is not None and m.group("part") == COVER) or body.startswith("bumper")
@@ -1604,8 +1608,6 @@ ROUTES = {
     "buck-out-neg": Route(("buck/out-", "j6/3"), "-"),
     "buck-out-to-j6": Route(("buck/out+", "j6/17"), "+", inline=("held/schottky",)),
     "bridge-5v": Route(("buck/out+", "bridge-5v-disconnect", "ws35/5v"), "+"),
-    "fans-supply": Route(("buck/out+", "fans/+"), "+"),
-    "fans-return": Route(("fans/-", "buck/out-"), "-"),
     "link-tx": Route(("ws35/gpio17-tx", "j6/13")),
     "link-rx": Route(("ws35/gpio18-rx", "j6/14")),
     "link-gnd": Route(("ws35/gnd", "j6/16"), "-"),
@@ -2706,6 +2708,485 @@ def check_sensor_provisions(design: Design, complete: bool = False) -> list[str]
     return failures
 
 
+# ----------------------------------------------------------------- the cover (task group 7)
+
+DECK = "deck"
+# Rays from the held parts' faces along these directions (not down, into
+# the deck) meet a printed part or another held part. Source: v1's
+# RAY_DIRECTIONS.
+RAY_DIRECTIONS = ((1.0, 0.0, 0.0), (-1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, -1.0, 0.0), (0.0, 0.0, 1.0))
+# The faces meant to show through the cover (spec, "What the mount holds"):
+# each held part's direction, and whether only its active area shows (the
+# screen) or the whole face (the inlet's mating face, the rocker). The BOOT
+# button shows through its plunger, which is a printed part. Source: the
+# spec; the panel faces -y on the rear wall (design.md, "Layout rerun").
+EXPOSED = {WS35: ((0.0, 0.0, 1.0), "active"), INLET: ((0.0, -1.0, 0.0), None), SWITCH: ((0.0, -1.0, 0.0), None)}
+# Round an exposed face's outline, the panel's cut-outs stand FIT off it:
+# rays from behind that slit are not counted as escaping. Source: FIT (0.3)
+# and a margin.
+EXPOSED_FIT = 0.35
+# Samples on the held parts' faces about this far apart. Source: v1 (3 mm).
+ENCLOSE_STEP = 3.0
+# Samples on the up-facing faces of the cover and what rides with it, and
+# the grid over the converter's top that must meet the lid. Source: chosen
+# (v1: 1 mm for the grid).
+LIFT_STEP = 2.0
+CLOSED_STEP = 1.0
+# The lid has no opening over these (spec, "Cooling": the converter's
+# heatsinks are live).
+CLOSED_OVER = ("held/servo-converter",)
+# The air channel: connected axis-aligned boxes zone/air/1, /2, ..., from
+# the space behind the inlet's grille (zone/vent/inlet, the wall's region
+# the slots pass) to the outlet's (zone/vent/outlet), and the fan's
+# provision zone/fan behind one of them.
+AIR_PREFIX = "zone/air/"
+VENT_IN, VENT_OUT = "zone/vent/inlet", "zone/vent/outlet"
+FAN_ZONE = "zone/fan"
+# A box of the channel passes within this of the converter. Source: v1's
+# AIR_PAST.
+AIR_PAST = 1.0
+# The grilles' open area is measured on a grid this fine. Source: chosen
+# (an eighth of a 2 mm slot).
+VENT_STEP = 0.25
+# A fan's screw is a ray at its hole's centre and eight at this radius round
+# it, which must pass the wall. Source: an M3 screw's shank, Ø3.0.
+FAN_SCREW_R = 1.5
+# Every opening through a grille's region is at most this across (its
+# inscribed width as opening_width reads it on the VENT_STEP grid: never
+# short, and up to 1 + sqrt(2) steps wide), so the region counts as closed
+# in the enclosure check. Source: chosen, the fan's Ø3.4 screw holes and
+# three grid steps (the slots are 2.0).
+VENT_OPENING_MAX = 3.4 + 3 * VENT_STEP
+# A grille's rays run this far past the wall's inside, so a thicker wall, a
+# plate or a bumper in front of it shuts it. Source: chosen.
+VENT_REACH = 20.0
+
+
+def surface_samples(mesh: trimesh.Trimesh, step: float, pick=None) -> tuple[np.ndarray, np.ndarray]:
+    """Points on the mesh's triangles (those `pick` keeps) on a grid about
+    `step` apart, each with its triangle's normal."""
+    tris, normals = mesh.triangles, mesh.face_normals
+    if pick is not None:
+        tris, normals = tris[pick], normals[pick]
+    pts, nrm = [], []
+    for tri, n in zip(tris, normals):
+        e1, e2 = tri[1] - tri[0], tri[2] - tri[0]
+        k = max(1, int(math.ceil(max(np.linalg.norm(e1), np.linalg.norm(e2), np.linalg.norm(tri[2] - tri[1])) / step)))
+        a, b = np.meshgrid(np.arange(k), np.arange(k), indexing="ij")
+        keep = a + b < k
+        a, b = (a[keep] + 1 / 3) / k, (b[keep] + 1 / 3) / k
+        pts.append(tri[0] + np.outer(a, e1) + np.outer(b, e2))
+        nrm.append(np.broadcast_to(n, (len(a), 3)))
+    if not pts:
+        return np.zeros((0, 3)), np.zeros((0, 3))
+    return np.concatenate(pts), np.concatenate(nrm)
+
+
+def ray_hits_axis(origins: np.ndarray, d, tris: np.ndarray, batch: int = 256) -> np.ndarray:
+    """ray_hits for a ray along an axis, the triangles cut down to those
+    that can lie ahead of each batch of origins."""
+    d = np.asarray(d, dtype=float)
+    hit = np.zeros(len(origins), dtype=bool)
+    if len(tris) == 0 or len(origins) == 0:
+        return hit
+    k = int(np.argmax(np.abs(d)))
+    s = np.sign(d[k])
+    order = np.lexsort((origins[:, (k + 2) % 3], origins[:, (k + 1) % 3]))
+    lo_t, hi_t = tris.min(axis=1), tris.max(axis=1)
+    for i in range(0, len(order), batch):
+        idx = order[i:i + batch]
+        o = origins[idx]
+        lo, hi = o.min(axis=0), o.max(axis=0)
+        keep = np.ones(len(tris), dtype=bool)
+        for a in range(3):
+            if a == k:
+                keep &= (hi_t[:, a] >= lo[a] - 1e-6) if s > 0 else (lo_t[:, a] <= hi[a] + 1e-6)
+            else:
+                keep &= (hi_t[:, a] >= lo[a] - 1e-6) & (lo_t[:, a] <= hi[a] + 1e-6)
+        if keep.any():
+            hit[idx] = ray_hits(o, d, tris[keep])
+    return hit
+
+
+def all_placed(parts: list[Part]) -> np.ndarray:
+    """Every copy of the parts with their inlays, where they stand."""
+    out = []
+    for p in parts:
+        base = np.linalg.inv(p.first.transform)
+        for m in [p.mesh] + [i.mesh for i in p.inlays]:
+            flat = np.c_[m.triangles.reshape(-1, 3), np.ones(len(m.triangles) * 3)]
+            out += [((c.transform @ base @ flat.T).T[:, :3]).reshape(-1, 3, 3) for c in p.copies]
+    return np.concatenate(out) if out else np.zeros((0, 3, 3))
+
+
+def check_enclosure(design: Design) -> list[str]:
+    """The cover encloses every held part (spec, "What the mount holds"):
+    rays from its faces along +-x, +-y and +z meet a printed part or another
+    held part, except from the faces EXPOSED declares, in their direction
+    (the screen only over its active area, the inlet's and the switch's only
+    their outermost face that way). Run once the cover and the deck
+    are in the design, with the plan (INNER_X) that the cover is drawn to.
+    A grille's region (zone/vent/inlet, zone/vent/outlet) counts as closed:
+    check_air holds every opening through it to VENT_OPENING_MAX."""
+    cover = part_named(design, COVER)
+    p = params_of(design)
+    if cover is None or part_named(design, DECK) is None or not design.held or "INNER_X" not in p:
+        return []
+    vents = [m.triangles for n, m in design.zone_meshes.items() if n in (VENT_IN, VENT_OUT)]
+    printed = np.concatenate([all_placed(design.parts)] + vents)
+    held_tris = {n: m.triangles for n, m in design.held.items()}
+    failures = []
+    for name, mesh in sorted(design.held.items()):
+        # its own body too: a face behind the part's own front (a switch's
+        # body behind its bezel) is covered by it
+        blockers = np.concatenate([printed] + list(held_tris.values()))
+        pts, nrm = surface_samples(mesh, ENCLOSE_STEP)
+        pts = pts + nrm * 0.01
+        for d in RAY_DIRECTIONS:
+            sel = nrm @ np.asarray(d) > 0.5
+            exp = EXPOSED.get(name)
+            if exp is not None and tuple(exp[0]) == d:
+                if exp[1] is None:
+                    # only the part's outermost face that way (the mating
+                    # face, the rocker's front), not every face that looks so
+                    # (the face's outline from its triangles' corners), and its
+                    # fit round that outline (the panel's cut-out stands FIT off
+                    # the housing: a slit, not an opening)
+                    k = int(np.argmax(np.abs(d)))
+                    oth = [i for i in range(3) if i != k]
+                    facing = mesh.triangles[mesh.face_normals @ np.asarray(d) > 0.5]
+                    along = facing[..., k] * d[k]
+                    front = facing[(along >= along.max() - 0.02).all(axis=1)].reshape(-1, 3)
+                    lo_f = front[:, oth].min(axis=0) - EXPOSED_FIT
+                    hi_f = front[:, oth].max(axis=0) + EXPOSED_FIT
+                    sel &= ~((pts[:, oth] >= lo_f).all(axis=1) & (pts[:, oth] <= hi_f).all(axis=1))
+                    if not sel.any():
+                        continue
+            if exp is not None and tuple(exp[0]) == d and exp[1] == "active":
+                b = np.asarray(mesh.bounds)
+                c, ext = b.mean(axis=0), b[1] - b[0]
+                long = 0 if ext[0] >= ext[1] else 1
+                half = np.zeros(2)
+                half[long] = p.get("WS35_ACTIVE_LENGTH", 0.0) / 2 + 0.5
+                half[1 - long] = p.get("WS35_ACTIVE_WIDTH", 0.0) / 2 + 0.5
+                sel &= ~((np.abs(pts[:, 0] - c[0]) <= half[0]) & (np.abs(pts[:, 1] - c[1]) <= half[1]))
+            if not sel.any():
+                continue
+            o = pts[sel]
+            out = ~ray_hits_axis(o, d, blockers)
+            if out.any():
+                where = "".join(f"{'+-'[c_ < 0]}{'xyz'[i]}" for i, c_ in enumerate(d) if c_)
+                failures.append(f"{name}: not enclosed towards {where} ({int(out.sum())} points, first at "
+                                f"{fmt(o[out][0])})")
+    return failures
+
+
+def check_cover(design: Design) -> list[str]:
+    """The lid has no opening above the parts of CLOSED_OVER (rays up from a
+    CLOSED_STEP grid over each one's top all meet the cover), and the cover
+    lifts straight off with what rides on it (its inlays, the BOOT plunger
+    captive in its wall, the bumpers on its rails and a fan fitted in its
+    provision): nothing else lies above any face of them that looks up, and
+    no face of anything else that looks down lies over them."""
+    cover = part_named(design, COVER)
+    if cover is None:
+        return []
+    failures = []
+    ct = part_tris(cover)
+    for name in CLOSED_OVER:
+        if name not in design.held:
+            continue
+        b = np.asarray(design.held[name].bounds)
+        xs = np.arange(b[0][0] + CLOSED_STEP / 2, b[1][0], CLOSED_STEP)
+        ys = np.arange(b[0][1] + CLOSED_STEP / 2, b[1][1], CLOSED_STEP)
+        pts = np.array([(x, y, b[1][2] + 0.01) for x in xs for y in ys])
+        open_ = ~ray_hits_axis(pts, (0, 0, 1), ct)
+        if open_.any():
+            failures.append(f"{COVER}: an opening in its lid above {name} ({int(open_.sum())} points, first at "
+                            f"{fmt(pts[open_][0])})")
+    riders = [p for p in design.parts if p.name in (COVER, PLUNGER) or p.name.startswith("bumper")]
+    others = [p for p in design.parts if p not in riders]
+    above = np.concatenate([all_placed(others)] + [m.triangles for m in design.held.values()])
+    rider_tris = all_placed(riders)
+    # A fan fitted in its provision rides with the cover too (spec, "Fan fitted").
+    fan = design.zone_meshes.get(FAN_ZONE)
+    if fan is not None:
+        rider_tris = np.concatenate([rider_tris, fan.triangles])
+    lo, hi = rider_tris.reshape(-1, 3).min(axis=0), rider_tris.reshape(-1, 3).max(axis=0)
+    # Rays up from every face of the riders that looks up, and rays down onto
+    # them from every face of the rest that looks down within their plan (a
+    # narrow lip over the cover is sampled from below, so it is not missed
+    # between the riders' samples).
+    up_pts = []
+    for part in riders:
+        base = np.linalg.inv(part.first.transform)
+        for m in [part.mesh] + [i.mesh for i in part.inlays]:
+            pts, _ = surface_samples(m, LIFT_STEP, pick=m.face_normals[:, 2] > 1e-3)
+            for c in part.copies:
+                up_pts.append((part.name, (c.transform @ base @ np.c_[pts, np.ones(len(pts))].T).T[:, :3]))
+    if fan is not None:
+        up_pts.append((FAN_ZONE, surface_samples(fan, LIFT_STEP, pick=fan.face_normals[:, 2] > 1e-3)[0]))
+    for name, q in up_pts:
+        q = q + np.array([0, 0, 0.01])
+        hit = ray_hits_axis(q, (0, 0, 1), above)
+        if hit.any():
+            failures.append(f"{name}: something lies above it ({int(hit.sum())} points, first over "
+                            f"{fmt(q[hit][0])}): the cover does not lift straight off")
+    down = trimesh.Trimesh(above.reshape(-1, 3), np.arange(len(above) * 3).reshape(-1, 3), process=False)
+    pick = (down.face_normals[:, 2] < -1e-3) & (above.max(axis=1)[:, 2] >= lo[2]) & \
+        (above.max(axis=1)[:, 0] >= lo[0]) & (above.min(axis=1)[:, 0] <= hi[0]) & \
+        (above.max(axis=1)[:, 1] >= lo[1]) & (above.min(axis=1)[:, 1] <= hi[1])
+    q, _ = surface_samples(down, LIFT_STEP, pick=pick)
+    if len(q):
+        q = q - np.array([0, 0, 0.01])
+        hit = ray_hits_axis(q, (0, 0, -1), rider_tris)
+        if hit.any():
+            failures.append(f"{COVER}: something lies over it or what rides on it ({int(hit.sum())} points, first "
+                            f"under {fmt(q[hit][0])}): the cover does not lift straight off")
+    return failures
+
+
+def box_of(mesh: trimesh.Trimesh) -> np.ndarray:
+    return np.asarray(mesh.bounds, dtype=float)
+
+
+def passage(a: np.ndarray, b: np.ndarray) -> float:
+    """The area air passes between two boxes: the largest face of the
+    region they share, or the face they touch on (0 when they meet along
+    an edge or not at all)."""
+    s = np.minimum(a[1], b[1]) - np.maximum(a[0], b[0])
+    if (s < -MESH_TOL).any():
+        return 0.0
+    s = np.clip(s, 0.0, None)
+    if (s > MESH_TOL).sum() < 2:
+        return 0.0
+    return float(max(s[1] * s[2], s[0] * s[2], s[0] * s[1]))
+
+
+def box_gap(a: np.ndarray, b: np.ndarray) -> float:
+    return float(np.linalg.norm(np.maximum(0.0, np.maximum(b[0] - a[1], a[0] - b[1]))))
+
+
+def opening_width(cells: np.ndarray) -> float:
+    """An opening's inscribed width on the grid, in cells: twice the largest
+    distance from a cell's centre to the nearest cell's centre outside it,
+    plus sqrt(2): the inscribed circle's centre lies within sqrt(2)/2 of an
+    open cell's centre, so the reading is never short (and up to 1 + sqrt(2)
+    cells wide). Worked in chunks, so a wide open region costs no more
+    memory than a narrow one."""
+    lo = cells.min(axis=0) - 1
+    mine = np.zeros(tuple(cells.max(axis=0) - lo + 2), dtype=bool)
+    mine[cells[:, 0] - lo[0], cells[:, 1] - lo[1]] = True
+    pad = np.pad(mine, 1)
+    near = np.zeros_like(mine)
+    for di, dj in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+        near |= pad[1 + di:pad.shape[0] - 1 + di, 1 + dj:pad.shape[1] - 1 + dj]
+    outside = np.argwhere(near & ~mine).astype(float)
+    inside = (cells - lo).astype(float)
+    best = 0.0
+    for i in range(0, len(inside), 1024):
+        c = inside[i:i + 1024]
+        dmin = np.full(len(c), np.inf)
+        for j in range(0, len(outside), 1024):
+            e = outside[j:j + 1024]
+            dmin = np.minimum(dmin, np.sqrt(((c[:, None, :] - e[None, :, :]) ** 2).sum(-1)).min(axis=1))
+        best = max(best, float(dmin.max()))
+    return 2 * best + math.sqrt(2.0)
+
+
+def vent_area(zone: np.ndarray, blockers: np.ndarray) -> tuple[float, int, float, float, bool]:
+    """A grille's open area through its wall (the zone's thinner horizontal
+    axis): the share of a VENT_STEP grid across the zone whose rays, from
+    the wall's inside out, meet nothing of the cover (or a bumper) within
+    the wall and VENT_REACH beyond it. With the axis, the outward sign and
+    the widest opening that reaches into the zone (its inscribed width,
+    the grid run on VENT_OPENING_MAX past the zone's edges so an opening
+    across them is measured whole), and whether an opening crosses the
+    zone's edge (its area would be counted short)."""
+    ext = zone[1] - zone[0]
+    k = int(np.argmin(ext[:2]))
+    centre = zone.mean(axis=0)
+    out = 1.0 if centre[k] > 0 else -1.0
+    a, b = [i for i in range(3) if i != k]
+    m = VENT_OPENING_MAX
+    ua = np.arange(zone[0][a] - m + VENT_STEP / 2, zone[1][a] + m, VENT_STEP)
+    ub = np.arange(zone[0][b] - m + VENT_STEP / 2, zone[1][b] + m, VENT_STEP)
+    A, B = np.meshgrid(ua, ub, indexing="ij")
+    o = np.zeros((A.size, 3))
+    o[:, a], o[:, b] = A.ravel(), B.ravel()
+    o[:, k] = (zone[0][k] if out > 0 else zone[1][k]) - out * 1e-3
+    d = np.zeros(3)
+    d[k] = out
+    reach = ext[k] + VENT_REACH
+    box = np.array([o.min(axis=0), o.max(axis=0)])
+    box[1 if out > 0 else 0][k] += out * reach
+    near = tris_near(blockers, np.sort(box, axis=0), pad=0.01)
+    if len(near):
+        open_ = np.ones(len(o), dtype=bool)
+        maybe = ray_hits_axis(o, d, near)
+        open_[maybe] = ray_first(o[maybe], d, near) > reach
+    else:
+        open_ = np.ones(len(o), dtype=bool)
+    grid = open_.reshape(A.shape)
+    in_zone = ((A >= zone[0][a]) & (A <= zone[1][a]) & (B >= zone[0][b]) & (B <= zone[1][b]))
+    widest = 0.0
+    crosses = False
+    seen = np.zeros_like(grid)
+    for i0, j0 in zip(*np.nonzero(grid & in_zone)):
+        if seen[i0, j0]:
+            continue
+        stack, cells = [(i0, j0)], []
+        seen[i0, j0] = True
+        while stack:
+            i, j = stack.pop()
+            cells.append((i, j))
+            for di, dj in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                p, q = i + di, j + dj
+                if 0 <= p < grid.shape[0] and 0 <= q < grid.shape[1] and grid[p, q] and not seen[p, q]:
+                    seen[p, q] = True
+                    stack.append((p, q))
+        c = np.array(cells)
+        widest = max(widest, opening_width(c) * VENT_STEP)
+        crosses |= not bool(in_zone[c[:, 0], c[:, 1]].all())
+    area = float(open_[in_zone.ravel()].sum() * VENT_STEP * VENT_STEP)
+    return area, k, out, widest, crosses
+
+
+def check_air(design: Design) -> list[str]:
+    """The passive air channel (spec, "Cooling"): from the inlet's grille,
+    low, through connected boxes past the converter, to the outlet's grille,
+    high on another side. The inlet's net open area is measured through the
+    cover; every box's cross-section (its smallest face) and every passage
+    between consecutive boxes and the grilles are no smaller, nor is the
+    outlet's open area; every opening through a grille is at most
+    VENT_OPENING_MAX across. No printed or held part enters a box (the
+    overlap check), nor a route (the route check). The fan's provision is
+    required and sits behind a grille that it covers, with a clear hole through the wall
+    at each of its four screws. Required once the cover is drawn over the
+    converter."""
+    zm = design.zone_meshes
+    air = sorted((int(n[len(AIR_PREFIX):]), n) for n in zm if n.startswith(AIR_PREFIX) and n[len(AIR_PREFIX):].isdigit())
+    cover = part_named(design, COVER)
+    if not air and VENT_IN not in zm and VENT_OUT not in zm:
+        if cover is not None and CLOSED_OVER[0] in design.held:
+            return [f"{COVER}: no air channel ({AIR_PREFIX}1, {VENT_IN}, {VENT_OUT}) past {CLOSED_OVER[0]}"]
+        return []
+    failures = [f"air channel: no {v}" for v in (VENT_IN, VENT_OUT) if v not in zm]
+    if not air:
+        failures.append(f"air channel: no {AIR_PREFIX}1")
+    elif [n for n, _ in air] != list(range(1, len(air) + 1)):
+        failures.append(f"air channel: its boxes are numbered {[n for n, _ in air]}, not 1 to {len(air)}")
+    if cover is None:
+        failures.append(f"air channel: no {COVER} to measure its grilles in")
+    if failures:
+        return failures
+    for _, n in air:
+        m = zm[n]
+        if abs(m.volume - float(np.prod(np.ptp(m.vertices, axis=0)))) > 1e-3 * m.volume:
+            failures.append(f"{n}: not a box square to the axes")
+    if failures:
+        return failures
+    blockers = np.concatenate([part_tris(cover)] + [all_placed([p]) for p in design.parts if p.name.startswith("bumper")])
+    vin, vout = box_of(zm[VENT_IN]), box_of(zm[VENT_OUT])
+    area, k_in, s_in, w_in, x_in = vent_area(vin, blockers)
+    area_out, k_out, s_out, w_out, x_out = vent_area(vout, blockers)
+    for v, x in ((VENT_IN, x_in), (VENT_OUT, x_out)):
+        if x:
+            failures.append(f"{v}: an opening runs out across its edge (the grille's region must hold every opening "
+                            f"whole, or its open area is counted short)")
+    for v, w in ((VENT_IN, w_in), (VENT_OUT, w_out)):
+        if w > VENT_OPENING_MAX + 1e-6:
+            failures.append(f"{v}: an opening {w:.2f} mm across through it, more than {VENT_OPENING_MAX} (a grille "
+                            f"counts as closed)")
+    if area <= 0:
+        return failures + [f"{VENT_IN}: the cover leaves nothing open through it"]
+    if area_out < area - 1e-6:
+        failures.append(f"{VENT_OUT}: the cover leaves {area_out:.0f} mm² open through it, less than the inlet's "
+                        f"{area:.0f} mm²")
+    if vin.mean(axis=0)[2] >= vout.mean(axis=0)[2]:
+        failures.append(f"{VENT_IN}: its middle (z {vin.mean(axis=0)[2]:.2f}) is not below the outlet's "
+                        f"(z {vout.mean(axis=0)[2]:.2f}): the inlet must be low and the outlet high")
+    if k_in == k_out and s_in == s_out:
+        failures.append(f"{VENT_OUT}: on the same side as the inlet")
+    boxes = [(n, box_of(zm[n])) for _, n in air]
+    for n, b in boxes:
+        e = b[1] - b[0]
+        least = float(min(e[1] * e[2], e[0] * e[2], e[0] * e[1]))
+        if least < area - 1e-6:
+            failures.append(f"{n}: its cross-section is {least:.0f} mm², smaller than the inlet's net open area "
+                            f"{area:.0f} mm²")
+    chain = [(VENT_IN, vin)] + boxes + [(VENT_OUT, vout)]
+    for (na, a), (nb, b) in zip(chain, chain[1:]):
+        pa = passage(a, b)
+        if pa < area - 1e-6:
+            failures.append(f"air channel: {na} to {nb} passes {pa:.0f} mm², less than the inlet's net open area "
+                            f"{area:.0f} mm²")
+    conv = design.held.get(CLOSED_OVER[0])
+    if conv is not None:
+        gap = min(box_gap(b, box_of(conv)) for _, b in boxes)
+        if gap > AIR_PAST + 1e-6:
+            failures.append(f"air channel: passes {CLOSED_OVER[0]} no nearer than {gap:.2f} mm (at most {AIR_PAST})")
+    if FAN_ZONE in zm:
+        failures += fan_failures(design, box_of(zm[FAN_ZONE]), blockers)
+    else:
+        failures.append(f"{COVER}: no {FAN_ZONE} keeps the provision for a fan behind a grille")
+    return failures
+
+
+def fan_failures(design: Design, fan: np.ndarray, blockers: np.ndarray) -> list[str]:
+    """The fan's provision: FAN_SIDE x FAN_SIDE x FAN_THICKNESS, its face on
+    the inside of a grille it covers, and the wall open at each of its four
+    screws (FAN_HOLE_SPACING apart)."""
+    p = params_of(design)
+    zm = design.zone_meshes
+    for k_ in ("FAN_SIDE", "FAN_THICKNESS", "FAN_HOLE_SPACING"):
+        if k_ not in p:
+            return [f"{FAN_ZONE}: the design has no parameter {k_}"]
+    vent = next((v for v in (VENT_IN, VENT_OUT) if bounds_touch(fan, box_of(zm[v]))), None)
+    if vent is None:
+        return [f"{FAN_ZONE}: not behind either grille"]
+    v = box_of(zm[vent])
+    ext = v[1] - v[0]
+    k = int(np.argmin(ext[:2]))
+    out = 1.0 if v.mean(axis=0)[k] > 0 else -1.0
+    a, b = [i for i in range(3) if i != k]
+    failures = []
+    fe = fan[1] - fan[0]
+    if abs(fe[k] - p["FAN_THICKNESS"]) > MESH_TOL or abs(fe[a] - p["FAN_SIDE"]) > MESH_TOL or \
+            abs(fe[b] - p["FAN_SIDE"]) > MESH_TOL:
+        failures.append(f"{FAN_ZONE}: {fe[a]:.1f} x {fe[b]:.1f} x {fe[k]:.1f}, not FAN_SIDE x FAN_SIDE x FAN_THICKNESS")
+    face = fan[1][k] if out > 0 else fan[0][k]
+    wall = v[0][k] if out > 0 else v[1][k]
+    if abs(face - wall) > MESH_TOL:
+        failures.append(f"{FAN_ZONE}: its face is {abs(face - wall):.2f} mm from the wall's inside behind {vent}")
+    if v[0][a] < fan[0][a] - MESH_TOL or v[1][a] > fan[1][a] + MESH_TOL or v[0][b] < fan[0][b] - MESH_TOL or \
+            v[1][b] > fan[1][b] + MESH_TOL:
+        failures.append(f"{FAN_ZONE}: does not cover {vent}")
+    c = fan.mean(axis=0)
+    h = p["FAN_HOLE_SPACING"] / 2
+    d = np.zeros(3)
+    d[k] = out
+    for sa in (-1, 1):
+        for sb in (-1, 1):
+            centre = c.copy()
+            centre[a] += sa * h
+            centre[b] += sb * h
+            centre[k] = face - out * 1e-3
+            pts = [centre.copy()]
+            for ang in np.linspace(0, 2 * math.pi, 8, endpoint=False):
+                q = centre.copy()
+                q[a] += FAN_SCREW_R * math.cos(ang)
+                q[b] += FAN_SCREW_R * math.sin(ang)
+                pts.append(q)
+            pts = np.array(pts)
+            box = np.array([pts.min(axis=0) - 0.01, pts.max(axis=0) + 0.01])
+            box[1 if out > 0 else 0][k] = face + out * (ext[k] + VENT_REACH)
+            near = tris_near(blockers, np.sort(box, axis=0), pad=0.01)
+            if len(near) and (ray_first(pts, d, near) <= ext[k] + VENT_REACH).any():
+                failures.append(f"{FAN_ZONE}: the wall is not open for its screw at {fmt(centre)}")
+    return failures
+
+
 def run_checks(design: Design, measurements: dict, readme: str, complete: bool = False) -> list[str]:
     """Every check on a read design. `complete`: the mount itself, whose
     route table must be drawn whole once any route is."""
@@ -2727,6 +3208,9 @@ def run_checks(design: Design, measurements: dict, readme: str, complete: bool =
     failures += check_bezel(design)
     failures += check_plunger(design)
     failures += check_access(design)
+    failures += check_enclosure(design)
+    failures += check_cover(design)
+    failures += check_air(design)
     failures += insert_failures(design)
     failures += check_markings(design)
     failures += check_sensor_provisions(design, complete)
@@ -3251,6 +3735,31 @@ class TestBadDesigns(unittest.TestCase):
         self.assertFails("access-blocked", "block enters zone/access/bridge-5v-disconnect")
         self.assertFails("access-under", "terminal/bridge-5v-disconnect: under held/ws35-board's footprint")
 
+    def test_cover_enclosure_lift_and_air(self):
+        self.assertPasses("cover")
+        self.assertFails("cover-open", "held/servo-converter: not enclosed towards -y")
+        self.assertFails("cover-vented", "cover: an opening in its lid above held/servo-converter")
+        self.assertFails("cover-trapped", "cover: something lies above it")
+        self.assertFails("cover-lip", "cover: something lies over it or what rides on it")
+        self.assertFails("cover-no-air", "cover: no air channel")
+        self.assertFails("air-narrow", "zone/air/2: its cross-section is 88 mm², smaller than the inlet's net open "
+                                       "area 139 mm²")
+        self.assertFails("air-gap", "air channel: zone/air/1 to zone/air/2 passes 0 mm²")
+        self.assertFails("air-same-side", "zone/vent/outlet: on the same side as the inlet")
+        self.assertFails("air-high-inlet", "the inlet must be low and the outlet high")
+        self.assertFails("air-outlet-small", "zone/vent/outlet: the cover leaves 48 mm² open through it, less than "
+                                             "the inlet's 139 mm²")
+        self.assertFails("air-far", "air channel: passes held/servo-converter no nearer than 2.50 mm")
+        self.assertFails("vent-hole", "zone/vent/inlet: an opening 8.35 mm across through it")
+        self.assertFails("fan-shut", "zone/fan: the wall is not open for its screw")
+        self.assertFails("fan-missing", "cover: no zone/fan keeps the provision for a fan")
+        self.assertFails("fan-small", "zone/fan: 30.0 x 25.0 x 10.0, not FAN_SIDE x FAN_SIDE x FAN_THICKNESS")
+        self.assertFails("fan-off-wall", "zone/fan: its face is 1.00 mm from the wall's inside")
+        self.assertFails("enclose-inlet", "held/xt60e-inlet: not enclosed towards -y")
+        self.assertFails("cover-fan-trapped", "zone/fan: something lies above it")
+        self.assertFails("vent-extra", "held/servo-converter: not enclosed towards -y")
+        self.assertFails("vent-crossing", "zone/vent/inlet: an opening runs out across its edge")
+
     def test_insert_cavities(self):
         self.assertPasses("inserts")
         self.assertPasses("insert-through")
@@ -3669,6 +4178,10 @@ class TestUnits(unittest.TestCase):
         self.assertTrue(overlap_allowed("cover-inlays", "zone/access/ws35-usbc"))
         self.assertFalse(overlap_allowed("deck", "zone/access/ws35-usbc"))
         self.assertTrue(overlap_allowed("deck", "zone/insert/a"))
+        self.assertTrue(overlap_allowed("cover", "zone/vent/inlet"))
+        self.assertTrue(overlap_allowed("cover-inlays", "zone/vent/outlet"))
+        self.assertFalse(overlap_allowed("cover", "zone/vent/rear"))
+        self.assertFalse(overlap_allowed("deck", "zone/vent/outlet"))
 
     def test_route_space(self):
         # A run in a zone ROUTE_ZONES opens to it passes; in any other zone,

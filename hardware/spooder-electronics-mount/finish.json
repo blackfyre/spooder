@@ -21,5 +21,10 @@
  {"cmd": "set_print_bed_face", "uid": "F1173.b0", "face": "F1173:top"},
  {"cmd": "set_body_appearance", "uid": "F1192.b0", "appearance": "petg-black"},
  {"cmd": "set_body_appearance", "uid": "F1334.b0", "appearance": "petg-black"},
- {"cmd": "set_print_bed_face", "uid": "F1334.b0", "face": "F1334:side0"}
+ {"cmd": "set_print_bed_face", "uid": "F1334.b0", "face": "F1334:side0"},
+ {"cmd": "set_body_appearance", "uid": "F1356.b0", "appearance": "petg-black"},
+ {"cmd": "set_print_bed_face", "uid": "F1356.b0", "face": "F1356:top"},
+ {"cmd": "set_body_appearance", "uid": "F1569.b0", "appearance": "petg-orange"},
+ {"cmd": "set_body_appearance", "uid": "F1768.b0", "appearance": "petg-orange"},
+ {"cmd": "set_print_bed_face", "uid": "F1768.b0", "face": "F1768:bottom"}
 ]

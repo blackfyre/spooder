@@ -221,7 +221,7 @@
     "unit": "mm",
     "status": "nominal",
     "source": "Waveshare's dimension drawing ESP32-S3-Touch-LCD-3.5.pdf in Waveshare's 2D/3D zip ESP32-S3-Touch-LCD-3.5-2Dand3D.zip (files.waveshare.com/wiki/ESP32-S3-Touch-LCD-3.5/, SHA-256 c5eeccf8ced97b3ea6cd2e1123cb89a7ab1fdd1a17001cb4c7f4e79f2c53e691, fetched 2026-11-30); to confirm on the board (task 2.3)",
-    "read_by": "planned: task 7.2, the bezel over the glass"
+    "read_by": "reference-only: the cover's bezel comes down to FIT over the glass's top face (BOARD_TOP_Z), not its thickness"
   },
   "WS35_OVERALL_HEIGHT": {
     "value": 11.5,
@@ -284,28 +284,28 @@
     "unit": "mm",
     "status": "nominal",
     "source": "Waveshare's dimension drawing ESP32-S3-Touch-LCD-3.5.pdf in Waveshare's 2D/3D zip ESP32-S3-Touch-LCD-3.5-2Dand3D.zip (files.waveshare.com/wiki/ESP32-S3-Touch-LCD-3.5/, SHA-256 c5eeccf8ced97b3ea6cd2e1123cb89a7ab1fdd1a17001cb4c7f4e79f2c53e691, fetched 2026-11-30): seen from the back, the first button (PWR) 11.00 along the long edge from the nearer hole; to confirm on the board (task 2.3)",
-    "read_by": "planned: task 7.2, the button terminals (terminal/ws35/boot, -reset, -pwr) that check.py's plunger check reads"
+    "read_by": "mount.json: the button terminals (terminal/ws35/pwr, -reset, -boot) that check.py's plunger check reads"
   },
   "WS35_BUTTON_PITCH": {
     "value": 8.5,
     "unit": "mm",
     "status": "nominal",
     "source": "Waveshare's dimension drawing ESP32-S3-Touch-LCD-3.5.pdf in Waveshare's 2D/3D zip ESP32-S3-Touch-LCD-3.5-2Dand3D.zip (files.waveshare.com/wiki/ESP32-S3-Touch-LCD-3.5/, SHA-256 c5eeccf8ced97b3ea6cd2e1123cb89a7ab1fdd1a17001cb4c7f4e79f2c53e691, fetched 2026-11-30): then RESET and BOOT, 8.50 apart; to confirm on the board (task 2.3)",
-    "read_by": "planned: task 7.2, the button terminals (terminal/ws35/boot, -reset, -pwr) that check.py's plunger check reads"
+    "read_by": "mount.json: the button terminals (terminal/ws35/pwr, -reset, -boot) that check.py's plunger check reads"
   },
   "WS35_BUTTON_EDGE_INSET": {
     "value": 3.65,
     "unit": "mm",
     "status": "nominal",
     "source": "Waveshare's STEP model ESP32-S3-Touch-LCD-3_5.stp in Waveshare's 2D/3D zip ESP32-S3-Touch-LCD-3.5-2Dand3D.zip (files.waveshare.com/wiki/ESP32-S3-Touch-LCD-3.5/, SHA-256 c5eeccf8ced97b3ea6cd2e1123cb89a7ab1fdd1a17001cb4c7f4e79f2c53e691, fetched 2026-11-30): component bounding boxes (build123d 0.13.0), glass top at z 1.10, the board's long axis y: the buttons' (SWITCH-TS24CA) outer face 3.65 in from the glass's long edge; to confirm on the board (task 2.3)",
-    "read_by": "planned: task 7.2, the button terminals that check.py's plunger check reads"
+    "read_by": "mount.json: held/ws35-board (its edge beside the buttons, clear under the glass for the BOOT plunger)"
   },
   "WS35_BUTTON_Z": {
     "value": 8.2,
     "unit": "mm",
     "status": "nominal",
     "source": "Waveshare's STEP model ESP32-S3-Touch-LCD-3_5.stp in Waveshare's 2D/3D zip ESP32-S3-Touch-LCD-3.5-2Dand3D.zip (files.waveshare.com/wiki/ESP32-S3-Touch-LCD-3.5/, SHA-256 c5eeccf8ced97b3ea6cd2e1123cb89a7ab1fdd1a17001cb4c7f4e79f2c53e691, fetched 2026-11-30): component bounding boxes (build123d 0.13.0), glass top at z 1.10, the board's long axis y: the buttons' centre 8.20 below the glass top (z -8.20 to -6.00); to confirm on the board (task 2.3)",
-    "read_by": "planned: task 7.2, the button terminals that check.py's plunger check reads"
+    "read_by": "mount.json: the button terminals (terminal/ws35/pwr, -reset, -boot) that check.py's plunger check reads"
   },
   "WS35_TF_OFFSET": {
     "value": 24.65,
@@ -522,42 +522,42 @@
     "unit": "mm",
     "status": "nominal",
     "source": "carried from v1 (`add-electronics-mount` task 1.1, never measured; v1's `FAN_SIZE`): the 3010 fan size",
-    "read_by": "mount.json: held/fan-inlet and held/fan-outlet; planned: task 7.4, the fan holders"
+    "read_by": "mount.json: zone/fan (the fan's provision behind the inlet's grille); check.py: its size (fan_failures)"
   },
   "FAN_THICKNESS": {
     "value": 10.0,
     "unit": "mm",
     "status": "nominal",
     "source": "carried from v1 (`add-electronics-mount` task 1.1, never measured; v1's `FAN_SIZE`): the 3010 fan size",
-    "read_by": "mount.json: held/fan-inlet and held/fan-outlet; planned: task 7.4, the fan holders"
+    "read_by": "mount.json: zone/fan (the fan's provision behind the inlet's grille); check.py: its size (fan_failures)"
   },
   "FAN_HOLE_SPACING": {
     "value": 24.0,
     "unit": "mm",
     "status": "nominal",
     "source": "carried from v1 (`add-electronics-mount` task 1.1, never measured; v1's `FAN_HOLE_SPACING`): the usual 3010 hole spacing",
-    "read_by": "reference-only: the holders hold the fans by their frames"
+    "read_by": "check.py: the fan's four screw holes through the cover's wall (fan_failures)"
   },
   "FAN_HOLE_D": {
     "value": 3.0,
     "unit": "mm",
     "status": "nominal",
     "source": "carried from v1 (`add-electronics-mount` task 1.1, never measured; v1's `FAN_HOLE_D`): the usual 3010 hole",
-    "read_by": "reference-only: the holders hold the fans by their frames"
+    "read_by": "reference-only: the fan's M3 screws pass the cover's Ø3.4 holes into the fan's own"
   },
   "FAN_WIRE_EXIT_AT_CORNER": {
     "value": 1,
     "unit": "",
     "status": "nominal",
     "source": "carried from v1 (`add-electronics-mount` task 1.1, never measured; v1's `FAN_WIRE_EXIT_AT_CORNER`): assumed, the leads leave at one corner (1 is true)",
-    "read_by": "reference-only: the leads are routed by hand, checked by the fan holder's test print"
+    "read_by": "reference-only: the provision's fan, if fitted, is wired by hand"
   },
   "SERVO_PLUG_HEIGHT": {
     "value": 20.0,
     "unit": "mm",
     "status": "nominal",
     "source": "carried from v1 (`add-electronics-mount` task 1.1, never measured; v1's `SERVO_PLUG_HEIGHT`): assumed, a 2.54 mm servo plug about 14 tall on a header pin, plus its lead bent back",
-    "read_by": "mount.json: zone/servo-plugs; planned: task 7.1, the cover's clearance over the servo headers"
+    "read_by": "mount.json: zone/servo-plugs, which the cover and every other part stay out of (the overlap check)"
   },
   "SERVO_PLUG_WIDTH": {
     "value": 8.0,

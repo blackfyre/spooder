@@ -89,11 +89,13 @@
 
 ## 7. Cover
 
-- [ ] 7.1 Model the octagonal cover: 45° corner faces in plan, a 4 mm 45° top chamfer, wall grooves, raised armour plates with 45° edges, and the opening round the power panel with a 45° chamfered edge. Verify that the overhang check passes lid-down, and that the cover lifts straight off with nothing attached.
-- [ ] 7.2 Add the recessed bezel over the bridge's screen and the BOOT plunger sliding through the wall over the board's button edge. Verify that the bezel and BOOT travel checks pass, and that the enclosure check exposes only the declared faces.
-- [ ] 7.3 Add the lid's four corner screws, each in a 45° conical recess with its head on a 1.5 mm seat ring. Verify that the overhang check passes the seat ring as a bridge, and that the screwdriver paths pass.
-- [ ] 7.4 Add the cooling: the inlet low on one side, the outlet high on the other, the servo converter between them, the fan holders, and no lid opening above the converter. Verify that the air channel, fan and cover checks pass.
-- [ ] 7.5 Add the orange inlays (the name, the model line, the bezel's outline and the hazard band by the panel) and the engraved panel lines, and export the cover as a 3MF of two parts. Verify that the markings check passes, that the 3MF re-reads as one object of two parts, and that the cover's STEP file holds 1 + its inlay entry's `solids` solids.
+- [x] 7.1 Model the octagonal cover: 45° corner faces in plan, a 4 mm 45° top chamfer, wall grooves, raised armour plates with 45° edges, and the opening round the power panel with a 45° chamfered edge. Verify that the overhang check passes lid-down, and that the cover lifts straight off with nothing attached.
+- [x] 7.2 Add the recessed bezel over the bridge's screen and the BOOT plunger sliding through the wall over the board's button edge. Verify that the bezel and BOOT travel checks pass, and that the enclosure check exposes only the declared faces.
+- [x] 7.3 Add the lid's four corner screws, each in a conical recess (walls rising at 45° or steeper) with its head on a 1.5 mm seat ring. Verify that the overhang check passes the seat ring as a bridge, and that the screwdriver paths pass.
+- [x] 7.4 Add the cooling: the inlet low on one side, the outlet high on another, at the far end of the servo converter's run, the converter between them, the provision for one fan in the cover (no fan on the deck, no fan wiring), and no lid opening above the converter. Verify that the air channel, fan and cover checks pass.
+- [x] 7.5 Add the orange inlays (the name, the model line, the bezel's outline and the hazard band by the panel) and the engraved panel lines, and export the cover as a 3MF of two parts. Verify that the markings check passes, that the 3MF re-reads as one object of two parts, and that the cover's STEP file holds 1 + its inlay entry's `solids` solids.
+
+  Done 2026-12-01 (design.md, "Cover (task group 7): built"): the cover (black, lid down) with its orange inlays and the BOOT plunger (orange); the fans leave the deck and their routes, the cover keeps one fan's provision behind its inlet. `mise run cad` passes: the overhang check lid down (the seat rings as bridges), the cover's lift-off and closed lid, the bezel and BOOT travel checks, the enclosure check, the screwdriver paths, the air channel and fan checks, the markings check, `print/cover.3mf` re-read as one object of the parts `cover` and `cover-inlays`, and `step/cover.step` holding 1 + the inlay entry's `solids`. Departures, recorded there: the outlet is on the front wall (the spec delta now says "another side"), the screw recesses' walls rise at 50°, the plunger rests pulled out, and the space under the board's rear edge beside the panel stays open until task 5.2's holder.
 
 ## 8. Bumpers
 
@@ -121,7 +123,7 @@
   - unplug the battery after use, because the logic stays on;
   - the divider as `telemetry-v5` specifies it, on J6 pin 8 (A2, GPIO28) with GND on pin 16, and the six sensor inputs as the end-stops';
   - J6's planned I²C sensors (an IMU and a distance sensor on GPIO26/27, pins 10/9) with their interrupt on GPIO19 (pin 12);
-  - one ground path, as in v1: the buck's IN− on J6 pin 1 and OUT− on pin 3, the bridge's GND and the divider's ground on pin 16, the I²C sensors' ground on pin 5, at most two wires per pin, the fans' negatives on the buck's OUT−, and the pack's negative reaching the board only through the − splitter, the servo converter and the screw terminals;
+  - one ground path, as in v1: the buck's IN− on J6 pin 1 and OUT− on pin 3, the bridge's GND and the divider's ground on pin 16, the I²C sensors' ground on pin 5, at most two wires per pin, and the pack's negative reaching the board only through the − splitter, the servo converter and the screw terminals;
   - the buck's acceptance from task 2.4 (the lowest pack voltage at which its output holds 4.75 V, if above 6.0 V);
   - the Servo 2040's back-feed diode, and the bridge's 5 V feed disconnected at its inline connector before the bridge's USB-C goes to a computer;
   - with the switch off, the pack voltage reads low by Q2's body-diode drop, by the amount task 11.3 measures;
@@ -150,4 +152,4 @@
   - battery out, a computer on the Servo 2040's USB: no current into the buck's output (measured at its output);
   - the bridge's 5 V feed is disconnected at its inline connector with the cover off, no tools and no reaching under the board, a computer flashes the bridge over USB-C, and the feed is reconnected;
   - upside down, the robot rests on its bumpers with the screen, the BOOT plunger and the rocker clear, and a flat plate pressed on the panel does not switch the rocker;
-  - after a 10-minute walk at full speed with the cover on at 20–25 °C, the servo converter's heatsink reads at most 70 °C (the exhaust fan fitted if it reads more without).
+  - after a 10-minute walk at full speed with the cover on at 20–25 °C, the servo converter's heatsink reads at most 70 °C (the provision's fan fitted if it reads more without).

@@ -54,7 +54,6 @@ Each cable run SHALL have a reserved route that no printed or held part enters, 
 - the servo converter's output to the Servo 2040's EXT terminal, its two output pairs joined per polarity in a WAGO 221-413 and one short lead per pole from each junction to EXT;
 - the + splitter to the buck's input, the buck's input negative to J6 pin 1 and its output negative to J6 pin 3 (both logic GND);
 - the buck's output to J6 pin 17 (through the Schottky diode), and through the bridge feed's disconnect connector to the bridge's 5 V (VBUS) header pin;
-- the buck's output, before the Schottky diode, to the fans' positives, and the fans' negatives to the buck's output negative;
 - the bridge's GPIO17 TX header pin to J6 pin 13 (GPIO21, the robot's RX), its GPIO18 RX header pin to J6 pin 14 (GPIO20, the robot's TX), and its GND header pin to J6 pin 16;
 - the sense lead from the + splitter through the divider to J6's A2 (GPIO28) pin, with the divider's ground from J6's GND pin 16;
 - the 18 servo leads from below the deck to their headers;
@@ -75,7 +74,7 @@ Each route SHALL end at the terminals this list names, and the build SHALL fail,
 - **THEN** the frame leaves at least 1.5 mm below the deck along it
 
 ### Requirement: Access and service
-The cover SHALL be fastened with M3 screws into heat-set inserts. It SHALL lift off once the screws are out, with no wire connecting it to the deck: the power panel and the bridge stay with the deck. Every screw SHALL have a straight path for a screwdriver. With the cover on, the bridge's BOOT button SHALL be operable from outside, for setup mode and for changing pages, and nothing outside SHALL work its PWR or RESET button. With the cover off:
+The cover SHALL be fastened with M3 screws into heat-set inserts. It SHALL lift off once the screws are out, with no wire connecting it to the deck (unless the optional fan of "Cooling" is fitted, whose lead is unplugged first): the power panel and the bridge stay with the deck. Every screw SHALL have a straight path for a screwdriver. With the cover on, the bridge's BOOT button SHALL be operable from outside, for setup mode and for changing pages, and nothing outside SHALL work its PWR or RESET button. With the cover off:
 - the Servo 2040's USB-C port and the bridge's USB-C port SHALL be reachable for flashing and calibrating;
 - the bridge's TF card SHALL be insertable and removable, and its PWR and RESET buttons SHALL be pressable;
 - the robot SHALL be able to run.
@@ -97,19 +96,19 @@ The cover SHALL be fastened with M3 screws into heat-set inserts. It SHALL lift 
 - **THEN** a 4 mm cylinder along the screw's axis, out to the outside, meets no part
 
 ### Requirement: Cooling
-The cover SHALL have an air inlet low on one side and an outlet high on the opposite side, with the servo converter in the path between them. The outlet SHALL take a 30 mm fan blowing outwards, and the inlet SHALL take an optional 30 mm fan blowing inwards. Each fan SHALL sit in a holder on the deck behind its vent, so the cover carries no fan. Both vents SHALL work passively when no fan is fitted: a reserved air channel, whose free cross-section is nowhere smaller than the inlet's net open area, SHALL run from the inlet past the servo converter's heatsinks to the outlet. The lid SHALL have no openings above the servo converter, whose heatsinks are live.
+The mount SHALL be cooled passively. The cover SHALL have an air inlet low on one side and an outlet high on another side, at the far end of the servo converter's run, with the converter's heatsink in the path between them. A reserved air channel, whose free cross-section is nowhere smaller than the inlet's net open area, SHALL run from the inlet past the servo converter's heatsink to the outlet. No fan SHALL be fitted on the deck, and no fan wiring SHALL be routed. The cover SHALL keep a provision for one 30 mm fan behind one of its vents (the screw holes through its wall, the grille in front of the fan and the space behind it kept clear), to be fitted only if the converter runs too hot without it. The lid SHALL have no openings above the servo converter, whose heatsinks are live.
 
-#### Scenario: No fans fitted
-- **WHEN** the mount is assembled without fans and the air channel is checked
+#### Scenario: No fan fitted
+- **WHEN** the mount is assembled without a fan and the air channel is checked
 - **THEN** no printed or held part enters the channel from the inlet, past the servo converter, to the outlet, and the channel's cross-section is nowhere smaller than the inlet's net open area
 
-#### Scenario: Exhaust fan fitted
-- **WHEN** a 30 x 30 x 10 mm fan is fitted at the outlet
-- **THEN** it seats in its deck holder without colliding with any part, blows out of the cover, and the cover still lifts off with nothing to unplug
+#### Scenario: Fan fitted
+- **WHEN** a 30 x 30 x 10 mm fan is screwed into the cover's provision
+- **THEN** it collides with no part, its face lies behind the vent's grille, and the cover lifts off once the fan's lead is unplugged
 
 #### Scenario: Converter stays cool
 - **WHEN** the robot walks for 10 minutes with the cover on, at a room temperature of 20 to 25 °C
-- **THEN** the servo converter's heatsink reads at most 70 °C, with the exhaust fan fitted if it reads more without
+- **THEN** the servo converter's heatsink reads at most 70 °C, with the provision's fan fitted if it reads more without
 
 #### Scenario: Nothing falls onto the heatsinks
 - **WHEN** the lid is checked

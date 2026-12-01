@@ -34,36 +34,6 @@
     {
       "box": [
         [
-          57.299999,
-          -33.700001,
-          28.85
-        ],
-        [
-          67.300003,
-          -3.7,
-          58.849998
-        ]
-      ],
-      "name": "fan-inlet"
-    },
-    {
-      "box": [
-        [
-          -67.300003,
-          -33.700001,
-          48.799999
-        ],
-        [
-          -57.299999,
-          -3.7,
-          78.800003
-        ]
-      ],
-      "name": "fan-outlet"
-    },
-    {
-      "box": [
-        [
           -16.75,
           -18.299999,
           43.25
@@ -244,6 +214,35 @@
   ],
   "parts": [
     {
+      "colour": "orange",
+      "inlays": [],
+      "name": "boot-plunger",
+      "placements": [
+        [
+          [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            1.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            1.0,
+            0.0
+          ]
+        ]
+      ],
+      "print": "print/boot-plunger.stl",
+      "step": "step/boot-plunger.step"
+    },
+    {
       "colour": "black",
       "inlays": [],
       "name": "buck-shelf",
@@ -271,6 +270,41 @@
       ],
       "print": "print/buck-shelf.stl",
       "step": "step/buck-shelf.step"
+    },
+    {
+      "colour": "black",
+      "inlays": [
+        {
+          "body": "cover-inlays",
+          "colour": "orange",
+          "solids": 29
+        }
+      ],
+      "name": "cover",
+      "placements": [
+        [
+          [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            1.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            1.0,
+            0.0
+          ]
+        ]
+      ],
+      "print": "print/cover.3mf",
+      "step": "step/cover.step"
     },
     {
       "colour": "black",
