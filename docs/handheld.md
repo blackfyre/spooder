@@ -36,7 +36,7 @@ The panels page shows the robot (body mode, `Stopped` while the body is not runn
 
 ![The driving view: the robot mid-stride from behind and above, its legs numbered 1 to 6, two joints ringed at their limits, a ground grid under it, and the body mode, gesture, gait, output, supply and an undervoltage fault beside it, the supply at 5.15 V in orange](images/handheld-driveview.png)
 
-Both pages show the battery: a `BATTERY` cell with the pack voltage (`Off` without a battery measurement, `—` if the reading drops out during a warning or the fault), and a header chip while it needs attention: `BATTERY LOW - CHARGE IT` in the warning colour when the robot raises the low-battery warning, `BATTERY FLAT - UNPLUG IT` in the fault colour as soon as the low-battery fault latches, while the robot sits down or before it has started (unplug the pack, see [battery protection](getting-started.md#battery-protection)), and `BATT OFF` while the robot measures no battery.
+Both pages show the battery: a `BATTERY` cell with the pack voltage (`Off` without a battery measurement, `—` if the reading drops out during a warning or the fault), and a header chip while it needs attention: `LOW BATT - CHARGE` in the warning colour when the robot raises the low-battery warning, `BATTERY FLAT - UNPLUG` in the fault colour as soon as the low-battery fault latches, while the robot sits down or before it has started (unplug the pack, see [battery protection](getting-started.md#battery-protection)), and `BATT OFF` while the robot measures no battery.
 
 While the robot reports bench simulation, a `SIM` chip leads the header on both pages and the output reads as simulated.
 

@@ -638,6 +638,15 @@ func (s *screen) header(sc app.Screen) {
 			logAt++
 		}
 	}
+	if text, face, fg, ok := batteryChip(sc.Robot); ok {
+		// The battery state, on both pages: the flat battery and the
+		// warning with what to do, or protection off. Placed before the
+		// log chip is fitted, so the log chip yields to it.
+		chips = append([]chipSpec{{text, face, fg, nil}}, chips...)
+		if logAt >= 0 {
+			logAt++
+		}
+	}
 	if logAt >= 0 {
 		// A stopped log's reason is shortened to leave the title its room.
 		room := l.w - l.left - l.gap(margin) - s.titleWidth() - l.gap(24)
@@ -647,11 +656,6 @@ func (s *screen) header(sc app.Screen) {
 			}
 		}
 		chips[logAt].text = s.fitChip(chips[logAt].text, true, room)
-	}
-	if text, face, fg, ok := batteryChip(sc.Robot); ok {
-		// The battery state, on both pages: the flat battery and the
-		// warning with what to do, or protection off.
-		chips = append([]chipSpec{{text, face, fg, nil}}, chips...)
 	}
 	x := l.w - l.gap(margin)
 	for i := len(chips) - 1; i >= 0; i-- {
@@ -816,8 +820,8 @@ func (s *screen) robot(rb app.Robot, notice string) {
 
 // The header's battery chips (design D8 of low-battery-shutdown).
 const (
-	batteryFlatChip = "BATTERY FLAT - UNPLUG IT"
-	batteryLowChip  = "BATTERY LOW - CHARGE IT"
+	batteryFlatChip = "BATTERY FLAT - UNPLUG"
+	batteryLowChip  = "LOW BATT - CHARGE"
 	batteryOffChip  = "BATT OFF"
 )
 

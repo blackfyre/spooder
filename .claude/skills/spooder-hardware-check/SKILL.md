@@ -237,8 +237,8 @@ With the divider configured, the robot judges the pack's 1 s average per cell (d
 
 | Average | 2S | What happens |
 |---|---|---|
-| Below 3.60 V per cell | 7.20 V | **Warning**: after 5 s while the body runs (run state Running, Sleep included; it keeps going and still follows requests), at once while it is not started or stopped. Telemetry flag bit 7; `LOW BATT - CHARGE` on the bridge strip, `Battery low` in the calibrator, `BATTERY LOW - CHARGE IT` on the handheld. While a pack is connected, a stopped or not yet started body does not start: the start is refused and only a new request after charging starts it |
-| Below 3.50 V per cell for 5 s | 7.00 V | **Low-battery fault** (bit 7): the body sits down through Sleep and output stops; all six LEDs violet with red; `BATTERY FLAT - UNPLUG` on the bridge, `Battery flat` in the calibrator, `BATTERY FLAT - UNPLUG IT` on the handheld |
+| Below 3.60 V per cell | 7.20 V | **Warning**: after 5 s while the body runs (run state Running, Sleep included; it keeps going and still follows requests), at once while it is not started or stopped. Telemetry flag bit 7; `LOW BATT - CHARGE` on the bridge strip, `Battery low` in the calibrator, `LOW BATT - CHARGE` on the handheld. While a pack is connected, a stopped or not yet started body does not start: the start is refused and only a new request after charging starts it |
+| Below 3.50 V per cell for 5 s | 7.00 V | **Low-battery fault** (bit 7): the body sits down through Sleep and output stops; all six LEDs violet with red; `BATTERY FLAT - UNPLUG` on the bridge, `Battery flat` in the calibrator, `BATTERY FLAT - UNPLUG` on the handheld |
 | At or above 3.80 V per cell | 7.60 V | Without the fault, the warning ends. With it latched, a fault clear clears it and only then ends the warning; the body then waits for a new mode request |
 | Below 2.0 V per cell | 4.0 V | No battery (USB alone, or a supply feeding the BEC directly): idle, nothing latches |
 

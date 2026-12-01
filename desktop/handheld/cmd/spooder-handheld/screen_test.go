@@ -151,7 +151,7 @@ func TestLayoutFitsTheDevice(t *testing.T) {
 
 	// The header's chips and the title share the width, with the widest
 	// link chip and battery chip.
-	chips := s.chipWidth(batteryFlatChip, false) + s.chipWidth("SOUND OFF", false) + s.chipWidth("SIM", false) + s.chipWidth("LOG", true) + s.chipWidth("OFF NETWORK", true) + s.chipWidth("-100 DBM", true) + s.chipWidth("E-STOP OFF", false) + 6*l.gap(10)
+	chips := max(s.chipWidth(batteryFlatChip, false), s.chipWidth(batteryLowChip, false), s.chipWidth(batteryOffChip, false)) + s.chipWidth("SOUND OFF", false) + s.chipWidth("SIM", false) + s.chipWidth("LOG", true) + s.chipWidth("OFF NETWORK", true) + s.chipWidth("-100 DBM", true) + s.chipWidth("E-STOP OFF", false) + 6*l.gap(10)
 	if title := textWidth(f.title, "Spooder."); l.left+title+l.gap(20) > l.w-l.gap(margin)-chips {
 		t.Errorf("the title (%d) and the chips (%d) overlap", title, chips)
 	}
@@ -186,8 +186,11 @@ func TestLogChip(t *testing.T) {
 	}
 }
 
-// With every other chip shown, a stopped log's chip still shows LOG
-// STOPPED, its reason shortened to leave the title its room.
+// With every other chip but the battery chip shown, a stopped log's chip
+// still shows LOG STOPPED, its reason shortened to leave the title its room.
+// The battery chip is placed first: beside it too the log chip is shortened
+// to the room left (to "LO…" with all seven chips), never overlapping the
+// title.
 func TestStoppedLogChipFitsTheHeader(t *testing.T) {
 	f := testFonts(t)
 	l := newLayout(1280, 720, f)
@@ -204,6 +207,12 @@ func TestStoppedLogChipFitsTheHeader(t *testing.T) {
 	}
 	if short := s.fitChip("LOG STOPPED · CARD FULL", true, room); short != "LOG STOPPED · CARD FULL" {
 		t.Errorf("card full shortened to %q", short)
+	}
+
+	battery := max(s.chipWidth(batteryFlatChip, false), s.chipWidth(batteryLowChip, false), s.chipWidth(batteryOffChip, false))
+	room -= battery + l.gap(10)
+	if got := s.fitChip(text, true, room); got == "" || s.chipWidth(got, true) > room {
+		t.Errorf("beside the battery chip, shortened to %q in %d", got, room)
 	}
 }
 
@@ -283,10 +292,10 @@ func TestBatteryChipAndCell(t *testing.T) {
 		{"no telemetry", app.Robot{}, "", sdl.Color{}, "—", colText},
 		{"ok", app.Robot{Have: true, Battery: session.BatteryOK, BatteryMeasured: true, BatteryMv: 8200}, "", sdl.Color{}, "8.20 V", colText},
 		{"off", app.Robot{Have: true, Battery: session.BatteryOff}, "BATT OFF", colChip, "Off", colText},
-		{"low", app.Robot{Have: true, Battery: session.BatteryLow, BatteryMeasured: true, BatteryMv: 7100}, "BATTERY LOW - CHARGE IT", colWarn, "7.10 V", colWarn},
-		{"flat", app.Robot{Have: true, Battery: session.BatteryFlat, BatteryMeasured: true, BatteryMv: 6980}, "BATTERY FLAT - UNPLUG IT", colAccent, "6.98 V", colAccentTxt},
-		{"flat, measurement lost", app.Robot{Have: true, Battery: session.BatteryFlat}, "BATTERY FLAT - UNPLUG IT", colAccent, "—", colAccentTxt},
-		{"low, stale", app.Robot{Have: true, Stale: true, Battery: session.BatteryLow, BatteryMeasured: true, BatteryMv: 7100}, "BATTERY LOW - CHARGE IT", colWarn, "7.10 V", colText},
+		{"low", app.Robot{Have: true, Battery: session.BatteryLow, BatteryMeasured: true, BatteryMv: 7100}, "LOW BATT - CHARGE", colWarn, "7.10 V", colWarn},
+		{"flat", app.Robot{Have: true, Battery: session.BatteryFlat, BatteryMeasured: true, BatteryMv: 6980}, "BATTERY FLAT - UNPLUG", colAccent, "6.98 V", colAccentTxt},
+		{"flat, measurement lost", app.Robot{Have: true, Battery: session.BatteryFlat}, "BATTERY FLAT - UNPLUG", colAccent, "—", colAccentTxt},
+		{"low, stale", app.Robot{Have: true, Stale: true, Battery: session.BatteryLow, BatteryMeasured: true, BatteryMv: 7100}, "LOW BATT - CHARGE", colWarn, "7.10 V", colText},
 	} {
 		text, face, _, ok := batteryChip(c.rb)
 		if ok != (c.chip != "") || text != c.chip || (ok && face != c.face) {
