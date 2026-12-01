@@ -608,3 +608,15 @@ The second rerun's open choices are inside the freedom the user gave ("You're fr
 - **Unmeasured terminals** (the SZBK07's span and pole order, EXT's side and pitch) stay nominal and conservative; task 2.5 and the others only tighten them later.
 - **Stop only** when a fixed point of "Freedom to redesign" cannot be met by any layout within the keep-clear region, with the evidence; otherwise pick the layout that meets the spec best, record the choice and why, and build it.
 
+#### The servo converter is now the JDHMBD 20A SBEC (user, 2026-12-01)
+
+The user dropped the SZBK07. The servo converter is a **JDHMBD 20A SBEC** (label: 6–50 V in, LiPo 2–12S, 20 A; output voltage selected by a jumper on a 5-position header, 5.0 / 5.5 / 6.0 / 7.0 / 9.0 V, fitted at 6.0 V). Measured by the user with calipers: **73 × 28 × 21.5 mm** (A length, B width, C height). From the user's photos:
+- a heat-shrunk PCB with an aluminium heatsink plate on one large face (the label side), finned along its long edge; the heatsink's potential is not known, so it is treated as live and kept clear of wires and conductive parts;
+- **no terminal block: flying leads**, ferrule-terminated. The input pair (one red, one black) leaves one short end (the bulk-capacitor end); the output leaves the other short end (the jumper end) as **two twisted red/black pairs** through a ferrite ring, so the robot's servo feed arrives as two ferrule-terminated pairs;
+- the jumper header and its jumper stand at the output end and stay where a finger can reach them with the cover off (the voltage is set once, but must be checkable);
+- lead lengths and gauges are not yet measured: from the photos the input pair is roughly 30 cm and the output pairs roughly 40 cm, gauge about 16–18 AWG; record them as nominal and conservative. The user prefers no re-termination, so the leads keep their length and ferrules, with the spare length coiled or zip-tied in a reserved space.
+
+Consequences: every `SZBK07_*` constant, check and route is replaced by this part's (`SBEC_*`); the terminal-span reservation and the converter-end wiring room of the earlier reruns no longer apply; the converter can lie flat or stand on edge (heatsink facing the air path); the output reaches the Servo 2040's EXT terminal as two pairs, so check whether EXT takes both ferrules per pole (if not, the two pairs join in a WAGO 221 on each polarity before EXT, recorded in the design); v1's cooling fans were sized for the SZBK07 and are kept only if task 7.4's thermal check needs them. The SZBK07 rows in the measurements table are removed or marked as v1-only. Task 2.5 now measures this part's lead lengths and gauges and the heatsink's potential (a meter from the plate to IN− and OUT−).
+
+A stopped run left an unfinished edit in `check.py` (uncommitted); the next stage reviews it against this section and keeps or drops it.
+
