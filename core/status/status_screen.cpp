@@ -140,9 +140,10 @@ static Tone bandTone(supply_band::Band band, Tone otherwise)
 // The strip's words, in priority order, before they are laid out.
 struct StripWords
 {
-  static constexpr int MAX = 24; // the e-stop, the battery, 16 fault bits, source, SIM, NO FAULTS, spare
+  static constexpr int MAX = 24; // the e-stop, the battery, 16 fault bits, source, SIM, NO FAULTS, "+N"
   const char *word[MAX];
   char unknown[16][8]; // "0x0100": fault bits without a name
+  char hidden[12];     // "+N": how many words are left out (sized for any int)
   int count;
 };
 
@@ -192,16 +193,28 @@ static int64_t greedyLayout(const StripWords &w)
 // The largest word count searched for a layout: 2^11 first-line choices.
 constexpr int STRIP_SEARCH_WORDS = 12;
 
+// True if the last word ends the strip under @p onFirst: on the second line,
+// or on the first with the second empty.
+static bool lastEnds(const StripWords &w, uint32_t onFirst)
+{
+  uint32_t all = (1u << w.count) - 1;
+  return ((onFirst >> (w.count - 1)) & 1u) == 0 || onFirst == all;
+}
+
 // A layout with every word whole: the greedy one if it fits, otherwise the
 // first split of the words between the two lines, each keeping their order
-// and the first word on the first line, that fits. -1 if none does.
-static int64_t wholeLayout(const StripWords &w)
+// and the first word on the first line, that fits. With @p lastLast, the last
+// word (the "+N") must also end the strip. -1 if none does.
+static int64_t wholeLayout(const StripWords &w, bool lastLast)
 {
   int64_t greedy = greedyLayout(w);
-  if (greedy >= 0 || w.count > STRIP_SEARCH_WORDS)
+  if (greedy >= 0 && (!lastLast || lastEnds(w, (uint32_t)greedy)))
     return greedy;
+  if (w.count > STRIP_SEARCH_WORDS)
+    return -1;
   for (uint32_t onFirst = 1; onFirst < (1u << w.count); onFirst += 2)
-    if (lineLength(w, onFirst, true) <= STRIP_LINE_CHARS && lineLength(w, onFirst, false) <= STRIP_LINE_CHARS)
+    if (lineLength(w, onFirst, true) <= STRIP_LINE_CHARS && lineLength(w, onFirst, false) <= STRIP_LINE_CHARS &&
+        (!lastLast || lastEnds(w, onFirst)))
       return onFirst;
   return -1;
 }
@@ -218,24 +231,23 @@ static void writeLayout(const StripWords &w, uint32_t onFirst, Strip &s)
   }
 }
 
-// Writes the words greedily, a word that fits neither line cut on the last:
-// for when no layout keeps every word whole. The first words (the e-stop and
-// the battery) are never the ones cut.
-static void writeGreedy(const StripWords &w, Strip &s)
+// Lays the words out whole. When no layout holds them all, the last words
+// (the lowest in priority) are left out, one at a time, and "+N" ends the
+// strip with how many are, so no word is ever cut: the first words (the
+// e-stop and the battery) and "+N" always fit.
+static void layOut(StripWords &w, Strip &s)
 {
-  int line = 0;
-  for (int i = 0; i < w.count; i++)
-    for (; line < STRIP_LINES; line++)
-    {
-      char *l = s.lines[line];
-      int used = (int)strlen(l);
-      int need = used ? used + 2 + (int)strlen(w.word[i]) : (int)strlen(w.word[i]);
-      if (need <= STRIP_LINE_CHARS || line == STRIP_LINES - 1)
-      {
-        snprintf(l + used, STRIP_LINE_CHARS + 1 - used, "%s%s", used ? "  " : "", w.word[i]);
-        break;
-      }
-    }
+  const int all = w.count;
+  int64_t layout = wholeLayout(w, false);
+  for (int hidden = 1; layout < 0 && hidden < all; hidden++)
+  {
+    w.count = all - hidden;
+    snprintf(w.hidden, sizeof(w.hidden), "+%d", hidden);
+    w.word[w.count++] = w.hidden;
+    layout = wholeLayout(w, true);
+  }
+  if (layout >= 0)
+    writeLayout(w, (uint32_t)layout, s);
 }
 
 static void composeStrip(const Inputs &in, Strip &s)
@@ -302,11 +314,7 @@ static void composeStrip(const Inputs &in, Strip &s)
   }
   if (!bad && !warn)
     wordAdd(w, "NO FAULTS");
-  int64_t layout = wholeLayout(w);
-  if (layout >= 0)
-    writeLayout(w, (uint32_t)layout, s);
-  else
-    writeGreedy(w, s);
+  layOut(w, s);
   s.tone = bad ? Tone::Bad : (warn ? Tone::Warn : Tone::Good);
 }
 

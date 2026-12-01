@@ -354,7 +354,8 @@ static int runCheck()
     }
 
   // The strip: every fault bit, the e-stop, each source state and the
-  // simulation (the last line cut at its limit), and each fault alone.
+  // simulation (more than it holds: the words that fit, whole, then "+N"),
+  // and each fault alone.
   for (uint8_t flags : linkFlags)
   {
     status_screen::Inputs in = healthy();
@@ -369,6 +370,16 @@ static int runCheck()
     status_screen::Inputs in = healthy();
     in.telemetry.faults = bit;
     checkPage(r, in, Page::Drive, "one fault");
+  }
+  // The e-stop, the flat battery, four supply faults and a source conflict:
+  // one word too many, so the strip ends with "+1".
+  {
+    status_screen::Inputs in = healthy();
+    in.emergencyStop = true;
+    in.telemetry.faults = protection::EMERGENCY_STOP | protection::LOW_BATTERY | protection::OVERCURRENT |
+                          protection::SUSTAINED_CURRENT | protection::UNDERVOLTAGE | protection::BROWNOUT;
+    in.telemetry.flags = protocol::TELEMETRY_SOURCE_CONFLICT;
+    checkAllPages(r, in, "hidden faults");
   }
   // The battery: the warning alone and beside the e-stop with every other
   // fault (the fault itself is among every fault bit above), and battery

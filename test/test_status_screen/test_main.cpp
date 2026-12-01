@@ -1,6 +1,7 @@
 #include <unity.h>
 #include <initializer_list>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "status/status_screen.h"
 #include "status/window_extremes.h"
@@ -47,6 +48,27 @@ static void assertStripFits()
 {
   for (const auto &l : view.strip.lines)
     TEST_ASSERT_TRUE_MESSAGE(strlen(l) <= (size_t)STRIP_LINE_CHARS, l);
+}
+
+// The most words a strip of two lines can show.
+constexpr int StripWordsMax = 2 * (STRIP_LINE_CHARS + 2) / 3;
+
+// The strip's words in reading order (the first line, then the second),
+// returning how many.
+static int stripWords(char out[][STRIP_LINE_CHARS + 1])
+{
+  int n = 0;
+  for (const auto &l : view.strip.lines)
+    for (const char *at = l; *at;)
+    {
+      const char *end = strstr(at, "  ");
+      size_t len = end ? (size_t)(end - at) : strlen(at);
+      snprintf(out[n++], STRIP_LINE_CHARS + 1, "%.*s", (int)len, at);
+      if (!end)
+        break;
+      at = end + 2;
+    }
+  return n;
 }
 
 void setUp() {}
@@ -700,14 +722,25 @@ void test_every_wifi_drive_line_fits_its_field()
 void test_longest_texts_reach_their_limits()
 {
   // Every fault bit, the source conflict and the simulation: more words than
-  // two strip lines hold, so the last line is cut at the strip's limit.
+  // two strip lines hold, so the strip shows the first whole and ends with
+  // "+N", how many are left out.
   Inputs in = wifi(State::InControl);
   in.emergencyStop = true;
   in.telemetry.faults = 0xFFFF;
   in.telemetry.flags = protocol::TELEMETRY_SOURCE_CONFLICT | protocol::TELEMETRY_SIMULATED;
   composePage(in, Page::Drive, view);
-  TEST_ASSERT_LESS_OR_EQUAL_INT(STRIP_LINE_CHARS, (int)strlen(view.strip.lines[0]));
-  TEST_ASSERT_EQUAL_INT(STRIP_LINE_CHARS, (int)strlen(view.strip.lines[1]));
+  assertStripFits();
+  {
+    // E-STOP, the battery, the 14 other fault bits, the source conflict and
+    // SIM.
+    const int total = 18;
+    char words[StripWordsMax][STRIP_LINE_CHARS + 1];
+    int n = stripWords(words);
+    TEST_ASSERT_EQUAL_STRING("E-STOP", words[0]);
+    TEST_ASSERT_EQUAL_STRING("BATTERY FLAT - UNPLUG", words[1]);
+    TEST_ASSERT_EQUAL_CHAR('+', words[n - 1][0]);
+    TEST_ASSERT_EQUAL_INT(total - (n - 1), atoi(words[n - 1] + 1));
+  }
   TEST_ASSERT_EQUAL_STRING("CONFLICT", view.header.link.text);
 
   // The widest link page: every rate at its 16-bit limit, the oldest
@@ -1279,7 +1312,7 @@ void test_battery_word_is_never_cut()
   static const char *const FAULT_NAMES[] = {"OVERCURRENT", "OVERLOAD", "LOW V",      "BROWN-OUT",
                                             "HIGH V",      "E-STOP",   "SIM SUPPLY", BATTERY_FLAT};
   const uint8_t sources[] = {0, protocol::TELEMETRY_SOURCE_CONFLICT, protocol::TELEMETRY_USB_IN_CONTROL};
-  int allWhole = 0;
+  int allWhole = 0, hiddenCases = 0;
   for (uint8_t source : sources)
     for (uint8_t sim : {(uint8_t)0, protocol::TELEMETRY_SIMULATED})
       for (uint8_t low : {(uint8_t)0, protocol::TELEMETRY_BATTERY_LOW})
@@ -1312,12 +1345,69 @@ void test_battery_word_is_never_cut()
           if (sim)
             words[n++] = "SIM";
           if (!someLayoutFits(words, n))
+          {
+            // Too many to show whole: the first in the strip's order (the
+            // e-stop, the battery, the other faults by bit, the source,
+            // SIM) whole, and "+N" ending the strip, N the number left out.
+            hiddenCases++;
+            const char *ordered[12];
+            int m = 0;
+            if (in.emergencyStop)
+              ordered[m++] = "E-STOP";
+            if (flat)
+              ordered[m++] = BATTERY_FLAT;
+            for (int i = 0; i < n; i++)
+              if (strcmp(words[i], "E-STOP") != 0 && strcmp(words[i], BATTERY_FLAT) != 0 && !(words[i] == BATTERY_LOW))
+                ordered[m++] = words[i];
+            if (!flat && low)
+            {
+              // The warning goes right after the e-stop.
+              int at = in.emergencyStop ? 1 : 0;
+              for (int i = m; i > at; i--)
+                ordered[i] = ordered[i - 1];
+              ordered[at] = BATTERY_LOW;
+              m++;
+            }
+            TEST_ASSERT_EQUAL_INT(n, m);
+            char shown[StripWordsMax][STRIP_LINE_CHARS + 1];
+            int k = stripWords(shown);
+            TEST_ASSERT_EQUAL_CHAR('+', shown[k - 1][0]);
+            TEST_ASSERT_EQUAL_INT(n - (k - 1), atoi(shown[k - 1] + 1));
+            for (int i = 0; i < k - 1; i++)
+              TEST_ASSERT_TRUE_MESSAGE(stripHasWord(ordered[i]), ordered[i]);
             continue;
+          }
           allWhole++;
           for (int i = 0; i < n; i++)
             TEST_ASSERT_TRUE_MESSAGE(stripHasWord(words[i]), words[i]);
         }
   TEST_ASSERT_TRUE(allWhole > 2000); // most combinations fit whole
+  TEST_ASSERT_TRUE(hiddenCases > 0);
+}
+
+// The e-stop, the flat battery and four supply faults with SIM still fit
+// whole; with a source conflict instead they cannot, so the strip shows what
+// fits whole and ends with "+1".
+void test_strip_ends_with_the_count_of_hidden_words()
+{
+  Inputs in = healthy();
+  in.emergencyStop = true;
+  in.telemetry.faults = protection::EMERGENCY_STOP | protection::LOW_BATTERY | protection::OVERCURRENT |
+                        protection::SUSTAINED_CURRENT | protection::UNDERVOLTAGE | protection::BROWNOUT;
+  in.telemetry.flags = protocol::TELEMETRY_SIMULATED;
+  composePage(in, Page::Drive, view);
+  assertStripFits();
+  for (const char *wd : {"E-STOP", BATTERY_FLAT, "OVERCURRENT", "OVERLOAD", "LOW V", "BROWN-OUT", "SIM"})
+    TEST_ASSERT_TRUE_MESSAGE(stripHasWord(wd), wd);
+  TEST_ASSERT_FALSE(stripHas("+"));
+
+  in.telemetry.flags = protocol::TELEMETRY_SOURCE_CONFLICT;
+  composePage(in, Page::Drive, view);
+  assertStripFits();
+  TEST_ASSERT_EQUAL_STRING("E-STOP  BATTERY FLAT - UNPLUG  LOW V", view.strip.lines[0]);
+  TEST_ASSERT_EQUAL_STRING("OVERCURRENT  OVERLOAD  BROWN-OUT  +1", view.strip.lines[1]);
+  TEST_ASSERT_FALSE(stripHasWord("SOURCE CONFLICT"));
+  TEST_ASSERT_TRUE(view.strip.tone == Tone::Bad);
 }
 
 // The finding's case: the e-stop, the battery and four supply faults, all
@@ -1413,6 +1503,7 @@ int main()
   RUN_TEST(test_battery_names_fit_beside_the_e_stop);
   RUN_TEST(test_battery_word_is_never_cut);
   RUN_TEST(test_battery_beside_four_faults_keeps_every_word_whole);
+  RUN_TEST(test_strip_ends_with_the_count_of_hidden_words);
   RUN_TEST(test_same_battery_telemetry_composes_the_same_view);
   return UNITY_END();
 }
