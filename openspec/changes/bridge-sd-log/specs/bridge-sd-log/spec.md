@@ -20,7 +20,7 @@ The bridge SHALL log only while a usable microSD card is in its TF slot. Without
 - **THEN** it logs the link as it does in drive mode, including the calibration sets it sends and the calibration reports it receives
 
 ### Requirement: Recorded content
-While logging, the bridge SHALL record, each with the time it was taken in milliseconds since the file's header was written:
+While logging, the bridge SHALL record, each with the time it was taken in milliseconds since the file's start (the `session-log` format's log start: an instant on the bridge's millisecond clock that the bridge takes when it opens the file, before any of the file's records is timed):
 - every frame its decoder accepts from the robot, byte for byte as received, with the time of the link poll that decoded it;
 - every frame it sends to the robot (command frames, and calibration sets in setup mode), byte for byte as sent, with the time it was sent;
 - its decoder's accepted and rejected frame counts: once at the first link poll after the file starts, and afterwards at a link poll only when the counts differ from the last recorded ones and at least 1 second has passed since that record, holding the counts of that poll;
@@ -105,11 +105,15 @@ The bridge SHALL write the recorded data to the card at least once a second, and
 - **THEN** it starts a new file with the next session number and does not open, extend or repair the cut-off file
 
 ### Requirement: File size limit
-A log file SHALL NOT grow beyond 64 MiB. When the next records would take it past the limit, the bridge SHALL end the file and continue in a new file with the next session number, losing no record between the two.
+A log file SHALL NOT grow beyond 64 MiB. Before the next records could take it past the limit, the bridge SHALL end the file and continue in a new file with the next session number, losing no record between the two. Each file's record times SHALL count from that file's own start, taken before any record of that file is timed, so that no record in the new file is timed against the earlier file's start.
 
 #### Scenario: Long session
 - **WHEN** a session logs more than 64 MiB
 - **THEN** the log continues in a file with the next session number, and the records of both files together are complete and in order
+
+#### Scenario: Times in the next file
+- **WHEN** a file ends at its size limit while records are waiting to be written
+- **THEN** every record in the earlier file is timed from the earlier file's start, every record in the next file is timed from the next file's start, the next file's bridge log started event is at time 0, and the earlier file's start plus its end record's time equals the next file's start
 
 ### Requirement: Logging never delays control
 Logging SHALL NOT delay command frames, whatever the card does, including a card that stalls a write for a second or more: while logging, the longest interval between two consecutive command frames SHALL NOT exceed the 20 ms command period, counted in FreeRTOS scheduler ticks (the clock the link task schedules its sends on), as the bridge's longest command-frame interval report gives it. The link SHALL hand records to the log without waiting: handing over a record SHALL return at once, whether or not the log can take it. When the log cannot take a record, the record SHALL be dropped and counted, and the next record written SHALL be preceded by a record of how many were dropped. The screen SHALL show that records were dropped.
@@ -127,11 +131,15 @@ Logging SHALL NOT delay command frames, whatever the card does, including a card
 - **THEN** no two consecutive command frames are more than 20 ms apart, the records that do not fit are dropped, the file shows how many were dropped at that point, and the screen shows that records were dropped
 
 ### Requirement: Full and failing cards
-When the card has no room for the next write, the bridge SHALL make the records it already wrote durable, stop logging on that card and show that the card is full. When the card cannot be read as a FAT16 or FAT32 file system, or a write fails while the card is still present, it SHALL stop logging on that card and show a card error. In both cases it SHALL NOT retry on that card until the card has been removed, and SHALL return to its state without a card on removal. Neither SHALL appear in the status strip or affect command frames.
+When the card has no room for the next write, the bridge SHALL make the records it already wrote durable, stop logging on that card and show that the card is full. When the card cannot be read as a FAT16 or FAT32 file system, or a write fails while the card is still present, it SHALL stop logging on that card and show a card error. A card that mounts but on which the bridge cannot start a file (creating the log folder, listing it, creating the file or writing its header fails) SHALL be treated the same way: as full when the card reports no room, as a card error when the card still answers, and as removed when it no longer answers. In both cases it SHALL NOT retry on that card until the card has been removed, and SHALL return to its state without a card on removal. Neither SHALL appear in the status strip or affect command frames.
 
 #### Scenario: Card fills up
 - **WHEN** the card runs out of space while a file is being written
 - **THEN** the file keeps every record written before, the screen shows the card as full, the status strip is unchanged, and no new file is started until the card is replaced
+
+#### Scenario: File cannot be started
+- **WHEN** a card that mounts is inserted, but creating the log folder or the log file on it fails while the card still answers
+- **THEN** the screen shows a card error, the bridge does not try again to start a file on that card, and removing the card returns the screen to showing the log as absent
 
 #### Scenario: Unsupported card
 - **WHEN** a card that holds neither a FAT16 nor a FAT32 file system (for example an exFAT card) is inserted

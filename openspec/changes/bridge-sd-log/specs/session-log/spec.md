@@ -22,3 +22,7 @@ The bridge SHALL record the frames it sends, command frames and calibration sets
 #### Scenario: Bridge fixture
 - **WHEN** the bridge's encoder or the desktop reader changes so that the bridge fixture `test/golden/session_log_bridge.txt` no longer round-trips (the bridge's encoder writes its bytes, the reader reads its records)
 - **THEN** a host test or a desktop test fails
+
+#### Scenario: Short bridge payloads
+- **WHEN** a bridge log holds a bridge link counts record with a 7-byte payload and a bridge log started event whose payload stops before its time since power-up
+- **THEN** the reader skips both and counts each as skipped, and the converter writes neither a bridge link counts row nor a bridge log started event for them
