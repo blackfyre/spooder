@@ -958,6 +958,51 @@ void test_finish_ends_the_file_in_order_before_a_restart()
   TEST_ASSERT_TRUE(empty.writer.state() == State::NoCard);
 }
 
+// A file ended for a restart after records were refused at the size limit:
+// the refused count comes just before the log end, both at the end's time.
+void test_finish_reports_the_records_refused_at_the_size_limit()
+{
+  static Rig r; // large: a 64 MiB file
+  r.now = 3000;
+  r.step();
+  TEST_ASSERT_TRUE(r.writer.state() == State::Recording);
+  static uint8_t filler[MAX_RECORD_SIZE];
+  static uint8_t payload[MAX_PAYLOAD];
+  // Straight to the writer, so no boundary follows the roll request: fill to
+  // 10 bytes short of the room the closing records keep.
+  uint32_t target = MAX_FILE_BYTES - (uint32_t)CLOSING_BYTES - 10;
+  while (target - r.writer.view(DropCounts{}).fileBytes > 2u * MAX_RECORD_SIZE)
+    r.writer.take(filler, encodeRecord(200, 0, payload, MAX_PAYLOAD, filler), r.now);
+  int remaining = (int)(target - r.writer.view(DropCounts{}).fileBytes);
+  int a = remaining / 2 - RECORD_OVERHEAD;
+  r.writer.take(filler, encodeRecord(200, 0, payload, a, filler), r.now);
+  remaining -= a + RECORD_OVERHEAD;
+  r.writer.take(filler, encodeRecord(200, 0, payload, remaining - RECORD_OVERHEAD, filler), r.now);
+  TEST_ASSERT_EQUAL_UINT32(target, r.writer.view(DropCounts{}).fileBytes);
+  // Two command frames no longer fit: refused and counted.
+  uint8_t f[21] = {0xA5, 0x05, 0x01};
+  uint8_t rec[MAX_BRIDGE_RECORD_SIZE];
+  for (int i = 0; i < 2; i++)
+    r.writer.take(rec, encodeRecord(KIND_SENT_FRAME, 0, f, sizeof(f), rec), r.now);
+  TEST_ASSERT_EQUAL_UINT32(target, r.writer.view(DropCounts{}).fileBytes);
+  r.now += 400;
+  r.writer.finish(r.now);
+  TEST_ASSERT_TRUE(r.writer.state() == State::NoCard);
+  const std::vector<uint8_t> &file = r.card.files["bridge-000001.splog"];
+  TEST_ASSERT_TRUE(file.size() <= MAX_FILE_BYTES);
+  Parsed p = parse(file);
+  TEST_ASSERT_TRUE(p.headerOk && p.clean);
+  size_t n = p.records.size();
+  TEST_ASSERT_TRUE(n >= 3);
+  const Rec &dropped = p.records[n - 2];
+  const Rec &end = p.records[n - 1];
+  TEST_ASSERT_TRUE(dropped.isEvent(EVENT_RECORDS_DROPPED));
+  TEST_ASSERT_EQUAL_UINT32(2, getU32(&dropped.payload[1]));
+  TEST_ASSERT_TRUE(end.isEvent(EVENT_LOG_END));
+  TEST_ASSERT_EQUAL_UINT32(r.now - 3000, dropped.timeMs);
+  TEST_ASSERT_EQUAL_UINT32(r.now - 3000, end.timeMs);
+}
+
 int main()
 {
   UNITY_BEGIN();
@@ -982,5 +1027,6 @@ int main()
   RUN_TEST(test_the_size_limit_splits_at_the_boundary_with_nothing_lost);
   RUN_TEST(test_robot_frames_at_full_rate_for_60_seconds_byte_for_byte);
   RUN_TEST(test_finish_ends_the_file_in_order_before_a_restart);
+  RUN_TEST(test_finish_reports_the_records_refused_at_the_size_limit);
   return UNITY_END();
 }

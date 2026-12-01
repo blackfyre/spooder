@@ -51,8 +51,8 @@ static const session_log::View LOG_STATES[] = {
     logState(session_log::State::NoCard, 0, 0, 0),
     logState(session_log::State::Recording, 13, 64u * 1024u * 1024u, 0), // SD 000013 64.0M
     logState(session_log::State::Recording, 999999, session_log::MAX_FILE_BYTES - 1, 0),
-    logState(session_log::State::Recording, 13, 1024, 25), // SD 000013 DROP 25
-    logState(session_log::State::Recording, 999999, 1024, 100000),
+    logState(session_log::State::Recording, 13, 1024, 25),             // SD 000013 DROP 25
+    logState(session_log::State::Recording, 999999, 1024, UINT32_MAX), // SD DROP 999999999
     logState(session_log::State::Full, 13, 0, 0),
     logState(session_log::State::CardError, 13, 0, 0),
     logState(session_log::State::NamesUsedUp, 999999, 0, 0), // SD NAMES USED

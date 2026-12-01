@@ -68,8 +68,10 @@ constexpr BaseType_t WRITER_CORE = ARDUINO_RUNNING_CORE == 0 ? 1 : 0;
 constexpr uint32_t WRITER_STACK = 6144;
 // How long the writer waits for a message before it runs its timers.
 constexpr uint32_t RECEIVE_WAIT_MS = 50;
-// The longest a restart waits for the file to end: a block write and a sync
-// on a working card, well under one command timeout each.
+// The longest a restart waits for the file to end. A working card needs a
+// block write and a sync; after a stall the drain may write up to eight 4 KiB
+// blocks (the 32 KiB buffer) first, which a slow card may not finish in
+// time: the restart then cuts the file off as a power cut would (design).
 constexpr uint32_t STOP_TIMEOUT_MS = 1500;
 #if SD_CARD_DETECT
 constexpr uint32_t CARD_DETECT_PERIOD_MS = 250;
@@ -484,7 +486,9 @@ static void writerTask(void *)
   {
     if (stopRequested.load())
     {
-      // A restart follows: take what is queued, end the file and stop.
+      // A restart follows: close the producer's gate (no more records are
+      // encoded), take what is queued, end the file and stop.
+      publisher.publishClosed();
       size_t queued;
       while ((queued = xMessageBufferReceive(buffer, message, sizeof(message), 0)) > 0)
         writer->take(message, (int)queued, millis());
