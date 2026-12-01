@@ -598,3 +598,13 @@ The leading candidate (scratch, not built): converter flat on the left (output r
 - give the switch its own small panel in a pocket of the front-right corner face, with a long + run;
 - accept long 12 AWG runs (about 150 mm) through the gap beside the converter, departing from "Short heavy runs";
 - measure the SZBK07's terminal block and pole order (task 2.5): known poles shrink each end's reservation from the full 30 mm span.
+
+#### Layout choices settled (coordinator, 2026-12-01, under the user's freedom to redesign)
+
+The second rerun's open choices are inside the freedom the user gave ("You're free to redesign the electronics mount as necessary"), so they are settled here and the next rerun does not stop for them:
+- **The plan may grow to the keep-clear limit** (corners at r ≤ 78.8, about 145 mm across the flats, keeping the corner faces wide enough for the bumpers); the 132 mm octagon of task 3.1 is not a limit.
+- **The height is free**, and the deck may have more than one level (a shelf, a raised board); the board may rise as far as the routes need, and the cover follows.
+- **Every option the second rerun listed is allowed:** raise the board; stand the servo converter on its long edge, provided task 7.4's cooling check still passes; put the switch in a pocket in a corner face; run 12 AWG longer than "Short heavy runs" asks where no shorter route exists (record the length; that requirement may be relaxed in the spec delta with the reason); the Servo 2040 turned.
+- **Unmeasured terminals** (the SZBK07's span and pole order, EXT's side and pitch) stay nominal and conservative; task 2.5 and the others only tighten them later.
+- **Stop only** when a fixed point of "Freedom to redesign" cannot be met by any layout within the keep-clear region, with the evidence; otherwise pick the layout that meets the spec best, record the choice and why, and build it.
+
