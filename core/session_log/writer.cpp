@@ -282,10 +282,30 @@ void Writer::roll(const Boundary &b, uint32_t nowMs)
   if (!syncFile(nowMs))
     return;
   card_.close();
-  state_ = State::NoCard; // until the next file starts
   dropsBase_ = b.droppedTotal;
   boundaries_++;
   startFile(nowMs, b.startMs);
+}
+
+void Writer::finish(uint32_t nowMs)
+{
+  if (state_ != State::Recording)
+    return;
+  uint32_t d = nowMs - fileStartMs_; // modulo 2^32, as the producer times records
+  uint32_t t = d > 0x7FFFFFFFu ? 0 : d;
+  uint8_t rec[CLOSING_BYTES];
+  int n = 0;
+  if (lost_ > 0)
+    n += encodeRecordsDropped(t, lost_, rec);
+  n += encodeLogEnd(t, rec + n);
+  // The size limit's reserve keeps room for these.
+  if (!append(rec, n, nowMs))
+    return;
+  if (staged_ > 0 && !writeStaged(nowMs))
+    return;
+  if (!syncFile(nowMs))
+    return;
+  endAtOnce(nowMs);
 }
 
 } // namespace session_log

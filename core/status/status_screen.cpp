@@ -517,9 +517,12 @@ static void composeLink(const Inputs &in, LinkBody &l)
   text(l.log, logTone, "%s", log);
 }
 
-// The most drops the log line shows as a number: "SD 000013 DROP 99" fills
-// SETUP_LINE_CHARS; more show as DROP>99.
+// The most drops the log line shows beside the session number: "SD 000013
+// DROP 99" fills SETUP_LINE_CHARS; more show without it ("SD DROP 600"), up
+// to LOG_DROPS_MAX ("SD DROP 999999999" fills the line: 92 days of drops at
+// the design's rate).
 constexpr uint32_t LOG_DROPS_SHOWN = 99;
+constexpr uint32_t LOG_DROPS_MAX = 999999999;
 constexpr uint32_t MIB = 1024u * 1024u;
 // The largest size shown, in tenths of a MiB (a file stays under 64 MiB).
 constexpr uint32_t LOG_TENTHS_SHOWN = 999;
@@ -534,7 +537,7 @@ void logLine(const session_log::View &log, char text[SETUP_LINE_CHARS + 1], Tone
   case session_log::State::Recording:
     if (log.drops > LOG_DROPS_SHOWN)
     {
-      snprintf(text, SIZE, "SD %06u DROP>99", session);
+      snprintf(text, SIZE, "SD DROP %u", (unsigned)(log.drops < LOG_DROPS_MAX ? log.drops : LOG_DROPS_MAX));
       tone = Tone::Warn;
     }
     else if (log.drops > 0)
@@ -565,11 +568,15 @@ void logLine(const session_log::View &log, char text[SETUP_LINE_CHARS + 1], Tone
     snprintf(text, SIZE, "SD NAMES USED");
     tone = Tone::Warn;
     return;
-  default:
+  case session_log::State::NoCard:
     snprintf(text, SIZE, "SD NONE");
     tone = Tone::Muted;
     return;
   }
+  // Not a State (every one is named above): shown as an error, never as no
+  // card.
+  snprintf(text, SIZE, "SD ERROR");
+  tone = Tone::Warn;
 }
 
 void composePage(const Inputs &in, page_button::Page page, View &out)

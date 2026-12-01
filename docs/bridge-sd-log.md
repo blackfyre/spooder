@@ -23,7 +23,7 @@ A file takes about 25 MB an hour (about 126 records a second). It stops at 64 Mi
 | A green dot at the right of every page's header | A file is being written. |
 | `SD NONE`, grey, on the link page | No card (or a card pulled out). |
 | `SD 000013 2.4M`, green | Recording file 13, now 2.4 MiB. |
-| `SD 000013 DROP 25`, amber | Recording file 13, but 25 records were dropped since it started (the card stalled for longer than the bridge can hold, about 4.6 s). `DROP>99` for more than 99. |
+| `SD 000013 DROP 25`, amber | Recording file 13, but 25 records were dropped since it started (the card stalled for longer than the bridge can hold, about 4.6 s). Above 99 the line shows the number alone, without the file's number, for example `SD DROP 612`. |
 | `SD FULL`, amber | The card has no room left: the file holds everything written before, and nothing more is written until the card is replaced. |
 | `SD ERROR`, amber | The card is not FAT16 or FAT32, or a write or the start of a file failed while the card still answers. The bridge does not try again until the card is removed. |
 | `SD NAMES USED`, amber | Session number 999999 is taken on this card. |
@@ -42,6 +42,6 @@ The bridge's console (`mise run monitor-bridge`) names what the log does: `SD lo
    build/desktop/spooder-log bridge-000013.splog
    ```
 
-   It writes CSV files beside the log (or into `-o <dir>`), as for a handheld log: `bridge-000013-telemetry.csv`, `-pose.csv`, `-diagnostics.csv`, `-calibration-report.csv`, `-commands.csv`, `-calibration-set.csv` and `-events.csv`, and the bridge's own `-bridge-link-counts.csv` (`time_s,accepted,rejected`: the bridge decoder's counts since it started), only those with rows. The events file's first row is the bridge log started event, with the boot mode (`wifi_drive` or `setup`) and the time since the bridge's power-up in its `mode` and `uptimeMs` columns. The summary names the bridge as the writer and says whether the file ended cleanly (it reached its size limit) or was cut off (the card was pulled or the power cut, the usual end of a bridge file).
+   It writes CSV files beside the log (or into `-o <dir>`), as for a handheld log: `bridge-000013-telemetry.csv`, `-pose.csv`, `-diagnostics.csv`, `-calibration-report.csv`, `-commands.csv`, `-calibration-set.csv` and `-events.csv`, and the bridge's own `-bridge-link-counts.csv` (`time_s,accepted,rejected`: the bridge decoder's counts since it started), only those with rows. The events file's first row is the bridge log started event, with the boot mode (`wifi_drive` or `setup`) and the time since the bridge's power-up in its `mode` and `uptimeMs` columns. The summary names the bridge as the writer and says whether the file ended cleanly (it reached its size limit, or the bridge restarted on purpose: leaving setup mode, or BOOT held through the logo) or was cut off (the card was pulled or the power cut, the usual end of a bridge file).
 
 The bridge's and the handheld's logs of one session have unrelated clocks; the robot frames' sequence numbers, in both, are what lines them up. [Development](development.md#session-logs) gives the converter's options and output in full.

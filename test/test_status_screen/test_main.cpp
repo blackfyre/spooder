@@ -1550,9 +1550,12 @@ void test_sd_log_records_dropped()
   assertLog(logView(LogState::Recording, 13, TWO_POINT_FOUR_MIB, 25), true, "SD 000013 DROP 25", Tone::Warn);
   assertLog(logView(LogState::Recording, 13, TWO_POINT_FOUR_MIB, 1), true, "SD 000013 DROP 1", Tone::Warn);
   assertLog(logView(LogState::Recording, 13, TWO_POINT_FOUR_MIB, 99), true, "SD 000013 DROP 99", Tone::Warn);
-  // More than the line holds as a number.
-  assertLog(logView(LogState::Recording, 13, TWO_POINT_FOUR_MIB, 100), true, "SD 000013 DROP>99", Tone::Warn);
-  assertLog(logView(LogState::Recording, 13, TWO_POINT_FOUR_MIB, UINT32_MAX), true, "SD 000013 DROP>99", Tone::Warn);
+  // More than fit beside the session number: the number alone, every digit
+  // up to the line's 999999999.
+  assertLog(logView(LogState::Recording, 13, TWO_POINT_FOUR_MIB, 100), true, "SD DROP 100", Tone::Warn);
+  assertLog(logView(LogState::Recording, 13, TWO_POINT_FOUR_MIB, 612), true, "SD DROP 612", Tone::Warn);
+  assertLog(logView(LogState::Recording, 999999, TWO_POINT_FOUR_MIB, 999999999), true, "SD DROP 999999999", Tone::Warn);
+  assertLog(logView(LogState::Recording, 13, TWO_POINT_FOUR_MIB, UINT32_MAX), true, "SD DROP 999999999", Tone::Warn);
   assertStripUnchanged(healthy(), logView(LogState::Recording, 13, TWO_POINT_FOUR_MIB, 25));
 }
 

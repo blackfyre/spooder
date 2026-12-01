@@ -867,6 +867,97 @@ void test_the_size_limit_splits_at_the_boundary_with_nothing_lost()
   TEST_ASSERT_EQUAL_UINT32(accepted[accepted.size() - 201], tags2.front());
 }
 
+// Robot frames at full rate (spec: bridge-sd-log "Robot frames at full
+// rate"): 60 s of telemetry, pose and diagnostics sized frames, about 75 a
+// second, beside a command frame every 20 ms; every robot frame is in the
+// file once, in order, byte for byte, timed when it was offered.
+void test_robot_frames_at_full_rate_for_60_seconds_byte_for_byte()
+{
+  Rig r;
+  r.step(); // the file opens at 0
+  const int sizes[] = {62, 41, protocol::MAX_FRAME_SIZE};
+  std::vector<std::vector<uint8_t>> offered;
+  std::vector<uint32_t> offeredAt;
+  uint32_t seed = 12345;
+  for (int period = 0; period < 3000; period++)
+  {
+    int count = period % 2 == 0 ? 1 : 2; // 75 a second
+    for (int k = 0; k < count; k++)
+    {
+      std::vector<uint8_t> f((size_t)sizes[offered.size() % 3]);
+      for (uint8_t &b : f)
+      {
+        seed = seed * 1103515245u + 12345u;
+        b = (uint8_t)(seed >> 16);
+      }
+      TEST_ASSERT_TRUE(r.producer.offerFrame(KIND_ROBOT_FRAME, f.data(), (int)f.size(), r.now));
+      offered.push_back(f);
+      offeredAt.push_back(r.now);
+    }
+    TEST_ASSERT_TRUE(offerTagged(r, (uint32_t)period));
+    r.step();
+  }
+  r.runFor(2100); // written and synced
+  TEST_ASSERT_EQUAL_UINT32(0, r.producer.droppedTotal());
+  Parsed p = parse(r.card.files["bridge-000001.splog"]);
+  TEST_ASSERT_TRUE(p.headerOk && p.clean);
+  size_t next = 0;
+  for (const Rec &rec : p.records)
+  {
+    TEST_ASSERT_FALSE(rec.isEvent(EVENT_RECORDS_DROPPED));
+    if (rec.kind != KIND_ROBOT_FRAME)
+      continue;
+    TEST_ASSERT_TRUE(next < offered.size());
+    TEST_ASSERT_TRUE_MESSAGE(rec.payload == offered[next], "a robot frame differs from the one offered");
+    TEST_ASSERT_EQUAL_UINT32(offeredAt[next], rec.timeMs);
+    next++;
+  }
+  TEST_ASSERT_EQUAL_UINT32(4500, (uint32_t)next);
+  TEST_ASSERT_EQUAL_UINT32((uint32_t)offered.size(), (uint32_t)next);
+}
+
+// Before a deliberate restart: what was queued goes in, then the log end,
+// written, synced, closed and unmounted; nothing without an open file.
+void test_finish_ends_the_file_in_order_before_a_restart()
+{
+  Rig r;
+  r.now = 5000;
+  r.step(); // the file opens at 5000
+  for (uint32_t i = 0; i < 10; i++)
+  {
+    TEST_ASSERT_TRUE(offerTagged(r, i));
+    r.step();
+  }
+  TEST_ASSERT_TRUE(offerTagged(r, 10)); // still queued
+  r.drain();
+  int syncs = r.card.syncs;
+  r.writer.finish(r.now);
+  TEST_ASSERT_TRUE(r.writer.state() == State::NoCard);
+  TEST_ASSERT_FALSE(r.card.open);
+  TEST_ASSERT_FALSE(r.card.mounted);
+  TEST_ASSERT_TRUE(r.card.syncs > syncs);
+  TEST_ASSERT_FALSE(r.shared.pub.open);
+  Parsed p = parse(r.card.files["bridge-000001.splog"]);
+  TEST_ASSERT_TRUE(p.headerOk && p.clean);
+  TEST_ASSERT_EQUAL_INT(1 + 11 + 1, (int)p.records.size());
+  for (uint32_t i = 0; i < 11; i++)
+    TEST_ASSERT_EQUAL_UINT32(i, tagOf(p.records[1 + i]));
+  const Rec &end = p.records.back();
+  TEST_ASSERT_TRUE(end.isEvent(EVENT_LOG_END));
+  TEST_ASSERT_EQUAL_UINT32(r.now - 5000, end.timeMs);
+  // Without an open file it does nothing.
+  int mounts = r.card.mounts, writes = r.card.writes;
+  r.writer.finish(r.now);
+  TEST_ASSERT_EQUAL_INT(mounts, r.card.mounts);
+  TEST_ASSERT_EQUAL_INT(writes, r.card.writes);
+  Rig empty;
+  empty.card.mountResult = MountResult::NoCard;
+  empty.step();
+  empty.writer.finish(empty.now);
+  TEST_ASSERT_EQUAL_INT(0, empty.card.writes);
+  TEST_ASSERT_TRUE(empty.writer.state() == State::NoCard);
+}
+
 int main()
 {
   UNITY_BEGIN();
@@ -889,5 +980,7 @@ int main()
   RUN_TEST(test_card_detect_disabled_inserted_card_starts_at_the_next_probe);
   RUN_TEST(test_the_view_shows_the_producers_drops_while_recording);
   RUN_TEST(test_the_size_limit_splits_at_the_boundary_with_nothing_lost);
+  RUN_TEST(test_robot_frames_at_full_rate_for_60_seconds_byte_for_byte);
+  RUN_TEST(test_finish_ends_the_file_in_order_before_a_restart);
   return UNITY_END();
 }

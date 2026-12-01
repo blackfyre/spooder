@@ -7,10 +7,12 @@
 #include <sdmmc_cmd.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <atomic>
 #include "diskio_sdmmc.h"
 #include "ff.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/message_buffer.h"
+#include "freertos/semphr.h"
 #include "freertos/task.h"
 
 #include "identity/build_identity.h"
@@ -66,6 +68,9 @@ constexpr BaseType_t WRITER_CORE = ARDUINO_RUNNING_CORE == 0 ? 1 : 0;
 constexpr uint32_t WRITER_STACK = 6144;
 // How long the writer waits for a message before it runs its timers.
 constexpr uint32_t RECEIVE_WAIT_MS = 50;
+// The longest a restart waits for the file to end: a block write and a sync
+// on a working card, well under one command timeout each.
+constexpr uint32_t STOP_TIMEOUT_MS = 1500;
 #if SD_CARD_DETECT
 constexpr uint32_t CARD_DETECT_PERIOD_MS = 250;
 constexpr uint32_t CARD_DETECT_LOCK_TIMEOUT_MS = 20;
@@ -89,6 +94,11 @@ static View shownView = {State::NoCard, 0, 0, 0};
 
 static MessageBufferHandle_t buffer; // set once by start()
 static StaticMessageBuffer_t bufferControl;
+
+// stop()'s request to the writer task, and the task's answer.
+static std::atomic<bool> stopRequested{false};
+static SemaphoreHandle_t stopped; // set once by start()
+static StaticSemaphore_t stoppedControl;
 
 static void publishView();
 
@@ -274,8 +284,8 @@ public:
   // removed, or removed and inserted again, does not answer the status.
   bool answers() override
   {
-    if (card_ != nullptr)
-      return sdmmc_get_status(card_) == ESP_OK;
+    // Only called unmounted (after unmount(), or in a state with no card
+    // mounted), so the host is started just for it.
     sdmmc_host_t host = hostConfig();
     sdmmc_slot_config_t slot = slotConfig();
     if (sdmmc_host_init() != ESP_OK)
@@ -472,6 +482,18 @@ static void writerTask(void *)
   State shownState = State::NoCard;
   for (;;)
   {
+    if (stopRequested.load())
+    {
+      // A restart follows: take what is queued, end the file and stop.
+      size_t queued;
+      while ((queued = xMessageBufferReceive(buffer, message, sizeof(message), 0)) > 0)
+        writer->take(message, (int)queued, millis());
+      writer->finish(millis());
+      publishView();
+      printf("SD log: stopped for a restart\n");
+      xSemaphoreGive(stopped);
+      vTaskSuspend(nullptr);
+    }
     size_t n = xMessageBufferReceive(buffer, message, sizeof(message), pdMS_TO_TICKS(RECEIVE_WAIT_MS));
     uint32_t now = millis();
     if (n > 0)
@@ -523,6 +545,7 @@ void start(drive_mode::Mode mode)
   }
   // FreeRTOS wants one byte more storage than the buffer's size.
   buffer = xMessageBufferCreateStatic(MESSAGE_BUFFER_BYTES, storage, &bufferControl);
+  stopped = xSemaphoreCreateBinaryStatic(&stoppedControl);
   Config config = {bootModeOf(mode), build_identity::ID, staging};
   writer = new Writer(card, publisher, config);
 #if SD_CARD_DETECT
@@ -552,9 +575,13 @@ View view()
   return v;
 }
 
-bool recording()
+void stop()
 {
-  return view().state == State::Recording;
+  if (writer == nullptr)
+    return;
+  stopRequested.store(true);
+  if (xSemaphoreTake(stopped, pdMS_TO_TICKS(STOP_TIMEOUT_MS)) != pdTRUE)
+    printf("SD log: the file did not end within %u ms\n", (unsigned)STOP_TIMEOUT_MS);
 }
 
 } // namespace sd_log

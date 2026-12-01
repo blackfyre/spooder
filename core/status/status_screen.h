@@ -205,7 +205,7 @@ constexpr int SETUP_TEXT_WIDTH_PX = 242; // left of the 222 px QR code
  * link page and the setup screen, at most SETUP_LINE_CHARS characters:
  * SD NONE (muted) with no card; SD <session> <size in MiB> (good) while
  * recording; SD <session> DROP <n> (warning) while recording with records
- * dropped, DROP>99 above 99; SD FULL, SD ERROR, SD NAMES USED (warning).
+ * dropped, SD DROP <n> above 99 (no room for the session); SD FULL, SD ERROR, SD NAMES USED (warning).
  */
 void logLine(const session_log::View &log, char text[SETUP_LINE_CHARS + 1], Tone &tone);
 

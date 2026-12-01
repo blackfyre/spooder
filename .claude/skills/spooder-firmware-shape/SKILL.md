@@ -155,7 +155,7 @@ WiFi drive is the bridge's only drive mode (`wifi_drive_start`, `main/wifi_drive
 
 Setup mode is a boot path of its own.
 
-- **Entry:** GPIO0 held 1 s while the logo is shown (`setup_entry::update`, in the `wifi-drive` task; the logo stays up while the button is down). `setup_mode::restartIntoSetup()` writes `setup_entry::MAGIC` to an `RTC_NOINIT_ATTR` variable and calls `esp_restart()`.
+- **Entry:** GPIO0 held 1 s while the logo is shown (`setup_entry::update`, in the `wifi-drive` task; the logo stays up while the button is down). `setup_mode::restartIntoSetup()` writes `setup_entry::MAGIC` to an `RTC_NOINIT_ATTR` variable, ends the SD log's file in order (`sd_log::stop()`, at most 1.5 s) and calls `esp_restart()`; leaving setup mode does the same.
 - **Boot:** `app_main` calls `setup_mode_requested()` first. Only the magic **and** `ESP_RST_SW` start setup mode, and the magic is cleared either way, so a power-up or reset always starts WiFi drive. `setup_mode_start()` calls `initArduino()` and starts the link, the board bring-up, the access point, the DNS and HTTP servers and the setup task.
 - **Leaving:** the portal's Exit or RST; both restart into WiFi drive.
 

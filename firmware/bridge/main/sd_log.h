@@ -74,10 +74,16 @@ void offerCounts(uint32_t accepted, uint32_t rejected, uint32_t nowMs);
  */
 session_log::View view();
 
+// --- the restarts' side ---------------------------------------------------------
+
 /**
- * @brief A file is open and records are being written.
+ * @brief Before a deliberate restart (leaving setup mode, BOOT held through
+ * the logo): the writer task takes what is queued, ends the open file in
+ * order (log end, sync, close, unmount) and stops. Waits at most
+ * STOP_TIMEOUT_MS, so a stalled card cannot hold the restart; returns at
+ * once before start(). Not for the link task.
  */
-bool recording();
+void stop();
 
 } // namespace sd_log
 

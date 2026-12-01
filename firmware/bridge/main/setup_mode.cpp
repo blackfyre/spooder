@@ -59,6 +59,7 @@ namespace setup_mode
 void restartIntoSetup()
 {
   rtcMagic = setup_entry::MAGIC;
+  sd_log::stop(); // the open file ends in order
   esp_restart();
 }
 
@@ -356,7 +357,8 @@ static void setupTask(void *)
     if (exitRequested && (int32_t)(now - exitAtMs) >= 0)
     {
       printf("setup mode: exit, restarting into WiFi drive\n");
-      esp_restart(); // the RTC magic is clear: WiFi drive
+      sd_log::stop(); // the open file ends in order
+      esp_restart();  // the RTC magic is clear: WiFi drive
     }
     vTaskDelay(pdMS_TO_TICKS(TASK_PERIOD_MS));
   }

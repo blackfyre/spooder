@@ -143,6 +143,15 @@ public:
    */
   void take(const uint8_t *message, int length, uint32_t nowMs);
 
+  /**
+   * @brief Ends the open file in order before a deliberate restart, at
+   * @p nowMs: the records dropped at the size limit (if any) and the log
+   * end, then written, synced, closed and unmounted (NoCard). Does nothing
+   * unless Recording. The caller takes every queued message first and polls
+   * no more afterwards (a later poll would probe the card again).
+   */
+  void finish(uint32_t nowMs);
+
   State state() const { return state_; }
   /**
    * @brief The screen's view; @p drops is the producer's dropCounts(), which
