@@ -157,6 +157,17 @@ private:
   uint32_t lastMs_ = 0;
 };
 
+/**
+ * @brief For the bridge's test-only SD_LOG_CORRUPT_TEST build: copies the
+ * accepted link frame @p frame (@p length bytes, 1..protocol::MAX_FRAME_SIZE)
+ * into @p out with its CRC's last byte inverted, for injection into the
+ * link's decoder, which must then reject it exactly once.
+ * @return false (nothing to inject) when the copy holds a start marker after
+ * its first byte: the decoder resumes its search there and could count it as
+ * a second rejected candidate
+ */
+bool corruptedCopy(const uint8_t *frame, int length, uint8_t *out);
+
 } // namespace session_log
 
 #endif // SESSION_LOG_PRODUCER_H

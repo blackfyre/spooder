@@ -74,3 +74,11 @@ CONFIG_LWIP_TCPIP_TASK_AFFINITY_CPU0=y
 # backlog empties every window and no datagram is read more than one window
 # late (core/wifi_drive/handheld_controller).
 CONFIG_LWIP_UDP_RECVMBOX_SIZE=6
+
+#
+# FAT (the SD log, bridge-sd-log design D8)
+#
+# Long names for Spooder/logs/bridge-NNNNNN.splog, as the handheld names its
+# own logs; the name buffer on the heap, not the writer task's stack.
+CONFIG_FATFS_LFN_HEAP=y
+CONFIG_FATFS_MAX_LFN=255

@@ -466,6 +466,53 @@ void test_a_bad_crc_frame_through_the_real_decoder_is_not_recorded()
   TEST_ASSERT_EQUAL_UINT32(1, getU32(sink.sent[3].payload() + 4)); // one higher
 }
 
+// The board's SD_LOG_CORRUPT_TEST injects only copies the decoder rejects
+// exactly once, leaving no partial candidate behind.
+void test_a_corrupted_copy_is_rejected_once_or_not_offered()
+{
+  static golden_frames::Set golden;
+  TEST_ASSERT_TRUE(golden_frames::load(__FILE__, golden));
+  int injected = 0;
+  for (int i = 0; i < golden.count; i++)
+  {
+    const golden_frames::Frame &g = golden.frames[i];
+    uint8_t bad[protocol::MAX_FRAME_SIZE];
+    bool ok = corruptedCopy(g.bytes, g.length, bad);
+    bool marker = false;
+    uint8_t copy[protocol::MAX_FRAME_SIZE];
+    memcpy(copy, g.bytes, g.length);
+    copy[g.length - 1] ^= 0xFF;
+    for (int k = 1; k < g.length; k++)
+      marker = marker || copy[k] == protocol::START;
+    TEST_ASSERT_EQUAL(!marker, ok);
+    if (!ok)
+      continue;
+    TEST_ASSERT_EQUAL_MEMORY(copy, bad, g.length);
+    protocol::Decoder d;
+    protocol::Frame f;
+    for (int k = 0; k < g.length; k++)
+    {
+      d.push(bad[k]);
+      while (d.next(f))
+        TEST_FAIL_MESSAGE("a corrupted copy was accepted");
+    }
+    TEST_ASSERT_EQUAL_UINT32(1, d.discardedFrames());
+    TEST_ASSERT_EQUAL_INT(0, d.pending());
+    injected++;
+  }
+  TEST_ASSERT_TRUE(injected > 0);
+
+  // A start marker in the payload: not offered.
+  const golden_frames::Frame &g = golden.frames[0];
+  TEST_ASSERT_TRUE(g.length > protocol::HEADER_SIZE + protocol::CRC_SIZE);
+  uint8_t withMarker[protocol::MAX_FRAME_SIZE];
+  memcpy(withMarker, g.bytes, g.length);
+  withMarker[protocol::HEADER_SIZE] = protocol::START;
+  uint8_t out[protocol::MAX_FRAME_SIZE];
+  TEST_ASSERT_FALSE(corruptedCopy(withMarker, g.length, out));
+  TEST_ASSERT_FALSE(corruptedCopy(g.bytes, 0, out));
+}
+
 int main()
 {
   UNITY_BEGIN();
@@ -485,5 +532,6 @@ int main()
   RUN_TEST(test_sampler_writes_a_change_at_the_first_offer_a_second_on);
   RUN_TEST(test_sampler_restarts_its_baseline_in_a_new_file);
   RUN_TEST(test_a_bad_crc_frame_through_the_real_decoder_is_not_recorded);
+  RUN_TEST(test_a_corrupted_copy_is_rejected_once_or_not_offered);
   return UNITY_END();
 }

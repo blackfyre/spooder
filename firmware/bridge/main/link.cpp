@@ -5,17 +5,14 @@
 #include <stdlib.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "sd_log.h"
+#include "session_log/producer.h"
 #include "setup/portal_controller.h"
 #include "wifi_drive/relay_queue.h"
 
 namespace robot_link
 {
 
-// J8 on the Waveshare board (Waveshare's pinout image numbers them 16 and
-// 18): free apart from the unfitted camera connector, and not UART0's
-// GPIO43/44, which carry the ROM boot log.
-constexpr int TX_PIN = 17;
-constexpr int RX_PIN = 18;
 constexpr uint32_t BAUD = 115200;
 // The robot sends whole frames back to back, so a gap this long in received
 // bytes never falls inside a frame: an incomplete candidate is a false start.
@@ -23,6 +20,22 @@ constexpr uint32_t RX_IDLE_MS = 10;
 // More than one command period of bytes at full line rate (about 230 bytes
 // per 20 ms), with room for a late link task.
 constexpr int RX_BUFFER_SIZE = 1024;
+
+// Test-only build setting (bridge-sd-log, design: Assumptions recorded after
+// review): every CORRUPT_TEST_PERIOD_MS, at a poll where the decoder holds no
+// partial frame, push a copy of the last suitable accepted frame with one CRC
+// byte inverted (session_log::corruptedCopy) into the decoder before draining
+// the UART, so the SD log's rejected count must rise by one and no frame may
+// be logged twice.
+#ifndef SD_LOG_CORRUPT_TEST
+#define SD_LOG_CORRUPT_TEST 0
+#endif
+#if SD_LOG_CORRUPT_TEST
+constexpr uint32_t CORRUPT_TEST_PERIOD_MS = 10000;
+static uint8_t corrupted[protocol::MAX_FRAME_SIZE];
+static int corruptedLength;
+static uint32_t lastInjectionMs;
+#endif
 
 static portMUX_TYPE lock = portMUX_INITIALIZER_UNLOCKED;
 // Shared with the boot path's tasks, guarded by lock.
@@ -138,6 +151,9 @@ static void sendCommand(uint8_t seq)
   }
   haveLastSend = true;
   lastSend = sentAt;
+  // The bytes just written, to the SD log (never waits; nothing while no
+  // file is open).
+  sd_log::offerSent(frame, n, millis());
 }
 
 // Setup mode: at most one calibration set per period, after the command.
@@ -152,6 +168,7 @@ static void sendCalibration(uint8_t seq, uint32_t now)
   uint8_t frame[protocol::MAX_FRAME_SIZE];
   int n = protocol::encodeCalibrationSet(set, seq, frame);
   Serial1.write(frame, n);
+  sd_log::offerSent(frame, n, millis());
 }
 
 // Hands every complete frame in the decoder to the other tasks' side of the lock.
@@ -160,6 +177,19 @@ static void takeFrames(uint32_t now)
   protocol::Frame f;
   while (decoder.next(f))
   {
+    // Every accepted frame, with the poll's time, to the SD log (never
+    // waits; outside the lock).
+    sd_log::offerReceived(decoder.frameBytes(), decoder.frameLength(), now);
+#if SD_LOG_CORRUPT_TEST
+    // Only a copy the decoder rejects exactly once (no start marker inside).
+    uint8_t copy[protocol::MAX_FRAME_SIZE];
+    if (session_log::corruptedCopy(decoder.frameBytes(), decoder.frameLength(), copy))
+    {
+      for (int i = 0; i < decoder.frameLength(); i++)
+        corrupted[i] = copy[i];
+      corruptedLength = decoder.frameLength();
+    }
+#endif
     if (relays())
     {
       // Every valid frame, byte for byte, while a session is live. A full
@@ -211,6 +241,21 @@ static void receive()
     relay_queue::beginPoll(relay, handheld, millis());
     portEXIT_CRITICAL(&lock);
   }
+#if SD_LOG_CORRUPT_TEST
+  if (corruptedLength > 0 && decoder.pending() == 0 && now - lastInjectionMs >= CORRUPT_TEST_PERIOD_MS)
+  {
+    lastInjectionMs = now;
+    int n = corruptedLength; // takeFrames below may replace the copy
+    uint8_t bad[protocol::MAX_FRAME_SIZE];
+    for (int i = 0; i < n; i++)
+      bad[i] = corrupted[i];
+    for (int i = 0; i < n; i++)
+    {
+      decoder.push(bad[i]);
+      takeFrames(now);
+    }
+  }
+#endif
   int avail = Serial1.available();
   bool idle = protocol::update(rxGap, avail > 0, now, RX_IDLE_MS);
   // Decode after every byte: the decoder holds one frame at most, and a poll
@@ -232,6 +277,8 @@ static void receive()
   validFrames = decoder.validFrames();
   discardedFrames = decoder.discardedFrames();
   portEXIT_CRITICAL(&lock);
+  // At every poll; the sampler records them on change, at most once a second.
+  sd_log::offerCounts(decoder.validFrames(), decoder.discardedFrames(), now);
 }
 
 static void linkTask(void *)

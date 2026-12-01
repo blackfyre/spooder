@@ -15,6 +15,7 @@
 #include "display.h"
 #include "identity/build_identity.h"
 #include "link.h"
+#include "sd_log.h"
 #include "setup/access_point.h"
 #include "setup/setup_entry.h"
 #include "setup_mode.h"
@@ -232,6 +233,7 @@ void wifi_drive_start(void)
   robot_link::start(drive_mode::Mode::Wifi); // command frames from here on
   printf("%s\n", robot_link::PINS_TEXT);
   board_power::start();
+  sd_log::start(drive_mode::Mode::Wifi); // after the bring-up: card detect reads the expander
 
   display::setup(build_identity::ID); // logo first
   pinMode(SETUP_BUTTON_PIN, INPUT_PULLUP);

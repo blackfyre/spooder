@@ -37,6 +37,12 @@
 namespace robot_link
 {
 
+// J8 on the Waveshare board (Waveshare's pinout image numbers them 16 and
+// 18): free apart from the unfitted camera connector, and not UART0's
+// GPIO43/44, which carry the ROM boot log. Other pin owners (the SD log)
+// check against these.
+constexpr int TX_PIN = 17;
+constexpr int RX_PIN = 18;
 constexpr uint32_t COMMAND_PERIOD_MS = 20;
 constexpr uint32_t TELEMETRY_TIMEOUT_MS = 1000;
 // The start-up log's line for the link (console and screen).

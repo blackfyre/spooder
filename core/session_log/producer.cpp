@@ -140,4 +140,17 @@ bool CountSampler::offer(Producer &p, uint32_t accepted, uint32_t rejected, uint
   return true;
 }
 
+bool corruptedCopy(const uint8_t *frame, int length, uint8_t *out)
+{
+  if (length < 1 || length > protocol::MAX_FRAME_SIZE)
+    return false;
+  for (int i = 0; i < length; i++)
+    out[i] = frame[i];
+  out[length - 1] ^= 0xFF;
+  for (int i = 1; i < length; i++)
+    if (out[i] == protocol::START)
+      return false;
+  return true;
+}
+
 } // namespace session_log

@@ -18,6 +18,7 @@ idf_component_register(
     "display.cpp"
     "screen_draw.cpp"
     "link.cpp"
+    "sd_log.cpp"
     "setup_mode.cpp"
     "wifi_drive.cpp"
     "${SPOODER_BUILD_IDENTITY_SOURCE}"
@@ -45,7 +46,7 @@ idf_component_register(
     "${SPOODER_CORE}/wifi_drive/handheld_controller.cpp"
     "${SPOODER_CORE}/wifi_drive/relay_queue.cpp"
   INCLUDE_DIRS "." "${SPOODER_CORE}"
-  REQUIRES arduino-esp32 LovyanGFX bootloader_support esp_driver_i2c esp_driver_gpio
+  REQUIRES arduino-esp32 LovyanGFX bootloader_support esp_driver_i2c esp_driver_gpio esp_driver_sdmmc sdmmc fatfs
 )
 
 # Warnings are errors in Spooder's own sources: this component's files, the
