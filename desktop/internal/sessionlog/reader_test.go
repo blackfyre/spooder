@@ -171,6 +171,39 @@ func TestSkippedRecordsCounted(t *testing.T) {
 	}
 }
 
+// A bridge link counts record of 7 bytes and a bridge log started event
+// that stops before its time since power-up are skipped and counted; the
+// whole ones around them are read (spec: Short bridge payloads).
+func TestShortBridgePayloads(t *testing.T) {
+	h := testHeader()
+	h.Writer = WriterBridge
+	counts := EncodeBridgeLinkCounts(BridgeLinkCounts{Accepted: 1042, Rejected: 3})
+	started, err := EncodeEvent(Event{Code: EventBridgeLogStarted, Mode: BootSetup, UptimeMs: 70000})
+	mustNoErr(t, err)
+	var buf bytes.Buffer
+	w := mustWriter(t, &buf, h)
+	mustNoErr(t,
+		w.Record(KindEvent, 0, started),
+		w.Record(KindBridgeLinkCounts, 1, counts[:BridgeLinkCountsPayloadSize-1]),
+		w.Record(KindEvent, 2, started[:5]),
+		w.Record(KindBridgeLinkCounts, 3, counts),
+		w.Event(4, Event{Code: EventLogEnd}),
+	)
+	r, err := NewReader(bytes.NewReader(buf.Bytes()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	recs := readAll(t, r)
+	if len(recs) != 3 || recs[0].Event != (Event{Code: EventBridgeLogStarted, Mode: BootSetup, UptimeMs: 70000}) ||
+		recs[1].TimeMs != 3 || recs[1].BridgeLinkCounts != (BridgeLinkCounts{Accepted: 1042, Rejected: 3}) {
+		t.Fatalf("records %+v", recs)
+	}
+	want := Counts{BridgeLinkCounts: 1, Events: 2, ShortPayloads: 2}
+	if r.Counts() != want || r.Counts().Skipped() != 2 || r.End() != EndClean {
+		t.Errorf("counts %+v (%d skipped), %s; want %+v, ended cleanly", r.Counts(), r.Counts().Skipped(), r.End(), want)
+	}
+}
+
 // Bytes appended to a known payload are ignored.
 func TestAppendedBytesIgnored(t *testing.T) {
 	var buf bytes.Buffer

@@ -153,6 +153,10 @@ func read(r io.Reader) (*conversion, error) {
 			c.add(frameSuffix(rec.Kind, rec.Frame.Type), append([]string{"time_s"}, names...), append([]string{t}, values...))
 		case sessionlog.KindQuality:
 			c.add("quality", qualityHeader, append([]string{t}, qualityRow(rec.Quality)...))
+		case sessionlog.KindBridgeLinkCounts:
+			n := rec.BridgeLinkCounts
+			c.add("bridge-link-counts", bridgeLinkCountsHeader, []string{t,
+				strconv.FormatUint(uint64(n.Accepted), 10), strconv.FormatUint(uint64(n.Rejected), 10)})
 		case sessionlog.KindEvent:
 			c.add("events", eventHeader, append([]string{t}, eventRow(rec.Event)...))
 		}
@@ -221,13 +225,15 @@ func qualityRow(q sessionlog.Quality) []string {
 		signal, off}
 }
 
-var eventHeader = []string{"time_s", "event", "action", "outcome", "wallClockMs", "gesture", "count", "waitedMs"}
+var bridgeLinkCountsHeader = []string{"time_s", "accepted", "rejected"}
+
+var eventHeader = []string{"time_s", "event", "action", "outcome", "wallClockMs", "gesture", "count", "waitedMs", "mode", "uptimeMs"}
 
 // eventRow is an event record's columns, named as the session log fixtures
 // name them; only the detail of the event's code is filled in, and a resumed
 // event's wallClockMs is empty when the wall clock was not known (0).
 func eventRow(e sessionlog.Event) []string {
-	row := []string{e.Code.String(), "", "", "", "", "", ""}
+	row := []string{e.Code.String(), "", "", "", "", "", "", "", ""}
 	switch e.Code {
 	case sessionlog.EventLeaveStarted:
 		row[1] = e.Action.String()
@@ -243,6 +249,8 @@ func eventRow(e sessionlog.Event) []string {
 		row[5] = strconv.FormatUint(uint64(e.Count), 10)
 	case sessionlog.EventSyncTimedOut:
 		row[6] = strconv.Itoa(int(e.WaitedMs))
+	case sessionlog.EventBridgeLogStarted:
+		row[7], row[8] = e.Mode.String(), strconv.FormatUint(uint64(e.UptimeMs), 10)
 	}
 	return row
 }
@@ -311,8 +319,8 @@ func summarise(w io.Writer, path string, c *conversion, files []string) {
 	}
 	fmt.Fprintf(w, "  duration:   %s s\n", seconds(c.maxTime))
 	n := c.counts
-	fmt.Fprintf(w, "  records:    %d robot frames, %d sent frames, %d quality, %d events\n",
-		n.RobotFrames, n.SentFrames, n.Qualities, n.Events)
+	fmt.Fprintf(w, "  records:    %d robot frames, %d sent frames, %d quality, %d events, %d bridge link counts\n",
+		n.RobotFrames, n.SentFrames, n.Qualities, n.Events, n.BridgeLinkCounts)
 	fmt.Fprintf(w, "  skipped:    %d (unknown kind %d, unknown event %d, short payload %d, invalid frame %d)\n",
 		n.Skipped(), n.UnknownKinds, n.UnknownEvents, n.ShortPayloads, n.InvalidFrames)
 	switch c.end {

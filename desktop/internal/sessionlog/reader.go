@@ -105,15 +105,17 @@ type Record struct {
 	TimeMs uint32
 	// Robot and sent frames: the frame's bytes (owned by the record) and
 	// its decoding.
-	Raw     []byte
-	Frame   protocol.Frame
-	Quality Quality
-	Event   Event
+	Raw              []byte
+	Frame            protocol.Frame
+	Quality          Quality
+	BridgeLinkCounts BridgeLinkCounts
+	Event            Event
 }
 
 // Counts are the records a reader has read, by kind, and those it skipped.
 type Counts struct {
 	RobotFrames, SentFrames, Qualities, Events int
+	BridgeLinkCounts                           int
 	UnknownKinds                               int // records of a kind the reader does not know
 	UnknownEvents                              int // events of a code the reader does not know
 	ShortPayloads                              int // known payloads shorter than their layout
@@ -319,6 +321,14 @@ func (r *Reader) decode(rec *Record, p []byte) bool {
 		rec.Quality = decodeQuality(p)
 		r.counts.Qualities++
 		return true
+	case KindBridgeLinkCounts:
+		if len(p) < BridgeLinkCountsPayloadSize {
+			r.counts.ShortPayloads++
+			return false
+		}
+		rec.BridgeLinkCounts = BridgeLinkCounts{Accepted: le.Uint32(p[0:]), Rejected: le.Uint32(p[4:])}
+		r.counts.BridgeLinkCounts++
+		return true
 	case KindEvent:
 		if len(p) < 1 {
 			r.counts.ShortPayloads++
@@ -394,6 +404,8 @@ func decodeEvent(code EventCode, p []byte) Event {
 		e.Count = le.Uint32(p[1:])
 	case EventSyncTimedOut:
 		e.WaitedMs = le.Uint16(p[1:])
+	case EventBridgeLogStarted:
+		e.Mode, e.UptimeMs = BootMode(p[1]), le.Uint32(p[2:])
 	}
 	return e
 }

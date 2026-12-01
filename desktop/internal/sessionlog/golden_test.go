@@ -15,13 +15,14 @@ import (
 	"github.com/blackfyre/spooder/desktop/internal/protocol"
 )
 
-// The fixtures, test/golden/session_log_common.txt and
-// session_log_handheld.txt, are written by hand (test/CLAUDE.md).
-// SPOODER_SESSION_LOG_GOLDEN_DIR names a directory with other copies of
-// both, as the other fixtures' variables do.
+// The fixtures, test/golden/session_log_common.txt,
+// session_log_handheld.txt and session_log_bridge.txt, are written by hand
+// (test/CLAUDE.md). SPOODER_SESSION_LOG_GOLDEN_DIR names a directory with
+// other copies of them, as the other fixtures' variables do.
 const (
 	commonFixture   = "session_log_common.txt"
 	handheldFixture = "session_log_handheld.txt"
+	bridgeFixture   = "session_log_bridge.txt"
 )
 
 func goldenDir() string {
@@ -229,6 +230,12 @@ func eventOf(it item) Event {
 	if it.has("waitedMs") {
 		e.WaitedMs = uint16(it.num("waitedMs"))
 	}
+	if it.has("mode") {
+		e.Mode = byName[BootMode](it.get("mode"), 2)
+	}
+	if it.has("uptimeMs") {
+		e.UptimeMs = uint32(it.num("uptimeMs"))
+	}
 	return e
 }
 
@@ -301,6 +308,43 @@ func checkHandheldWriter(items []item, vectors map[string]vector) []string {
 		}
 	}
 	return bad
+}
+
+// checkBridgeWriter encodes the bridge fixture's log item by item with one
+// writer and returns each item whose bytes differ.
+func checkBridgeWriter(items []item, vectors map[string]vector) []string {
+	if len(items) == 0 || items[0].tag != "header" {
+		return []string{"the bridge fixture does not start with its header"}
+	}
+	var buf bytes.Buffer
+	w, err := NewWriter(&buf, headerOf(items[0]))
+	if err != nil {
+		return []string{"header: " + err.Error()}
+	}
+	var bad []string
+	if !bytes.Equal(buf.Bytes(), items[0].data) {
+		bad = append(bad, fmt.Sprintf("%s:\n got %x\nwant %x", items[0].name, buf.Bytes(), items[0].data))
+	}
+	for _, it := range items[1:] {
+		before := buf.Len()
+		if it.get("kind") == "bridge_link_counts" {
+			err = w.Record(KindBridgeLinkCounts, uint32(it.num("timeMs")), EncodeBridgeLinkCounts(bridgeLinkCountsOf(it)))
+		} else {
+			err = writeHandheldItem(w, it, vectors)
+		}
+		if err != nil {
+			bad = append(bad, fmt.Sprintf("%s: %v", it.name, err))
+			continue
+		}
+		if got := buf.Bytes()[before:]; !bytes.Equal(got, it.data) {
+			bad = append(bad, fmt.Sprintf("%s:\n got %x\nwant %x", it.name, got, it.data))
+		}
+	}
+	return bad
+}
+
+func bridgeLinkCountsOf(it item) BridgeLinkCounts {
+	return BridgeLinkCounts{Accepted: uint32(it.num("accepted")), Rejected: uint32(it.num("rejected"))}
 }
 
 // handheldLog is the handheld fixture's whole log.
@@ -450,6 +494,9 @@ func renderRecord(rec Record, vectors map[string]vector) string {
 		add("signalDbm", q.SignalDbm)
 		add("signalKnown", b(q.SignalKnown))
 		add("offNetwork", b(q.OffNetwork))
+	case KindBridgeLinkCounts:
+		add("accepted", rec.BridgeLinkCounts.Accepted)
+		add("rejected", rec.BridgeLinkCounts.Rejected)
 	case KindEvent:
 		e := rec.Event
 		add("code", e.Code)
@@ -467,6 +514,9 @@ func renderRecord(rec Record, vectors map[string]vector) string {
 			add("count", e.Count)
 		case EventSyncTimedOut:
 			add("waitedMs", e.WaitedMs)
+		case EventBridgeLogStarted:
+			add("mode", e.Mode)
+			add("uptimeMs", e.UptimeMs)
 		}
 	}
 	return strings.Join(out, " ")
@@ -538,10 +588,63 @@ func TestHandheldFixtureReader(t *testing.T) {
 	if !kinds[KindRobotFrame] || !kinds[KindSentFrame] || !kinds[KindQuality] || !kinds[KindEvent] || !kinds[0] || want.UnknownKinds == 0 {
 		t.Errorf("the fixture lacks a kind: %v, unknown %d", kinds, want.UnknownKinds)
 	}
-	for c := range eventCodes {
-		if !codes[eventCodes[c]] {
-			t.Errorf("the fixture has no %s event", c)
+	for name, c := range eventCodes {
+		if c < EventBridgeLogStarted && !codes[c] { // the bridge's codes are the bridge fixture's
+			t.Errorf("the fixture has no %s event", name)
 		}
+	}
+}
+
+func TestBridgeFixtureWriter(t *testing.T) {
+	items := mustItems(t, filepath.Join(goldenDir(), bridgeFixture))
+	for _, m := range checkBridgeWriter(items, readVectors(t)) {
+		t.Error(m)
+	}
+}
+
+// The bridge fixture reads with every record, each with the fixture's
+// fields, and a clean end (spec: Bridge fixture).
+func TestBridgeFixtureReader(t *testing.T) {
+	items := mustItems(t, filepath.Join(goldenDir(), bridgeFixture))
+	vectors := readVectors(t)
+	r, err := NewReader(bytes.NewReader(handheldLog(items)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h := r.Header(); h != headerOf(items[0]) || h.Writer != WriterBridge {
+		t.Errorf("header %+v, want %+v of the bridge", h, headerOf(items[0]))
+	}
+	offset := int64(len(items[0].data))
+	var want Counts
+	for _, it := range items[1:] {
+		start := offset
+		offset += int64(len(it.data))
+		rec, ok := r.Next()
+		if !ok {
+			t.Fatalf("%s: no record (%s)", it.name, r.End())
+		}
+		if rec.Offset != start || rec.Size != len(it.data) {
+			t.Errorf("%s: offset %d size %d, want %d and %d", it.name, rec.Offset, rec.Size, start, len(it.data))
+		}
+		if got, wantFields := renderRecord(rec, vectors), fixtureFields(it); got != wantFields {
+			t.Errorf("%s:\n got %s\nwant %s", it.name, got, wantFields)
+		}
+		switch rec.Kind {
+		case KindRobotFrame:
+			want.RobotFrames++
+		case KindSentFrame:
+			want.SentFrames++
+		case KindBridgeLinkCounts:
+			want.BridgeLinkCounts++
+		case KindEvent:
+			want.Events++
+		}
+	}
+	if rec, ok := r.Next(); ok {
+		t.Fatalf("record past the fixture's: %+v", rec)
+	}
+	if r.End() != EndClean || r.Counts() != want || want.BridgeLinkCounts == 0 || want.Events < 3 {
+		t.Errorf("%s, counts %+v, want ended cleanly, %+v", r.End(), r.Counts(), want)
 	}
 }
 
@@ -565,7 +668,7 @@ func mutateItem(text string, line int, it item) string {
 // any header or record item changed.
 func TestWriterChecksCatchOneChangedByte(t *testing.T) {
 	vectors := readVectors(t)
-	for _, name := range []string{commonFixture, handheldFixture} {
+	for _, name := range []string{commonFixture, handheldFixture, bridgeFixture} {
 		path := filepath.Join(goldenDir(), name)
 		text, err := os.ReadFile(path)
 		if err != nil {
@@ -581,10 +684,13 @@ func TestWriterChecksCatchOneChangedByte(t *testing.T) {
 			}
 			items := mustItems(t, scratch)
 			var bad []string
-			if name == commonFixture {
+			switch name {
+			case commonFixture:
 				bad = checkCommonWriter(items)
-			} else {
+			case handheldFixture:
 				bad = checkHandheldWriter(items, vectors)
+			default:
+				bad = checkBridgeWriter(items, vectors)
 			}
 			if len(bad) == 0 || !strings.HasPrefix(bad[0], it.name+":") {
 				t.Errorf("%s: %s with one byte changed passes the writer check (%v)", name, it.name, bad)

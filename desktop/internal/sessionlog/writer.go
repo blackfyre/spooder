@@ -75,6 +75,11 @@ func EncodeQuality(q Quality) []byte {
 	return append(b, byte(q.SignalDbm), flags)
 }
 
+// EncodeBridgeLinkCounts returns a bridge link counts record's payload.
+func EncodeBridgeLinkCounts(c BridgeLinkCounts) []byte {
+	return le.AppendUint32(le.AppendUint32(make([]byte, 0, BridgeLinkCountsPayloadSize), c.Accepted), c.Rejected)
+}
+
 // EncodeEvent returns an event record's payload: the code and the detail of
 // that code. An unknown code is an error.
 func EncodeEvent(e Event) ([]byte, error) {
@@ -93,6 +98,8 @@ func EncodeEvent(e Event) ([]byte, error) {
 		b = le.AppendUint32(b, e.Count)
 	case EventSyncTimedOut:
 		b = le.AppendUint16(b, e.WaitedMs)
+	case EventBridgeLogStarted:
+		b = le.AppendUint32(append(b, byte(e.Mode)), e.UptimeMs)
 	default:
 		return nil, fmt.Errorf("unknown event code %d", e.Code)
 	}

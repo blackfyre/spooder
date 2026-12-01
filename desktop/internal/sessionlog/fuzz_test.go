@@ -15,12 +15,14 @@ import (
 // The seed corpus runs in every `go test`; `mise run fuzz` adds random
 // inputs.
 
-// readerSeeds are both fixtures' logs and the handheld log's truncations.
+// readerSeeds are the fixtures' logs, the handheld and bridge logs'
+// truncations and short bridge payloads.
 func readerSeeds(tb testing.TB) [][]byte {
 	common := mustItems(tb, filepath.Join(goldenDir(), commonFixture))
 	handheld := mustItems(tb, filepath.Join(goldenDir(), handheldFixture))
 	log := handheldLog(handheld)
-	seeds := [][]byte{log}
+	bridgeItems := mustItems(tb, filepath.Join(goldenDir(), bridgeFixture))
+	seeds := [][]byte{log, handheldLog(bridgeItems)}
 	var hdr []byte
 	for _, it := range common {
 		switch it.tag {
@@ -45,13 +47,21 @@ func readerSeeds(tb testing.TB) [][]byte {
 	}
 	end, _ := EncodeRecord(KindEvent, 1, []byte{byte(EventLogEnd)})
 	seeds = append(seeds, bytes.Join([][]byte{hdr, max, max, end}, nil))
-	// Truncations: inside the header, at every record's start and 5 bytes
-	// into it.
-	seeds = append(seeds, log[:10])
-	off := len(handheld[0].data)
-	for _, it := range handheld[1:] {
-		seeds = append(seeds, log[:off], log[:off+5])
-		off += len(it.data)
+	// A short bridge link counts payload and a short bridge log started
+	// event after a header.
+	shortCounts, _ := EncodeRecord(KindBridgeLinkCounts, 1, make([]byte, BridgeLinkCountsPayloadSize-1))
+	shortStarted, _ := EncodeRecord(KindEvent, 0, []byte{byte(EventBridgeLogStarted), byte(BootWiFiDrive), 1})
+	seeds = append(seeds, bytes.Join([][]byte{hdr, shortCounts, end}, nil), bytes.Join([][]byte{hdr, shortStarted, end}, nil))
+	// Truncations of the handheld and bridge logs: inside the header, at
+	// every record's start and 5 bytes into it.
+	for _, items := range [][]item{handheld, bridgeItems} {
+		whole := handheldLog(items)
+		seeds = append(seeds, whole[:10])
+		off := len(items[0].data)
+		for _, it := range items[1:] {
+			seeds = append(seeds, whole[:off], whole[:off+5])
+			off += len(it.data)
+		}
 	}
 	return seeds
 }
@@ -129,7 +139,7 @@ func checkReader(t *testing.T, data []byte, oneByte bool) {
 		}
 		last = rec.Offset
 	}
-	if c := r.Counts(); n+c.Skipped() != len(good) || c.RobotFrames+c.SentFrames+c.Qualities+c.Events != n {
+	if c := r.Counts(); n+c.Skipped() != len(good) || c.RobotFrames+c.SentFrames+c.Qualities+c.BridgeLinkCounts+c.Events != n {
 		t.Fatalf("%d returned, counts %+v, %d good framings", n, c, len(good))
 	}
 	if r.End() == EndCutOff {

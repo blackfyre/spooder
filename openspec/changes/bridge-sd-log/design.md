@@ -209,6 +209,11 @@ Alternatives: 8.3 names without long-name support (smaller, but a name scheme of
   - The setup screen has nine lines (`status_screen::LINE_COUNT`), the log's last, 34 px apart instead of 38, each still holding its whole mono24 cell (33 px).
   - The log line is one text for both screens (`status_screen::logLine`), at most `SETUP_LINE_CHARS` (17): the size is in MiB with one decimal, cut (at most `63.9M`); drops above 99 show as `SD 000013 DROP>99`, since `SD 000013 DROP 25` already fills the line; the session number is clamped to 999999.
   - The view is fed in `firmware/bridge/main/display`, which every boot path's screen updates go through (`update` in WiFi drive, `setupUpdate` in setup mode), from `sd_log::view()`, NoCard before the log starts.
+- **One converter (task group 4).** Decisions the design left open, taken in `desktop/internal/sessionlog` and `desktop/cmd/spooder-log`:
+  - The reader decodes kind 6 and event 128 whatever the header's writer: the kind and the code are allocated once for every writer, so a handheld log never holds them.
+  - The bridge link counts go to `<log>-bridge-link-counts.csv` with the columns `time_s,accepted,rejected`. The events file gains two columns, `mode` (`wifi_drive` or `setup`, the fixtures' names; the number for any other value) and `uptimeMs`, filled only for event 128, so a handheld log's events file has them empty.
+  - The summary's record line counts the bridge link counts after the events (`…, N events, N bridge link counts`), as the spec's count of each record kind asks.
+  - The Go writer encodes kind 6 (`EncodeBridgeLinkCounts`) and event 128 (`EncodeEvent`) too, so the desktop tests write the bridge fixture byte for byte as the C++ encoder does, and fail against a copy of it with one byte changed.
 
 ## Risks / Trade-offs
 

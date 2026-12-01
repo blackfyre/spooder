@@ -25,7 +25,7 @@
 
 ## 4. One converter
 
-- [ ] 4.1 Extend `desktop/internal/sessionlog` and `spooder-log` with this change's `session-log` delta: read kind 6 and event 128 with their fields, write the bridge link counts to a CSV file of their own and name event 128 in the events file (sent calibration sets already convert through kind 2); add the bridge fixture, a short kind 6 payload and a short event 128 payload to the reader's fuzz seeds. Verify Go tests for each `Bridge records` scenario (Short bridge payloads asserting the skipped count is 2 and no row is written for either), that `test/golden/session_log_bridge.txt` reads with every record and a clean end, and that `mise run desktop-test` passes.
+- [x] 4.1 Extend `desktop/internal/sessionlog` and `spooder-log` with this change's `session-log` delta: read kind 6 and event 128 with their fields, write the bridge link counts to a CSV file of their own and name event 128 in the events file (sent calibration sets already convert through kind 2); add the bridge fixture, a short kind 6 payload and a short event 128 payload to the reader's fuzz seeds. Verify Go tests for each `Bridge records` scenario (Short bridge payloads asserting the skipped count is 2 and no row is written for either), that `test/golden/session_log_bridge.txt` reads with every record and a clean end, and that `mise run desktop-test` passes.
 
 ## 5. Documentation
 

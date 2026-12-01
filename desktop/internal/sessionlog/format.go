@@ -3,7 +3,8 @@
 // (desktop/handheld/internal/recorder), the converter reads it
 // (cmd/spooder-log), and the bridge writes the same bytes from C++
 // (bridge-sd-log). Both are pinned by test/golden/session_log_common.txt;
-// the handheld's whole log by test/golden/session_log_handheld.txt.
+// the handheld's whole log by test/golden/session_log_handheld.txt, the
+// bridge's by test/golden/session_log_bridge.txt.
 //
 // All multi-byte integers are little-endian. Header:
 //
@@ -81,6 +82,8 @@ const (
 	KindSentFrame  Kind = 2 // one link frame as sent
 	KindQuality    Kind = 3 // the handheld's link quality
 	KindEvent      Kind = 4 // an event code and its detail
+	// KindBridgeLinkCounts is the bridge's decoder counts (bridge-sd-log).
+	KindBridgeLinkCounts Kind = 6
 )
 
 // String names the kind as the fixtures do, or gives its number.
@@ -94,6 +97,8 @@ func (k Kind) String() string {
 		return "quality"
 	case KindEvent:
 		return "event"
+	case KindBridgeLinkCounts:
+		return "bridge_link_counts"
 	}
 	return strconv.Itoa(int(k))
 }
@@ -113,6 +118,9 @@ const (
 	EventRecordsDropped  EventCode = 8  // Count
 	EventLogEnd          EventCode = 9  // no detail
 	EventSyncTimedOut    EventCode = 10 // WaitedMs
+	// EventBridgeLogStarted is the first record of every bridge log
+	// (bridge-sd-log): Mode, UptimeMs.
+	EventBridgeLogStarted EventCode = 128
 )
 
 // String names the code as the fixtures do, or gives its number.
@@ -138,6 +146,8 @@ func (c EventCode) String() string {
 		return "log_end"
 	case EventSyncTimedOut:
 		return "sync_timed_out"
+	case EventBridgeLogStarted:
+		return "bridge_log_started"
 	}
 	return strconv.Itoa(int(c))
 }
@@ -154,6 +164,8 @@ func eventPayloadSize(c EventCode) int {
 		return 3
 	case EventRecordsDropped:
 		return 5
+	case EventBridgeLogStarted:
+		return 6
 	case EventResumed:
 		return 9
 	}
@@ -201,6 +213,25 @@ func (o LeaveOutcome) String() string {
 	return strconv.Itoa(int(o))
 }
 
+// BootMode is the bridge's boot mode in its log started event.
+type BootMode uint8
+
+const (
+	BootWiFiDrive BootMode = 1
+	BootSetup     BootMode = 2
+)
+
+// String names the mode as the fixtures do, or gives its number.
+func (m BootMode) String() string {
+	switch m {
+	case BootWiFiDrive:
+		return "wifi_drive"
+	case BootSetup:
+		return "setup"
+	}
+	return strconv.Itoa(int(m))
+}
+
 // Event is an event record's code and detail; only the detail of its Code
 // is meaningful (see the EventCode constants).
 type Event struct {
@@ -211,6 +242,17 @@ type Event struct {
 	Gesture     uint8
 	Count       uint32
 	WaitedMs    uint16
+	Mode        BootMode // the bridge's boot mode
+	UptimeMs    uint32   // the bridge's time since power-up
+}
+
+// BridgeLinkCountsPayloadSize is the bridge link counts payload's length.
+const BridgeLinkCountsPayloadSize = 4 + 4
+
+// BridgeLinkCounts is the bridge's link counts record: the frames its
+// decoder accepted and rejected since the bridge started.
+type BridgeLinkCounts struct {
+	Accepted, Rejected uint32
 }
 
 // QualityPayloadSize is the handheld link quality payload's length.

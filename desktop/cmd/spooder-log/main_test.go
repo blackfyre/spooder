@@ -166,11 +166,11 @@ func TestTelemetryToCSV(t *testing.T) {
 		t.Errorf("quality CSV\n%s\nwant\n%s", got, want)
 	}
 	if got, want := readFile(t, filepath.Join(dir, "handheld-000007-events.csv")),
-		"time_s,event,action,outcome,wallClockMs,gesture,count,waitedMs\n"+
-			"2.001,leave_ended,suspend,confirmed,,,,\n"+
-			"2.002,resumed,,,,,,\n"+
-			"2.003,gesture_accepted,,,,2,,\n"+
-			"2.004,log_end,,,,,,\n"; got != want {
+		"time_s,event,action,outcome,wallClockMs,gesture,count,waitedMs,mode,uptimeMs\n"+
+			"2.001,leave_ended,suspend,confirmed,,,,,,\n"+
+			"2.002,resumed,,,,,,,,\n"+
+			"2.003,gesture_accepted,,,,2,,,,\n"+
+			"2.004,log_end,,,,,,,,\n"; got != want {
 		t.Errorf("events CSV\n%s\nwant\n%s", got, want)
 	}
 	if got := strings.Join(column(t, readFile(t, filepath.Join(dir, "handheld-000007-commands.csv")), "speed"), " "); got != "50" {
@@ -342,11 +342,18 @@ func TestUsage(t *testing.T) {
 // fixtureLog is the handheld fixture's log: every item's bytes in order.
 func fixtureLog(t *testing.T) []byte {
 	t.Helper()
+	return namedFixtureLog(t, "session_log_handheld.txt")
+}
+
+// namedFixtureLog is a session log fixture's log: every item's bytes in
+// order.
+func namedFixtureLog(t *testing.T, name string) []byte {
+	t.Helper()
 	dir := os.Getenv("SPOODER_SESSION_LOG_GOLDEN_DIR")
 	if dir == "" {
 		dir = filepath.Join("..", "..", "..", "test", "golden")
 	}
-	f, err := os.Open(filepath.Join(dir, "session_log_handheld.txt"))
+	f, err := os.Open(filepath.Join(dir, name))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -360,6 +367,9 @@ func fixtureLog(t *testing.T) []byte {
 		switch p[0] {
 		case "header":
 			h = p[1]
+			if len(p) > 2 && !strings.Contains(p[2], "=") {
+				h = p[2] // a named header, as in the bridge fixture
+			}
 		case "record":
 			h = p[2]
 		default:
@@ -395,5 +405,116 @@ func TestHandheldFixture(t *testing.T) {
 	}
 	if got := strings.Join(column(t, readFile(t, filepath.Join(dir, "fixture-events.csv")), "waitedMs"), ""); got != "1003" {
 		t.Errorf("waitedMs column %q", got)
+	}
+}
+
+// The bridge fixture converts: its log started event is the events CSV's
+// first row at 0.000 with WiFi drive and 12500 ms (spec: Bridge log start),
+// its calibration set goes to the calibration set CSV with its decoded
+// fields (spec: Calibration set recorded) and its link counts to a CSV of
+// their own.
+func TestBridgeFixture(t *testing.T) {
+	dir := t.TempDir()
+	log := filepath.Join(dir, "bridge-000013.splog")
+	writeFile(t, log, namedFixtureLog(t, "session_log_bridge.txt"))
+	code, out, errOut := runTool(log)
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, errOut)
+	}
+	p := "bridge-000013-"
+	if got, want := strings.Join(csvFiles(t, dir), " "),
+		p+"bridge-link-counts.csv "+p+"calibration-set.csv "+p+"commands.csv "+p+"diagnostics.csv "+
+			p+"events.csv "+p+"pose.csv "+p+"telemetry.csv"; got != want {
+		t.Errorf("files %q, want %q", got, want)
+	}
+	events := strings.Split(readFile(t, filepath.Join(dir, p+"events.csv")), "\n")
+	if events[1] != "0.000,bridge_log_started,,,,,,,wifi_drive,12500" {
+		t.Errorf("events first row %q", events[1])
+	}
+	if got, want := readFile(t, filepath.Join(dir, p+"bridge-link-counts.csv")), "time_s,accepted,rejected\n1.000,1042,3\n"; got != want {
+		t.Errorf("bridge link counts CSV\n%s\nwant\n%s", got, want)
+	}
+	// calibration_set_default_joint0 of protocol_v5.txt, decoded.
+	if got, want := readFile(t, filepath.Join(dir, p+"calibration-set.csv")),
+		"time_s,seq,requestId,joint,offsetCentideg,pulse0Us,pulse180Us,flags\n0.060,1,1,0,9000,500,2500,0\n"; got != want {
+		t.Errorf("calibration set CSV\n%s\nwant\n%s", got, want)
+	}
+	for _, want := range []string{"writer:     bridge", "session:    13", "started:    not known", "duration:   1.020 s",
+		"3 robot frames, 2 sent frames, 0 quality, 3 events, 1 bridge link counts", "skipped:    0", "ended cleanly"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("summary lacks %q:\n%s", want, out)
+		}
+	}
+}
+
+// bridgeLog writes a bridge log in memory.
+func bridgeLog(t *testing.T) *logBuilder {
+	t.Helper()
+	b := &logBuilder{}
+	w, err := sessionlog.NewWriter(&b.buf, sessionlog.Header{
+		Writer: sessionlog.WriterBridge, ProtocolVersion: protocol.Version, Counter: 13, Identity: "test",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.w = w
+	return b
+}
+
+func linkCounts(accepted, rejected uint32) []byte {
+	return sessionlog.EncodeBridgeLinkCounts(sessionlog.BridgeLinkCounts{Accepted: accepted, Rejected: rejected})
+}
+
+// Two bridge link counts records give a header row and two rows, each with
+// the record's time and both counts (spec: Bridge link counts converted).
+func TestBridgeLinkCountsConverted(t *testing.T) {
+	l := bridgeLog(t)
+	must(t,
+		l.w.Event(0, sessionlog.Event{Code: sessionlog.EventBridgeLogStarted, Mode: sessionlog.BootSetup, UptimeMs: 4000}),
+		l.w.Record(sessionlog.KindBridgeLinkCounts, 20, linkCounts(1, 0)),
+		l.w.Record(sessionlog.KindBridgeLinkCounts, 1020, linkCounts(51, 2)),
+		l.w.Event(1500, sessionlog.Event{Code: sessionlog.EventLogEnd}),
+	)
+	dir := t.TempDir()
+	log := filepath.Join(dir, "b.splog")
+	writeFile(t, log, l.buf.Bytes())
+	if code, _, e := runTool(log); code != 0 {
+		t.Fatalf("exit %d: %s", code, e)
+	}
+	if got, want := readFile(t, filepath.Join(dir, "b-bridge-link-counts.csv")),
+		"time_s,accepted,rejected\n0.020,1,0\n1.020,51,2\n"; got != want {
+		t.Errorf("bridge link counts CSV\n%s\nwant\n%s", got, want)
+	}
+	if got := strings.Join(column(t, readFile(t, filepath.Join(dir, "b-events.csv")), "mode"), " "); got != "setup " {
+		t.Errorf("mode column %q, want setup then empty", got)
+	}
+}
+
+// A 7-byte bridge link counts payload and a bridge log started event cut
+// before its time since power-up are skipped and counted, and neither gives
+// a row (spec: Short bridge payloads).
+func TestShortBridgePayloadsConverted(t *testing.T) {
+	l := bridgeLog(t)
+	must(t,
+		l.w.Record(sessionlog.KindBridgeLinkCounts, 20, linkCounts(1, 0)[:7]),
+		l.w.Record(sessionlog.KindEvent, 21, []byte{byte(sessionlog.EventBridgeLogStarted), byte(sessionlog.BootWiFiDrive), 0xD4}),
+		l.w.RobotFrame(40, telemetry(1, 7400)),
+		l.w.Event(41, sessionlog.Event{Code: sessionlog.EventLogEnd}),
+	)
+	dir := t.TempDir()
+	log := filepath.Join(dir, "s.splog")
+	writeFile(t, log, l.buf.Bytes())
+	code, out, e := runTool(log)
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, e)
+	}
+	if got := strings.Join(csvFiles(t, dir), " "); got != "s-events.csv s-telemetry.csv" {
+		t.Errorf("files %q: no bridge link counts file", got)
+	}
+	if got := readFile(t, filepath.Join(dir, "s-events.csv")); strings.Contains(got, "bridge_log_started") {
+		t.Errorf("events CSV holds the short bridge log started event:\n%s", got)
+	}
+	if !strings.Contains(out, "skipped:    2 (unknown kind 0, unknown event 0, short payload 2,") {
+		t.Errorf("summary does not count both as skipped short payloads:\n%s", out)
 	}
 }
