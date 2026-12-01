@@ -1,0 +1,29 @@
+# Spooder session log (splog) format version 1: a whole bridge log (writer 2).
+# Written by hand (openspec bridge-sd-log, session-log "Bridge records"), in
+# session_log_common.txt's convention; the bridge's C++ encoder
+# (core/session_log, test/test_session_log) writes every item byte for byte,
+# and the desktop reader reads it back. The log is every item's bytes in file
+# order. Its frames are vectors of protocol_v5.txt, so it is redone by hand
+# with that file after a deliberate protocol change.
+#
+# One item per line, fields separated by single spaces:
+#   header <name> <bytes as lowercase hex> writer=2 protocolVersion=<n> counter=<n> wallClockKnown=0 wallClockMs=0 identity=<text>
+#   record <name> <bytes> kind=<name> timeMs=<n> <fields>
+# Fields by kind:
+#   robot_frame, sent_frame: golden=<protocol_v5.txt vector whose bytes are the payload>
+#   bridge_link_counts (kind 6): accepted rejected
+#   event: code=<name> and its detail: bridge_log_started (128) mode=<wifi_drive|setup>
+#     uptimeMs; records_dropped (8) count; log_end (9) none
+# The first record is the bridge log started event at time 0; the last is the
+# log end event: the log ends cleanly. Values are decimal. Lines starting
+# with # are comments.
+header bridge_header 53504c47010205000d00000000000000000000001776302e342e302d31322d6739363934326232653634396660a0 writer=2 protocolVersion=5 counter=13 wallClockKnown=0 wallClockMs=0 identity=v0.4.0-12-g96942b2e649f
+record bridge_log_started 040600000000008001d4300000b9ff kind=event timeMs=0 code=bridge_log_started mode=wifi_drive uptimeMs=12500
+record telemetry 012f0014000000a505021f280100010000ac170000a401000000000000000000000a00470c0200a217280000000000000000000009d25f12 kind=robot_frame timeMs=20 golden=telemetry_usb_bridge_link_up
+record pose 01750028000000a50505036e010000002823dc05282374401d092823201c140500005424fd05282374401d0928234c1d350500005424fd05282374401d092823201c14050000fc21bb0528236842550928230019bb0400003421a4052823ec45b9092823e81c2a0500005424fd0528235c448c092823c819d10447ff5191 kind=robot_frame timeMs=40 golden=pose_calibration_outputs_on
+record diagnostics 011f0028000000a5050604189c01000050195a144c09282370175014901ac0120101ad01b37db054 kind=robot_frame timeMs=40 golden=diagnostics_governed_walk
+record command_sent 0215003c000000a50501000e02003200322c000001000000000074294e48 kind=sent_frame timeMs=60 golden=command_walk
+record calibration_set_sent 0210003c000000a50503010901002823f401c40900c1fdf1f8 kind=sent_frame timeMs=60 golden=calibration_set_default_joint0
+record bridge_link_counts 060800e80300001204000003000000d8e1 kind=bridge_link_counts timeMs=1000 accepted=1042 rejected=3
+record records_dropped 040500fc0300000819000000d283 kind=event timeMs=1020 code=records_dropped count=25
+record log_end 040100fc03000009ba38 kind=event timeMs=1020 code=log_end
