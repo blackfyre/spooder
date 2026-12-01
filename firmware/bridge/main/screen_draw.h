@@ -76,6 +76,16 @@ void loadFonts();
 void useFont(lgfx::LovyanGFX &g, Font &f);
 uint32_t toneColour(status_screen::Tone t);
 
+// The header's recording mark: a dot in the good tone, right of the link
+// text, in the room the right padding and the header's spare width leave
+// (the widest mode text keeps its field; tools/bridge-screenshots --check).
+constexpr int REC_MARK_D = 10;   // diameter
+constexpr int REC_MARK_EDGE = 4; // from the screen's right edge
+constexpr int REC_MARK_GAP = 6;  // between the link text and the dot
+// How far the header's texts move left while the mark shows.
+constexpr int REC_MARK_ROOM = REC_MARK_EDGE + REC_MARK_D + REC_MARK_GAP - PAD;
+static_assert(REC_MARK_ROOM >= 0, "the mark needs more room than the padding");
+
 void drawHeader(lgfx::LovyanGFX &g, int y0, const status_screen::Header &hd);
 void drawStrip(lgfx::LovyanGFX &g, int y0, const status_screen::Strip &s);
 void drawMarker(lgfx::LovyanGFX &g, int y0, page_button::Page page);
@@ -84,7 +94,7 @@ void drawPower(lgfx::LovyanGFX &g, int y0, const status_screen::PowerBody &p, co
 void drawLink(lgfx::LovyanGFX &g, int y0, const status_screen::LinkBody &l);
 
 // The text-fit check (tools/bridge-screenshots --check). When set, every text
-// drawn is reported: its left and top edges and its width and height (the
+// drawn is reported (and the recording mark, as a text of its own): its left and top edges and its width and height (the
 // font's cell) on the surface, the width of the field it must fit, and the
 // surface's height. The bridge never sets it.
 using TextFitHook = void (*)(const char *text, int left, int top, int width, int height, int fieldWidth,
@@ -125,9 +135,12 @@ constexpr int SETUP_QR_QUIET_MODULES = 4;
 constexpr int SETUP_QR_SIZE = (17 + 4 * SETUP_QR_VERSION + 2 * SETUP_QR_QUIET_MODULES) * SETUP_QR_MODULE_PX;
 constexpr int SETUP_QR_VERSION_BYTES = 53; // version 3's byte-mode capacity at low error correction
 static_assert(access_point::JOIN_CODE_SIZE - 1 <= SETUP_QR_VERSION_BYTES, "every join code fits version 3");
-constexpr int SETUP_LINE_HEIGHT = 38;
+// Nine lines (the setup text and the SD log's line), each holding its whole
+// mono24 cell.
+constexpr int SETUP_LINE_HEIGHT = 34;
 constexpr int MONO24_CELL = 33; // ascent 25 + descent 8
 constexpr int SETUP_MARGIN_Y = (HEIGHT - status_screen::LINE_COUNT * SETUP_LINE_HEIGHT) / 2;
+static_assert(MONO24_CELL <= SETUP_LINE_HEIGHT && SETUP_MARGIN_Y >= 0, "the setup lines fit the screen, apart");
 static_assert(MARGIN_X + status_screen::SETUP_TEXT_WIDTH_PX + MARGIN_X <= WIDTH - SETUP_QR_SIZE,
               "the setup text stays left of the QR code");
 static_assert(SETUP_QR_SIZE <= HEIGHT, "the QR code fits the screen height");

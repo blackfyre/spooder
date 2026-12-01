@@ -1,9 +1,9 @@
 ## ADDED Requirements
 
 ### Requirement: SD log shown
-The bridge screen SHALL show the state of its microSD log (see the `bridge-sd-log` capability), in words:
-- every page's header SHALL carry a recording mark while a log file is being written, and nothing in its place otherwise;
-- the link page SHALL show one log line: the log as absent (no card) in the muted tone; while recording, the file's session number and its size in the good tone; and in the warning tone, a full card, a card error, the card's names used up, or, while recording, the number of records dropped since the file started when it is above zero;
+The bridge screen SHALL show the state of its microSD log (see the `bridge-sd-log` capability):
+- every page's header SHALL carry a recording mark, a dot, while a log file is being written, and nothing in its place otherwise; the header has no room for a word beside its widest texts, so the recording is named in words by the link page's log line;
+- the link page SHALL show one log line, in words: the log as absent (no card) in the muted tone; while recording, the file's session number and its size in the good tone; and in the warning tone, a full card, a card error, the card's names used up, or, while recording, the number of records dropped since the file started when it is above zero;
 - the setup screen, which has no header or link page, SHALL show the same log line, with the same words and tones, beside the setup text.
 
 The SD log's state SHALL NOT appear in the status strip, and SHALL NOT take the place of any other field. With no card in the slot, nothing on any page SHALL be shown in the warning or fault tone because of the log.

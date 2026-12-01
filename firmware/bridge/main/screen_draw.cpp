@@ -130,6 +130,16 @@ void drawHeader(lgfx::LovyanGFX &g, int y0, const status_screen::Header &hd)
   int linkW = g.textWidth(hd.link.text);
   int padW = g.textWidth(hd.gamepad.text);
   int right = WIDTH - PAD;
+  if (hd.recording)
+  {
+    // The recording mark at the right, the texts moved left to make room.
+    constexpr int R = REC_MARK_D / 2;
+    const int cx = WIDTH - REC_MARK_EDGE - R;
+    if (textFitHook)
+      textFitHook("(recording mark)", cx - R, mid - R, REC_MARK_D, REC_MARK_D, REC_MARK_D, g.height());
+    g.fillCircle(cx, mid, R, c565(g, toneColour(status_screen::Tone::Good)));
+    right -= REC_MARK_ROOM;
+  }
   text(g, mono20, hd.link.text, toneColour(hd.link.tone), bf::INK, right, mid, linkW, lgfx::middle_right);
   right -= linkW + 12;
   text(g, mono20, hd.gamepad.text, toneColour(hd.gamepad.tone), bf::INK, right, mid, padW, lgfx::middle_right);
@@ -277,11 +287,21 @@ void drawPower(lgfx::LovyanGFX &g, int y0, const status_screen::PowerBody &p, co
 void drawLink(lgfx::LovyanGFX &g, int y0, const status_screen::LinkBody &l)
 {
   ground(g, BODY, y0);
-  // Seven rows in the smaller font: the decoders, the telemetry age, the
-  // source, and the handheld's network, password and state.
-  const status_screen::Text *rows[] = {&l.robot, &l.bridge, &l.age, &l.source, &l.network, &l.password, &l.handheld};
-  for (int i = 0; i < 7; i++)
-    text(g, mono20, rows[i]->text, toneColour(rows[i]->tone), bf::INK, PAD, y0 + 4 + i * 27, WIDTH - 2 * PAD);
+  // Seven rows in the smaller font: the decoders, the telemetry age with the
+  // SD log's line right-aligned beside it, the source, and the handheld's
+  // network, password and state. The age and the log share their row in two
+  // fields, each wide enough for its longest text (AGE 4294967295 MS, and
+  // SETUP_LINE_CHARS for the log).
+  constexpr int ROWS = 7, ROW_H = 27, AGE_ROW = 2, FIELD = WIDTH - 2 * PAD;
+  constexpr int HALF_GAP = 12, HALF = (FIELD - HALF_GAP) / 2;
+  static_assert(status_screen::SETUP_LINE_CHARS * 12 <= HALF, "the log line fits its half of the row");
+  const status_screen::Text *rows[ROWS] = {&l.robot,   &l.bridge,   &l.age,     &l.source,
+                                           &l.network, &l.password, &l.handheld};
+  for (int i = 0; i < ROWS; i++)
+    text(g, mono20, rows[i]->text, toneColour(rows[i]->tone), bf::INK, PAD, y0 + 4 + i * ROW_H,
+         i == AGE_ROW ? HALF : FIELD);
+  text(g, mono20, l.log.text, toneColour(l.log.tone), bf::INK, WIDTH - PAD, y0 + 4 + AGE_ROW * ROW_H, HALF,
+       lgfx::top_right);
 }
 
 void drawLogLine(lgfx::LovyanGFX &g, int i, const status_screen::Line &l)

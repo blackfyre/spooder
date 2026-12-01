@@ -351,6 +351,8 @@ static void composeHeader(const Inputs &in, Header &h)
     text(h.link, Tone::Warn, "USB");
   else
     text(h.link, Tone::Good, "LINK");
+
+  h.recording = in.log.state == session_log::State::Recording;
 }
 
 static void composeDrive(const Inputs &in, DriveBody &d)
@@ -508,6 +510,66 @@ static void composeLink(const Inputs &in, LinkBody &l)
     text(l.handheld, Tone::Warn, "HANDHELD NONE");
     break;
   }
+
+  char log[SETUP_LINE_CHARS + 1];
+  Tone logTone;
+  logLine(in.log, log, logTone);
+  text(l.log, logTone, "%s", log);
+}
+
+// The most drops the log line shows as a number: "SD 000013 DROP 99" fills
+// SETUP_LINE_CHARS; more show as DROP>99.
+constexpr uint32_t LOG_DROPS_SHOWN = 99;
+constexpr uint32_t MIB = 1024u * 1024u;
+// The largest size shown, in tenths of a MiB (a file stays under 64 MiB).
+constexpr uint32_t LOG_TENTHS_SHOWN = 999;
+
+void logLine(const session_log::View &log, char text[SETUP_LINE_CHARS + 1], Tone &tone)
+{
+  constexpr int SIZE = SETUP_LINE_CHARS + 1;
+  // The session number as in the file's name (six digits, at most MAX_SESSION).
+  unsigned session = log.session < session_log::MAX_SESSION ? log.session : session_log::MAX_SESSION;
+  switch (log.state)
+  {
+  case session_log::State::Recording:
+    if (log.drops > LOG_DROPS_SHOWN)
+    {
+      snprintf(text, SIZE, "SD %06u DROP>99", session);
+      tone = Tone::Warn;
+    }
+    else if (log.drops > 0)
+    {
+      // drops is 1 to 99 here; the modulo bounds it for the compiler's
+      // truncation check.
+      snprintf(text, SIZE, "SD %06u DROP %u", session, (unsigned)(log.drops % (LOG_DROPS_SHOWN + 1)));
+      tone = Tone::Warn;
+    }
+    else
+    {
+      // MiB with one decimal, cut: at most 63.9M for a file under 64 MiB.
+      uint64_t tenths64 = (uint64_t)log.fileBytes * 10u / MIB;
+      unsigned tenths = tenths64 < LOG_TENTHS_SHOWN ? (unsigned)tenths64 : LOG_TENTHS_SHOWN;
+      snprintf(text, SIZE, "SD %06u %u.%uM", session, tenths / 10 % 100, tenths % 10);
+      tone = Tone::Good;
+    }
+    return;
+  case session_log::State::Full:
+    snprintf(text, SIZE, "SD FULL");
+    tone = Tone::Warn;
+    return;
+  case session_log::State::CardError:
+    snprintf(text, SIZE, "SD ERROR");
+    tone = Tone::Warn;
+    return;
+  case session_log::State::NamesUsedUp:
+    snprintf(text, SIZE, "SD NAMES USED");
+    tone = Tone::Warn;
+    return;
+  default:
+    snprintf(text, SIZE, "SD NONE");
+    tone = Tone::Muted;
+    return;
+  }
 }
 
 void composePage(const Inputs &in, page_button::Page page, View &out)
@@ -601,6 +663,12 @@ void composeSetup(const SetupInputs &in, Line out[LINE_COUNT])
     setShort(out[7], in.telemetry.faults ? Tone::Bad : Tone::Normal,
              (in.telemetry.flags & protocol::TELEMETRY_BODY_STOPPED) ? "Stopped"
                                                                      : name(BODY_MODES, 6, in.telemetry.bodyMode));
+
+  // The SD log's line, as on the link page.
+  char log[SETUP_LINE_CHARS + 1];
+  Tone logTone;
+  logLine(in.log, log, logTone);
+  setShort(out[8], logTone, log);
 }
 
 } // namespace status_screen

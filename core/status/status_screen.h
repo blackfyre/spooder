@@ -8,6 +8,7 @@
 #include <stdint.h>
 #include "gamepad_mapping/gamepad_mapping.h"
 #include "protocol/protocol.h"
+#include "session_log/writer.h"
 #include "status/page_button.h"
 #include "status/peak_hold.h"
 #include "status/power_history.h"
@@ -17,7 +18,8 @@
 namespace status_screen
 {
 
-constexpr int LINE_COUNT = 8;
+// The setup screen's lines: the setup text and the SD log's line.
+constexpr int LINE_COUNT = 9;
 // A start-up log or setup line: the log's 38 characters of 12 px (mono20)
 // fill the 480 px panel less its margins (firmware/bridge/main/screen_draw).
 constexpr int LINE_CHARS = 38;
@@ -123,13 +125,16 @@ struct Inputs
   handheld_controller::State handheld;
   const char *network;  // may be null
   const char *password; // may be null
+  // The SD log (sd_log::view(); NoCard when zero).
+  session_log::View log;
 };
 
 struct Header
 {
-  Text mode;    // body mode and gait, the gesture playing, or STOPPED
-  Text gamepad; // the controller: the handheld's state
-  Text link;    // link state
+  Text mode;      // body mode and gait, the gesture playing, or STOPPED
+  Text gamepad;   // the controller: the handheld's state
+  Text link;      // link state
+  bool recording; // the recording mark: a log file is being written
 };
 
 struct Strip
@@ -170,6 +175,7 @@ struct LinkBody
   Text network;  // the network name
   Text password; // its password
   Text handheld; // the handheld's state
+  Text log;      // the SD log's line (logLine), drawn on the age's row
 };
 
 struct View
@@ -194,6 +200,15 @@ void composePage(const Inputs &in, page_button::Page page, View &out);
 constexpr int SETUP_LINE_CHARS = 17;
 constexpr int SETUP_TEXT_WIDTH_PX = 242; // left of the 222 px QR code
 
+/**
+ * @brief The SD log's line (design D9 of bridge-sd-log), the same on the
+ * link page and the setup screen, at most SETUP_LINE_CHARS characters:
+ * SD NONE (muted) with no card; SD <session> <size in MiB> (good) while
+ * recording; SD <session> DROP <n> (warning) while recording with records
+ * dropped, DROP>99 above 99; SD FULL, SD ERROR, SD NAMES USED (warning).
+ */
+void logLine(const session_log::View &log, char text[SETUP_LINE_CHARS + 1], Tone &tone);
+
 struct SetupInputs
 {
   const char *ssid; // the access point's network name
@@ -202,13 +217,15 @@ struct SetupInputs
   bool portalConnected; // a portal page polled within the last second
   bool telemetryFresh;
   protocol::Telemetry telemetry;
+  session_log::View log; // the SD log (NoCard when zero)
 };
 
 /**
  * @brief The setup screen: SETUP MODE, network name, password, address,
  * portal client, link state, e-stop (the robot's latched emergency-stop
- * fault in fresh telemetry; the bridge has no stop of its own) and, while
- * the link is up, the body mode (Stopped while the body is not running).
+ * fault in fresh telemetry; the bridge has no stop of its own), while the
+ * link is up the body mode (Stopped while the body is not running), and
+ * last the SD log's line (logLine), as on the link page.
  */
 void composeSetup(const SetupInputs &in, Line out[LINE_COUNT]);
 

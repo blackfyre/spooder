@@ -10,6 +10,7 @@
 #include "identity/build_identity.h"
 #include "logo.h"
 #include "screen_draw.h"
+#include "sd_log.h"
 #include "status/power_history.h"
 #include "status/status_screen.h"
 
@@ -308,7 +309,7 @@ static bool same(const status_screen::Bar &a, const status_screen::Bar &b)
 
 static bool same(const status_screen::Header &a, const status_screen::Header &b)
 {
-  return same(a.mode, b.mode) && same(a.gamepad, b.gamepad) && same(a.link, b.link);
+  return same(a.mode, b.mode) && same(a.gamepad, b.gamepad) && same(a.link, b.link) && a.recording == b.recording;
 }
 
 static bool same(const status_screen::Strip &a, const status_screen::Strip &b)
@@ -327,7 +328,8 @@ static bool same(const status_screen::DriveBody &a, const status_screen::DriveBo
 static bool same(const status_screen::LinkBody &a, const status_screen::LinkBody &b)
 {
   return same(a.robot, b.robot) && same(a.bridge, b.bridge) && same(a.age, b.age) && same(a.source, b.source) &&
-         same(a.network, b.network) && same(a.password, b.password) && same(a.handheld, b.handheld);
+         same(a.network, b.network) && same(a.password, b.password) && same(a.handheld, b.handheld) &&
+         same(a.log, b.log);
 }
 
 static power_history::History history;
@@ -370,6 +372,7 @@ void update(uint32_t nowMs, page_button::Page page, const gamepad_mapping::Desir
   in.handheld = drive.handheld;
   in.network = drive.network;
   in.password = drive.password;
+  in.log = sd_log::view();
   static status_screen::View view; // too large for the screen task's stack
   status_screen::composePage(in, page, view);
 
@@ -456,6 +459,7 @@ void setupUpdate(uint32_t nowMs, const char *ssid, const char *password, bool po
   in.portalConnected = portalConnected;
   in.telemetryFresh = linkStatus.telemetryFresh;
   in.telemetry = linkStatus.telemetry;
+  in.log = sd_log::view();
   status_screen::Line lines[status_screen::LINE_COUNT];
   status_screen::composeSetup(in, lines);
 

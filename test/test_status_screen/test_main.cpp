@@ -1449,6 +1449,190 @@ void test_same_battery_telemetry_composes_the_same_view()
   }
 }
 
+// --- the SD log (bridge-sd-log, status-display: SD log shown) -------------------------
+
+using LogState = session_log::State;
+
+static session_log::View logView(LogState state, uint32_t session = 0, uint32_t fileBytes = 0, uint32_t drops = 0)
+{
+  session_log::View v = {};
+  v.state = state;
+  v.session = session;
+  v.fileBytes = fileBytes;
+  v.drops = drops;
+  return v;
+}
+
+// 2.4 MiB, rounded up to a whole byte.
+constexpr uint32_t TWO_POINT_FOUR_MIB = (uint32_t)(24ull * 1024 * 1024 / 10) + 1;
+
+// Every page's header mark and the link page's line for @p log.
+static void assertLog(const session_log::View &log, bool mark, const char *line, Tone tone)
+{
+  Inputs in = healthy();
+  in.log = log;
+  for (Page p : {Page::Drive, Page::Power, Page::Link})
+  {
+    composePage(in, p, view);
+    TEST_ASSERT_EQUAL(mark, view.header.recording);
+  }
+  composePage(in, Page::Link, view);
+  TEST_ASSERT_EQUAL_STRING(line, view.link.log.text);
+  TEST_ASSERT_TRUE(view.link.log.tone == tone);
+}
+
+// The strip of @p in on @p page, without the log and with @p log.
+static void assertStripUnchanged(Inputs in, const session_log::View &log)
+{
+  for (Page p : {Page::Drive, Page::Power, Page::Link})
+  {
+    in.log = logView(LogState::NoCard);
+    composePage(in, p, view);
+    Strip without = view.strip;
+    in.log = log;
+    composePage(in, p, view);
+    TEST_ASSERT_TRUE(view.strip.tone == without.tone);
+    for (int i = 0; i < STRIP_LINES; i++)
+      TEST_ASSERT_EQUAL_STRING(without.lines[i], view.strip.lines[i]);
+  }
+}
+
+static session_log::View everyLogState(int i)
+{
+  switch (i)
+  {
+  case 0:
+    return logView(LogState::NoCard);
+  case 1:
+    return logView(LogState::Recording, 13, TWO_POINT_FOUR_MIB, 0);
+  case 2:
+    return logView(LogState::Recording, 13, TWO_POINT_FOUR_MIB, 25);
+  case 3:
+    return logView(LogState::Full, 13, 0, 0);
+  case 4:
+    return logView(LogState::CardError, 13, 0, 0);
+  default:
+    return logView(LogState::NamesUsedUp, 999999, 0, 0);
+  }
+}
+constexpr int LOG_STATES = 6;
+
+void test_sd_log_no_card()
+{
+  assertLog(logView(LogState::NoCard), false, "SD NONE", Tone::Muted);
+  assertStripUnchanged(healthy(), logView(LogState::NoCard));
+  // Nothing in the warning or fault tone because of the log: the healthy
+  // strip still says so.
+  Inputs in = healthy();
+  composePage(in, Page::Link, view);
+  TEST_ASSERT_TRUE(stripHas("NO FAULTS"));
+  TEST_ASSERT_TRUE(view.strip.tone == Tone::Good);
+}
+
+void test_sd_log_recording()
+{
+  assertLog(logView(LogState::Recording, 13, TWO_POINT_FOUR_MIB, 0), true, "SD 000013 2.4M", Tone::Good);
+  assertStripUnchanged(healthy(), logView(LogState::Recording, 13, TWO_POINT_FOUR_MIB, 0));
+  // The size in MiB with one decimal, cut, from an empty file to the limit.
+  assertLog(logView(LogState::Recording, 1, 0, 0), true, "SD 000001 0.0M", Tone::Good);
+  assertLog(logView(LogState::Recording, 999999, session_log::MAX_FILE_BYTES - 1, 0), true, "SD 999999 63.9M",
+            Tone::Good);
+}
+
+void test_sd_log_full_card()
+{
+  assertLog(logView(LogState::Full, 13), false, "SD FULL", Tone::Warn);
+  assertStripUnchanged(healthy(), logView(LogState::Full, 13));
+}
+
+void test_sd_log_records_dropped()
+{
+  assertLog(logView(LogState::Recording, 13, TWO_POINT_FOUR_MIB, 25), true, "SD 000013 DROP 25", Tone::Warn);
+  assertLog(logView(LogState::Recording, 13, TWO_POINT_FOUR_MIB, 1), true, "SD 000013 DROP 1", Tone::Warn);
+  assertLog(logView(LogState::Recording, 13, TWO_POINT_FOUR_MIB, 99), true, "SD 000013 DROP 99", Tone::Warn);
+  // More than the line holds as a number.
+  assertLog(logView(LogState::Recording, 13, TWO_POINT_FOUR_MIB, 100), true, "SD 000013 DROP>99", Tone::Warn);
+  assertLog(logView(LogState::Recording, 13, TWO_POINT_FOUR_MIB, UINT32_MAX), true, "SD 000013 DROP>99", Tone::Warn);
+  assertStripUnchanged(healthy(), logView(LogState::Recording, 13, TWO_POINT_FOUR_MIB, 25));
+}
+
+void test_sd_log_card_error_and_names_used_up()
+{
+  assertLog(logView(LogState::CardError, 13), false, "SD ERROR", Tone::Warn);
+  assertStripUnchanged(healthy(), logView(LogState::CardError, 13));
+  assertLog(logView(LogState::NamesUsedUp, 999999), false, "SD NAMES USED", Tone::Warn);
+  assertStripUnchanged(healthy(), logView(LogState::NamesUsedUp, 999999));
+}
+
+// A strip full of faults (every fault, the e-stop, the source conflict and
+// the simulation, cut on its last line) is the same in every log state: the
+// log never cuts a fault from it.
+void test_sd_log_never_changes_a_full_strip()
+{
+  Inputs in = healthy();
+  in.emergencyStop = true;
+  in.telemetry.faults = 0xFFFF;
+  in.telemetry.flags = protocol::TELEMETRY_SOURCE_CONFLICT | protocol::TELEMETRY_SIMULATED;
+  for (int i = 0; i < LOG_STATES; i++)
+    assertStripUnchanged(in, everyLogState(i));
+  in.telemetryFresh = false;
+  for (int i = 0; i < LOG_STATES; i++)
+    assertStripUnchanged(in, everyLogState(i));
+}
+
+// The setup screen's log line is the link page's, in text and tone, in every
+// log state, and the other setup lines are as without logging.
+void test_sd_log_on_the_setup_screen()
+{
+  Line without[LINE_COUNT];
+  composeSetup(setupHealthy(), without);
+  TEST_ASSERT_EQUAL_STRING("SD NONE", without[LINE_COUNT - 1].text);
+  for (int i = 0; i < LOG_STATES; i++)
+  {
+    session_log::View log = everyLogState(i);
+    SetupInputs s = setupHealthy();
+    s.log = log;
+    composeSetup(s, out);
+    Inputs in = healthy();
+    in.log = log;
+    composePage(in, Page::Link, view);
+    TEST_ASSERT_EQUAL_STRING(view.link.log.text, out[LINE_COUNT - 1].text);
+    TEST_ASSERT_TRUE(view.link.log.tone == out[LINE_COUNT - 1].tone);
+    for (int l = 0; l < LINE_COUNT - 1; l++)
+    {
+      TEST_ASSERT_EQUAL_STRING(without[l].text, out[l].text);
+      TEST_ASSERT_TRUE(without[l].tone == out[l].tone);
+    }
+    assertSetupLinesFit();
+  }
+}
+
+// The log line's longest texts fill, and never pass, a setup line.
+void test_sd_log_longest_lines_fit()
+{
+  const session_log::View widest[] = {
+      logView(LogState::Recording, 999999, session_log::MAX_FILE_BYTES - 1, 0),
+      logView(LogState::Recording, 999999, UINT32_MAX, 0), // beyond any file: still cut to the line
+      logView(LogState::Recording, 999999, 0, 99),
+      logView(LogState::Recording, 999999, 0, UINT32_MAX),
+      logView(LogState::Recording, UINT32_MAX, UINT32_MAX, UINT32_MAX),
+      logView(LogState::NamesUsedUp, 999999),
+  };
+  for (const session_log::View &log : widest)
+  {
+    char text[SETUP_LINE_CHARS + 1];
+    Tone tone;
+    logLine(log, text, tone);
+    TEST_ASSERT_TRUE_MESSAGE(strlen(text) <= (size_t)SETUP_LINE_CHARS, text);
+    TEST_ASSERT_TRUE_MESSAGE(textWidthPx(text) <= SETUP_TEXT_WIDTH_PX, text);
+    TEST_ASSERT_TRUE_MESSAGE(strlen(text) <= (size_t)TEXT_CHARS, text);
+  }
+  char text[SETUP_LINE_CHARS + 1];
+  Tone tone;
+  logLine(logView(LogState::Recording, 13, 0, 25), text, tone);
+  TEST_ASSERT_EQUAL_INT(SETUP_LINE_CHARS, (int)strlen(text));
+}
+
 int main()
 {
   UNITY_BEGIN();
@@ -1505,5 +1689,13 @@ int main()
   RUN_TEST(test_battery_beside_four_faults_keeps_every_word_whole);
   RUN_TEST(test_strip_ends_with_the_count_of_hidden_words);
   RUN_TEST(test_same_battery_telemetry_composes_the_same_view);
+  RUN_TEST(test_sd_log_no_card);
+  RUN_TEST(test_sd_log_recording);
+  RUN_TEST(test_sd_log_full_card);
+  RUN_TEST(test_sd_log_records_dropped);
+  RUN_TEST(test_sd_log_card_error_and_names_used_up);
+  RUN_TEST(test_sd_log_never_changes_a_full_strip);
+  RUN_TEST(test_sd_log_on_the_setup_screen);
+  RUN_TEST(test_sd_log_longest_lines_fit);
   return UNITY_END();
 }

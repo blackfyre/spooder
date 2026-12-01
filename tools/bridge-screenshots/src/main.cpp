@@ -36,6 +36,28 @@ struct Shot
   status_screen::Inputs in;
 };
 
+// The SD log's states the screen shows, for the check: no card, recording
+// with the longest size and the longest drops, and each stopped state.
+static session_log::View logState(session_log::State state, uint32_t session, uint32_t fileBytes, uint32_t drops)
+{
+  session_log::View v = {};
+  v.state = state;
+  v.session = session;
+  v.fileBytes = fileBytes;
+  v.drops = drops;
+  return v;
+}
+static const session_log::View LOG_STATES[] = {
+    logState(session_log::State::NoCard, 0, 0, 0),
+    logState(session_log::State::Recording, 13, 64u * 1024u * 1024u, 0), // SD 000013 64.0M
+    logState(session_log::State::Recording, 999999, session_log::MAX_FILE_BYTES - 1, 0),
+    logState(session_log::State::Recording, 13, 1024, 25), // SD 000013 DROP 25
+    logState(session_log::State::Recording, 999999, 1024, 100000),
+    logState(session_log::State::Full, 13, 0, 0),
+    logState(session_log::State::CardError, 13, 0, 0),
+    logState(session_log::State::NamesUsedUp, 999999, 0, 0), // SD NAMES USED
+};
+
 // WiFi drive with the handheld in control.
 static status_screen::Inputs healthy()
 {
@@ -325,33 +347,39 @@ static int runCheck()
                                                   handheld_controller::State::InControl};
   const uint8_t linkFlags[] = {0, protocol::TELEMETRY_SOURCE_CONFLICT, protocol::TELEMETRY_USB_IN_CONTROL,
                                protocol::TELEMETRY_BODY_STOPPED};
-  for (handheld_controller::State hh : handhelds)
-    for (uint8_t flags : linkFlags)
-    {
-      for (int m = 0; m < 6; m++)
-        for (int g = 0; g < 6; g++)
+  // Each with the SD log's recording mark and without it.
+  for (int rec = 0; rec < 2; rec++)
+    for (handheld_controller::State hh : handhelds)
+      for (uint8_t flags : linkFlags)
+      {
+        session_log::View log = rec ? LOG_STATES[1] : LOG_STATES[0];
+        for (int m = 0; m < 6; m++)
+          for (int g = 0; g < 6; g++)
+          {
+            status_screen::Inputs in = healthy();
+            in.handheld = hh;
+            in.telemetry.flags = flags;
+            in.telemetry.bodyMode = (uint8_t)m;
+            in.telemetry.gait = (uint8_t)g;
+            in.log = log;
+            checkPage(r, in, Page::Drive, "mode and gait");
+          }
+        for (int gesture = 1; gesture < 6; gesture++)
         {
           status_screen::Inputs in = healthy();
           in.handheld = hh;
           in.telemetry.flags = flags;
-          in.telemetry.bodyMode = (uint8_t)m;
-          in.telemetry.gait = (uint8_t)g;
-          checkPage(r, in, Page::Drive, "mode and gait");
+          in.telemetry.bodyMode = 5;
+          in.telemetry.gesture = (uint8_t)gesture;
+          in.log = log;
+          checkPage(r, in, Page::Drive, "gesture");
         }
-      for (int gesture = 1; gesture < 6; gesture++)
-      {
         status_screen::Inputs in = healthy();
         in.handheld = hh;
-        in.telemetry.flags = flags;
-        in.telemetry.bodyMode = 5;
-        in.telemetry.gesture = (uint8_t)gesture;
-        checkPage(r, in, Page::Drive, "gesture");
+        in.telemetryFresh = false;
+        in.log = log;
+        checkAllPages(r, in, "link lost");
       }
-      status_screen::Inputs in = healthy();
-      in.handheld = hh;
-      in.telemetryFresh = false;
-      checkAllPages(r, in, "link lost");
-    }
 
   // The strip: every fault bit, the e-stop, each source state and the
   // simulation (more than it holds: the words that fit, whole, then "+N"),
@@ -461,22 +489,26 @@ static int runCheck()
   // The link page: every rate at its limit, the oldest telemetry, each
   // source state, the longest network name and password, and network texts
   // longer than a field holds (cut at status_screen::TEXT_CHARS).
+  // Each with every SD log state, its longest texts among them, beside the
+  // oldest telemetry's age.
   std::string longText = repeat('W', status_screen::TEXT_CHARS + 4);
-  for (uint8_t flags : linkFlags)
-    for (handheld_controller::State hh : handhelds)
-    {
-      status_screen::Inputs in = healthy();
-      in.handheld = hh;
-      in.rates = {true, 65535, 65535, true, 65535, 65535};
-      in.telemetryAgeMs = UINT32_MAX;
-      in.telemetry.flags = flags;
-      in.network = "spooder-drive-ffff";
-      in.password = "wwwwwwwwww";
-      checkPage(r, in, Page::Link, "link page");
-      in.network = longText.c_str();
-      in.password = longText.c_str();
-      checkPage(r, in, Page::Link, "link page, longest field texts");
-    }
+  for (const session_log::View &log : LOG_STATES)
+    for (uint8_t flags : linkFlags)
+      for (handheld_controller::State hh : handhelds)
+      {
+        status_screen::Inputs in = healthy();
+        in.handheld = hh;
+        in.rates = {true, 65535, 65535, true, 65535, 65535};
+        in.telemetryAgeMs = UINT32_MAX;
+        in.telemetry.flags = flags;
+        in.network = "spooder-drive-ffff";
+        in.password = "wwwwwwwwww";
+        in.log = log;
+        checkPage(r, in, Page::Link, "link page");
+        in.network = longText.c_str();
+        in.password = longText.c_str();
+        checkPage(r, in, Page::Link, "link page, longest field texts");
+      }
 
   // The start-up log: every line at status_screen::LINE_CHARS, on the
   // whole screen. Its lines' cells overlap by design and their ink does not
@@ -492,29 +524,32 @@ static int runCheck()
   }
 
   // The setup screen: the longest network name the bridge makes, every link
-  // state, e-stop and body mode, and lines at status_screen::SETUP_LINE_CHARS.
+  // state, e-stop and body mode, lines at status_screen::SETUP_LINE_CHARS,
+  // and every SD log state with its longest texts.
   checkContext = "setup screen";
   std::string longSetup = repeat('W', status_screen::SETUP_LINE_CHARS + 4);
-  for (int variant = 0; variant < 2; variant++)
-    for (uint8_t flags : linkFlags)
-      for (int m = 0; m < 6; m++)
-        for (int fresh = 0; fresh < 2; fresh++)
-        {
-          status_screen::SetupInputs in = {};
-          in.ssid = variant ? longSetup.c_str() : "spooder-ffff";
-          in.password = variant ? longSetup.c_str() : "wwwwwwwwww";
-          in.address = variant ? longSetup.c_str() : "192.168.4.1";
-          in.portalConnected = m % 2 == 0;
-          in.telemetryFresh = fresh != 0;
-          in.telemetry.flags = flags;
-          in.telemetry.bodyMode = (uint8_t)m;
-          in.telemetry.faults = m % 2 ? protection::EMERGENCY_STOP : 0;
-          status_screen::Line lines[status_screen::LINE_COUNT];
-          status_screen::composeSetup(in, lines);
-          beginSurface();
-          for (int i = 0; i < status_screen::LINE_COUNT; i++)
-            drawSetupLine(screen, i, lines[i]);
-        }
+  for (const session_log::View &log : LOG_STATES)
+    for (int variant = 0; variant < 2; variant++)
+      for (uint8_t flags : linkFlags)
+        for (int m = 0; m < 6; m++)
+          for (int fresh = 0; fresh < 2; fresh++)
+          {
+            status_screen::SetupInputs in = {};
+            in.ssid = variant ? longSetup.c_str() : "spooder-ffff";
+            in.password = variant ? longSetup.c_str() : "wwwwwwwwww";
+            in.address = variant ? longSetup.c_str() : "192.168.4.1";
+            in.portalConnected = m % 2 == 0;
+            in.telemetryFresh = fresh != 0;
+            in.telemetry.flags = flags;
+            in.telemetry.bodyMode = (uint8_t)m;
+            in.telemetry.faults = m % 2 ? protection::EMERGENCY_STOP : 0;
+            in.log = log;
+            status_screen::Line lines[status_screen::LINE_COUNT];
+            status_screen::composeSetup(in, lines);
+            beginSurface();
+            for (int i = 0; i < status_screen::LINE_COUNT; i++)
+              drawSetupLine(screen, i, lines[i]);
+          }
   // Its QR code, for the longest join code: the longest network name (WiFi
   // drive's, longer than setup mode's) and a password.
   char joinCode[access_point::JOIN_CODE_SIZE];
@@ -559,7 +594,7 @@ int main(int argc, char **argv)
   static power_history::History history;
   benchMinute(history);
 
-  Shot shots[7];
+  Shot shots[10];
   shots[0] = {"bridge-wifi-drive", Page::Drive, healthy()};
   shots[1] = {"bridge-power", Page::Power, healthy()};
   shots[1].in.history = &history;
@@ -592,6 +627,14 @@ int main(int argc, char **argv)
   shots[6].in.telemetry.voltageMv = 5540;
   shots[6].in.currentPeak = {true, 4300, 0, 0, true, 0};
   shots[6].in.voltageLow = {true, 5540, 0, 0, true, 0};
+  // The SD log: recording (the header's mark, and the link page's line),
+  // and a full card.
+  shots[7] = {"bridge-sd-recording", Page::Drive, healthy()};
+  shots[7].in.log = logState(session_log::State::Recording, 13, 2516583, 0); // 2.4 MiB
+  shots[8] = {"bridge-sd-recording-link", Page::Link, healthy()};
+  shots[8].in.log = shots[7].in.log;
+  shots[9] = {"bridge-sd-full", Page::Link, healthy()};
+  shots[9].in.log = logState(session_log::State::Full, 13, 0, 0);
 
   LGFX_Sprite screen;
   screen.setColorDepth(16);
@@ -654,6 +697,16 @@ int main(int argc, char **argv)
   for (int i = 0; i < status_screen::LINE_COUNT; i++)
     drawSetupLine(screen, i, lines[i]);
   if (!writePng(screen, scaled, scale, dir + "/bridge-setup.png"))
+    return 1;
+
+  // The setup screen while the SD log records.
+  setup.log = logState(session_log::State::Recording, 13, 2516583, 0);
+  status_screen::composeSetup(setup, lines);
+  screen.fillScreen(screen.color888(bf::INK >> 16, (bf::INK >> 8) & 0xff, bf::INK & 0xff));
+  drawSetupQr(screen, joinCode);
+  for (int i = 0; i < status_screen::LINE_COUNT; i++)
+    drawSetupLine(screen, i, lines[i]);
+  if (!writePng(screen, scaled, scale, dir + "/bridge-setup-sd.png"))
     return 1;
   return 0;
 }
