@@ -1567,15 +1567,18 @@ void test_sd_log_card_error_and_names_used_up()
   assertStripUnchanged(healthy(), logView(LogState::NamesUsedUp, 999999));
 }
 
-// A strip full of faults (every fault, the e-stop, the source conflict and
-// the simulation, cut on its last line) is the same in every log state: the
-// log never cuts a fault from it.
+// A strip full of faults (every fault, the e-stop, the battery, the source
+// conflict and the simulation, more than it holds, so it ends with +N) is the
+// same in every log state: the log never takes a fault's place in it.
 void test_sd_log_never_changes_a_full_strip()
 {
   Inputs in = healthy();
   in.emergencyStop = true;
   in.telemetry.faults = 0xFFFF;
   in.telemetry.flags = protocol::TELEMETRY_SOURCE_CONFLICT | protocol::TELEMETRY_SIMULATED;
+  composePage(in, Page::Drive, view);
+  TEST_ASSERT_EQUAL_STRING("E-STOP  BATTERY FLAT - UNPLUG  LOW V", view.strip.lines[0]);
+  TEST_ASSERT_EQUAL_STRING("OVERCURRENT  OVERLOAD  BROWN-OUT  +12", view.strip.lines[1]);
   for (int i = 0; i < LOG_STATES; i++)
     assertStripUnchanged(in, everyLogState(i));
   in.telemetryFresh = false;
