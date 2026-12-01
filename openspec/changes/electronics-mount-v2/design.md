@@ -708,3 +708,8 @@ Assumptions and risks:
 - **The panel's seat** (groove and bosses) fixes where task 6.1's panel stands: its foot in the groove and two screw flanges over the bosses at (3.5, −33.5) and (−47, −32.6).
 
 Left open: task 5.2 waits for `waveshare-bridge` task 8.1 (and the board's hole check, task 2.3); task 5.3 (every route's tie holes and slots, with the new sleeve and frame-clearance checks) is not done in this run.
+
+#### Cooling: no fans in the layout (user, 2026-12-01)
+
+With the SZBK07 gone, the mount is passively ventilated: an inlet low on one side, an outlet high on the other, the SBEC's heatsink plate facing the air path and touching no printed part. No fan is placed on the deck and no fan wiring is routed. The cover keeps a provision for one 30 × 30 × 10 mm fan in a wall (screw holes and a grille, on the air path), unused unless task 7.4's thermal check fails without a fan. Estimate behind it (not measured): the servo current is capped at 6 A sustained by protection, so the SBEC delivers at most about 36 W at 6 V and loses about 2–4 W at 90–94 % efficiency; the XL4005-M loses under 1 W; the heatsink plate is expected around 60–75 °C at a 25 °C room. v1's fan holders and fan constants are dropped from the deck.
+
