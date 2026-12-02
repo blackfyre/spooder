@@ -180,3 +180,15 @@ Dependencies are pinned inline in `build.py` (Python 3.12, build123d 0.13.0, num
 `step/` is replaced as a whole: the files are staged beside it, re-read, then `step/` is renamed to `step.old/`, the staging folder to `step/`, and `step.old/` removed. A run killed between the renames leaves the old files complete in `step.old/`, and the next build, in any mode, restores them before anything else.
 
 CI does not run `mise run cad-reference`, as it does not run `mise run cad`: neither import tool is installed there.
+
+## build123d pitfalls
+
+Collected while building the v1 electronics mount and these parts (moved here from the `spooder-printed-parts` skill when the mount moved to MitCad):
+
+- **`Box` and `Cylinder` are centred by default.** Use `align=(CENTER, CENTER, MIN)`, or a helper that takes a corner (v1's mount had `box()`). A test hole at the top face of a centred box is a groove, not a hole.
+- **Check rotations and extrude directions with a bounding box.** `Rot(Z=90) * (Rot(X=90) * extrude(...))` extrudes towards −x (v1's mount compensated in a `yz_prism` helper). Nest the rotations explicitly.
+- **`Face.normal_at()` already respects the face's orientation.** Don't flip it again.
+- **Face tessellation can return only part of a curved face** (half of a hole's cylinder). For normals, sample `position_at(u, v)` and keep the points that pass `is_inside()`.
+- **`offset()` on a face with holes fails.** For a face's width, measure the farthest sample point from its edges instead.
+- **Tessellating a whole vendor STEP model can throw on a single face.** To render or mesh one, tessellate face by face inside a try. v1's mount checks avoided this by reducing the model to boxes.
+- **A 45° cutter must be centred on its plane.** Offsetting it by `grow` needs `grow·√2` along the axis. Measure the result rather than trusting the arithmetic.

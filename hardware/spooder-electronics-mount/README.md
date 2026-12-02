@@ -2,7 +2,7 @@
 
 Spooder's own printed mount for its electronics on the frame top. Version 2 (the OpenSpec change `electronics-mount-v2`) is built in MitCad and replaces v1 here; v1, generated with build123d, is whole at the tag `v1.0.0` (`git checkout v1.0.0 -- hardware/spooder-electronics-mount`).
 
-**State:** the MitCad toolchain and the checks are in place. The design holds task 3.3's layout of held parts, reserved zones and cable routes, the deck with its holders (task group 5), the power panel and the inlet clamp (task group 6), the cover with its inlays and the BOOT plunger (task group 7), and the four corner bumpers (task group 8), which `print/` and `step/` hold. The bridge's holder (task 5.2) and the tie holes of every route (task 5.3) are not drawn yet. The sections after "Hardware" still describe v1 until the v2 layout replaces them (the change's tasks 8 to 10). `check.py` holds the checks of v2's parts (the power panel, the routes and their ends, the splitters, the bezel, the BOOT plunger, the access envelopes, the enclosure, the cover's lift-off and closed lid, the air channel and the fan's provision, the bumpers, the heat-set insert cavities and the markings), each run once the bodies it reads are drawn; the body names they read are in the change's design.md, "The new checks (task group 4)", "Deck and holders (task group 5)", "Cover (task group 7): built" and "Bumpers (task group 8): built".
+**State:** every v2 part is drawn and checked: the deck with its holders and the bridge's holder (task group 5), the power panel and the inlet clamp (task group 6), the cover with its inlays and the BOOT plunger (task group 7) and the four corner bumpers (task group 8), with every cable route reserved and both servo lead entries open. `print/` and `step/` hold them, and `layout.json` describes them for the assembly and the assembly guide. Not yet done: the measurements that need the parts in hand ("Measure before printing", the change's tasks 2.1a to 2.6), the test prints (task 11.2) and the fit check on the robot (task 11.3). The body names the checks read are in the change's design.md ("Built in MitCad", "The new checks (task group 4)" and the "built" records of task groups 5 to 8).
 
 | File | What it is |
 |---|---|
@@ -42,16 +42,18 @@ Everything prints in PETG. Each file holds one copy of its part, in the robot's 
 
 ## Printing
 
-Starting settings for a Bambu P1P with an AMS and a 0.4 mm nozzle (assumed: not yet tried on test prints, task 7.2):
-- **Every part:** PETG at the filament's own profile, 0.2 mm layers (the cover's inlays are 0.6 mm, three layers), **no supports**: every part passes the 45° overhang check in its orientation, and its horizontal holes are teardrops. A smooth or textured PEI plate with a glue stick as a release agent for PETG.
-- **Deck:** 3 walls, 25 % infill. The cover's posts are 2 mm walls round their insert holes, so they print solid.
-- **Cover:** 3 walls, 15 % infill, a 5 mm brim against warping (tall PETG walls on an open frame), and no draughts round the printer. The inlays print in the first three layers, so the purge is small; set the prime tower's volume to the slicer's minimum.
+Starting settings for a Bambu P1P with an AMS and a 0.4 mm nozzle (assumed: not yet tried; the test prints are the change's task 11.2):
+- **Every part:** PETG at the filament's own profile, 0.2 mm layers (the inlays are 0.6 mm, three layers), **no supports**: every part passes the 45° overhang check in its print orientation, and every hole that runs horizontally as printed is a teardrop. A smooth or textured PEI plate with a glue stick as a release agent for PETG.
+- **Colours:** black and orange PETG. The orange filament is not chosen yet; the assembly and the guide show it as `#e2551d`.
+- **Deck:** 3 walls, 25 % infill. Its posts are 2 mm walls round their insert cavities, so they print solid.
+- **Cover:** 3 walls, 15 % infill, a 5 mm brim against warping (tall PETG walls on an open frame), and no draughts round the printer. Its orange inlays print in the first three layers, so the purge is small; set the prime tower's volume to the slicer's minimum.
+- **Power panel:** 3 walls, 30 % infill. Its black inlays print in the first three layers, face down, as the cover's do.
 - **Bumpers:** 3 walls and 0 % infill, with 4 top and bottom layers, so each prints as a hollow shell that gives in a knock. Print the four at once.
-- **Holders and spacers:** 3 walls, 30 % infill.
+- **Holders, shelves, the clamp, the plunger and the spacers:** 3 walls, 30 % infill.
 
 ## Hardware
 
-For the deck, its holders, the power panel, the inlet clamp, the cover and the bumpers (task groups 5 to 8), besides the electronics themselves (the servo converter, the XL4005-M buck, the inline 15 A ATO fuse holder, the two WAGO 221-420s and two 221-413s, the divider and the 1N5819 Schottky diode each in 6 mm heat-shrink, the Servo 2040, and later the LSM6DSO breakout):
+For the deck, its holders, the power panel, the inlet clamp, the cover and the bumpers (task groups 5 to 8), besides the electronics themselves (the XT60E-M panel inlet, the KCD4 rocker, the servo converter, the XL4005-M buck, the inline 15 A ATO fuse holder, the two WAGO 221-420s and two 221-413s, the divider and the 1N5819 Schottky diode each in 6 mm heat-shrink, the single-way inline connector on the bridge's 5 V lead, the Servo 2040, the Waveshare ESP32-S3-Touch-LCD-3.5, and later the LSM6DSO breakout; [`docs/bom.md`](../../docs/bom.md) lists them):
 
 | Item | Count | Where |
 |---|---|---|
@@ -79,100 +81,112 @@ The screw lengths follow from the stack: the floor screws' counterbores leave 1.
 
 ## Assembly order
 
-The order follows what covers what: the floor screws lie under the SZBK07 and the board, the loose holders are kept in their pockets by what goes over them, and the LM2596 is adjusted before its holder covers it.
+The order follows the screws and what covers what. The buck shelf and the inlet clamp are screwed from under the deck, where the frame top covers their screws once the deck is on it, so the power end of the deck is built off the robot. The deck's floor screws lie under the + holder and the bridge's holder, and the M2 screws that hold the bridge board are driven with its holder off the deck. The electrical steps (settings, continuity, wiring) are in the `spooder-hardware-check` skill and [`docs/wiring.md`](../../docs/wiring.md).
 
-1. Press the three M3 inserts into the deck's cover posts with a soldering iron.
-2. Set the SZBK07 to 6.0 V and the LM2596 to 5.0 V on the bench (the `spooder-hardware-check` skill), and solder the harness: the XT60, the fuse holder and the leads to the SZBK07's input and the LM2596's input; the LM2596's output leads to J6 pin 17 (through the diode in its heat-shrink) and to the T-Display's 5V pin, and their ground to J6; the fan leads, if fitted, to the LM2596's output pads.
-3. Stand the four spacers on the frame top's floor inserts, lay the deck on the ring and the spacers, and drive the eight deck screws: M3 × 6 at the ring, M3 × 10 through the spacers.
-4. Drop the loose holders into their pockets: the IMU's pad, the LM2596's two standoffs, the intake fan's holder and the exhaust fan's two holders.
-5. Screw the LSM6DSO breakout onto its pad (when fitted), with its wires out of its rear edge towards J6.
-6. Seat the SZBK07 between its blocks and ribs, its input end left.
-7. Screw the Servo 2040 onto its standoffs over the IMU, the servo leads down through the two lead slots in front of it.
-8. Push the XT60 into its cradle against its back stops and tie it down; tie the fuse holder down at both ends.
-9. Screw the LM2596 onto its standoffs, and tie the diode down through its pair of holes in front of the module.
-10. Lay the wires in their routes (below) and connect the screw terminals and J6.
-11. Fit the T-Display's holder over the LM2596, feeding the T-Display's 5V and link wires up through the slot in its right wall, and lay the T-Display on its pads between the lips, screen up.
-12. Fit the fans, if any, into their holders, the exhaust blowing out and the intake blowing in.
-13. Lower the cover straight down onto the deck's rim and drive its three M3 × 10 screws through the lid.
-14. Slide each bumper down onto its corner's rails until its slots stop on the wedges and its detents snap into the side walls.
+1. Press the M3 × 4.6 × 4.0 heat-set inserts with a soldering iron: four into the deck's lid posts, two into its power panel bosses, and four into the cover's corners from outside, flush with the corner faces.
+2. Push the BOOT plunger through the cover's left wall from outside, prongs first, until its shoulder snaps through the guide.
+3. On the bench: set the servo converter's jumper to 6.0 V and check its output with a meter; set the XL4005-M to 5.0 V, check it under load and seal its trimmer; check with a meter that each WAGO 221-420's ten clamps are common.
+4. Solder the leads that are joined off the deck: the fuse holder's lead to the inlet's + tail and the negative lead to its − tail (12 AWG); the buck's pad leads; the Schottky diode inline on the buck's output lead to J6 pin 17, in its heat-shrink; the divider in its heat-shrink on the sense lead; the inline connector on the bridge's 5 V lead; the J6 header on the Servo 2040.
+5. Off the robot, build the deck's power end:
+   1. Tie the Schottky diode's sleeve down through its two slots, behind the right servo lead entry.
+   2. Stand the servo converter on its long edge between its side stops, its heatsink plate towards the right wall, its input end rearward and its jumper at the front.
+   3. Lower the buck shelf over it, its front column on its pin and its two columns against the converter's ends, and drive the M3 × 8 self-tapping screw up from under the deck into the rear column. Screw the XL4005-M onto the shelf.
+   4. Snap the KCD4 rocker into the power panel's well from the face, and screw the XT60E-M's flange to the panel's back. Stand the panel's foot in the deck's groove and screw its two tabs into the bosses' inserts.
+   5. Lay the fuse holder on its tie post. Put the pad over the inlet's negative and the fuse holder, fit the inlet clamp over them, and drive its M2.5 × 10 screw up from under the deck. Tie the fuse holder down at its post.
+6. Stand the four spacers on the frame top's floor inserts, lay the deck on the ring and the spacers, and drive the eight deck screws: M3 × 6 at the ring, M3 × 10 through the spacers. **Open point:** the inlet clamp's foot overhangs the head of the rear-left floor screw (x −12.86, y −19.06) by about 1.9 mm, so that screw cannot go in or out with the clamp fitted, and the frame top lies under most of the clamp's own screw, so the clamp cannot wait until the deck is down (design.md, "Documentation (task group 10)"; to be settled by the fit check, task 11.3). Until it is settled, drive the other seven and leave that one out.
+7. Screw the LSM6DSO breakout onto its pad, when fitted, its wires out towards J6.
+8. Feed nine servo leads up through each side opening (left and right) from inside the frame, and screw the Servo 2040 onto its standoffs.
+9. Drop the − WAGO 221-420 into its keyed pocket, levers towards the access side, and the − 221-413 between its lower walls. Fit the junction shelf on its three pins and lay the + 221-413 on it.
+10. Fit the + holder: its left arm on the deck's post and pin, its right arm screwed into the deck's column (M3 × 10 self-tapping). Drop the + 221-420 into its pocket on the shelf, and tie the divider down on the holder's shelf.
+11. Lay the wires in their routes (below), clamp them in the WAGO blocks, tie the − block's wires through the deck's two slots, and connect EXT, the sensor header and J6. Fold the servo converter's spare lead lengths into their spaces over the − splitter and the junctions.
+12. With the bridge's holder off the deck, screw the Waveshare board onto it from below (four M2 × 5 through the cups into the board's standoffs), and plug the J8 jumpers in. Screw the holder onto the deck's three columns from above (M3 × 10 self-tapping), and tie the 5 V lead's inline connector at the holder's tab.
+13. Fit the fan only if the servo converter runs too hot without it ("Cooling").
+14. Pull the BOOT plunger out by its head, lower the cover straight down onto the deck, and drive its four M3 × 6 screws through the lid into the posts.
+15. Slide each bumper down onto its corner's rails until it rests on their wedges, and drive its M3 × 6 screw into the corner's insert.
 
-Opening for calibrating or flashing is the reverse of step 13 only: the bumpers stay on the cover's rails and lift off with it, nothing is unplugged, and the Servo 2040's USB-C port faces the left with room for a cable. Unplug the battery at the XT60 first: there is no intrusion switch.
+**Opening the cover** for calibrating or flashing is the reverse of step 14 only: take the four lid screws out, pull the BOOT plunger out by its head (pressed in under the glass's edge, it would catch), and lift the cover off with its bumpers. Nothing is unplugged, unless a fan is fitted, whose lead comes off first. The Servo 2040's USB-C port faces the left wall and the bridge's the front, each with room for a bulky plug and its cable's bend. Disconnect the bridge's 5 V inline connector before a computer goes on the bridge's USB-C. Switch the servo power off at the rocker before opening, and unplug the battery after use: the logic stays on while the battery is plugged in.
 
 ## Cable routes
 
-Each run has a reserved route that no part enters (`routes()` in `layout.py`), reaching each terminal from the side it takes its wires from. Wire gauges follow the hardware-check skill.
+Each run has a reserved route that no part enters (the `zone/route/<run>` boxes of `mount.json`; `ROUTES` in `check.py` gives each run's ends), reaching each terminal from the side it takes its wires from. The electrical rules are in [`docs/wiring.md`](../../docs/wiring.md) and the `spooder-hardware-check` skill.
 
-| Route | Wires | Path |
+| Route | From → to | Wire |
 |---|---|---|
-| `xt60 to fuse and szbk07 input` | 14–16 AWG | from the XT60's solder cups along the left side through the fuse holder to the SZBK07's input end |
-| `szbk07 output to ext` | 14–16 AWG | from the SZBK07's output end up the corridor on the right to the Servo 2040's EXT terminal, from its right edge |
-| `fused supply to lm2596` | 22–24 AWG | from the fuse holder's output beside the SZBK07's input end, along the band between the SZBK07 and the board, and up the corridor to the LM2596's input pads |
-| `lm2596 output` | 22–24 AWG | from the LM2596's output pads, through the Schottky diode tied down in front of the module, under the board to J6's 5V pin; the only route a held part (the diode) lies in |
-| `lm2596 output to t-display` | 22–24 AWG | from the LM2596's output pads down in front of the module, back under it and up the slot in the T-Display's holder to the T-Display's 5V pin (pin 1 of the header row by the right wall, at its USB end) |
-| `t-display link to j6` | GND, TX, RX | from the T-Display's pins 2 to 4 (GND, GPIO27, GPIO26) on the same row down the holder's slot, under the LM2596 to the corridor, and along the band behind the board to J6 |
-| `servo leads` | 18 servo plugs | from the servo header in front of the board down through the two lead slots to the open frame below |
-| `end-stop wires` | 7 (six end-stops and their ground) | up through the end-stop entry in the corridor to the sensor header, from its right edge |
-| `imu to j6` | 4 | from the LSM6DSO's rear edge under the board into the band, and up to J6 |
-| `pass-through to j6` | 4 (the VL6180X) | up through the pass-through in the band to J6 |
-| `usb-c cable` | a USB-C plug | out of the Servo 2040's left edge over the deck's rim; reserved with the cover off only |
-| `battery plug` | the mated XT60 plug | outside the left wall's notch, within the legs' keep-clear radius |
+| `inlet-pos-to-fuse` | the inlet's + tail → the fuse holder | 12 AWG, the fuse holder's own lead, held by the inlet clamp |
+| `fuse-to-plus` | the fuse holder → the + splitter | 12 AWG |
+| `inlet-neg-to-minus` | the inlet's − tail → the − splitter | 12 AWG, held by the inlet clamp |
+| `plus-to-switch` | the + splitter → the switch's input | 12 AWG |
+| `switch-to-converter` | the switch's output → the servo converter's input + | the converter's own red lead (read as 14 AWG) |
+| `minus-to-converter` | the − splitter → the servo converter's input − | the converter's own black lead (read as 14 AWG) |
+| `converter-to-ext` | the servo converter's output → the Servo 2040's EXT terminal | its two twisted output pairs (read as 14 AWG), joined per polarity in the two WAGO 221-413s, then one short ferruled lead per pole to EXT |
+| `plus-to-buck` | the + splitter → the buck's IN+ | 22–24 AWG |
+| `buck-in-neg` | the buck's IN− → J6 pin 1 (GND) | 22–24 AWG |
+| `buck-out-neg` | the buck's OUT− → J6 pin 3 (GND) | 22–24 AWG |
+| `buck-out-to-j6` | the buck's OUT+ → J6 pin 17 (5V) | 22–24 AWG, through the Schottky diode in its sleeve, tied at both ends |
+| `bridge-5v` | the buck's OUT+ → the inline connector → the bridge's 5 V (VBUS) | 22–24 AWG; the connector tied at the bridge holder's tab, outside the board's footprint |
+| `link-tx` | the bridge's GPIO17 TX → J6 pin 13 (GPIO21, the robot's RX) | 22–26 AWG |
+| `link-rx` | the bridge's GPIO18 RX → J6 pin 14 (GPIO20, the robot's TX) | 22–26 AWG |
+| `link-gnd` | the bridge's GND → J6 pin 16 (GND) | 22–26 AWG |
+| `sense` | the + splitter → the divider → J6 pin 8 (A2, GPIO28); the divider's ground → J6 pin 16 | 22–26 AWG, the divider in its sleeve, tied at both ends |
+| `end-stops` | the end-stop entry → the sensor header | six signal wires and their ground |
+| `i2c` | the IMU and the I²C pass-through → J6 pins 10 (SDA, GPIO26), 9 (SCL, GPIO27), 12 (INT, GPIO19), 15 (3V3) and 5 (GND) | 22–26 AWG |
+| `servo-leads-left`, `servo-leads-right` | each side opening → the servo header | nine servo plugs each, up from inside the frame |
 
-The fans' leads (2 × 26 AWG each) have no route of their own: the exhaust fan's run to the LM2596's output pads beside it, the intake fan's along the `fused supply to lm2596` route.
+The bridge's header connections are named by signal only: its pin numbers are confirmed on the board (`waveshare-bridge` task 8.1). No J6 pin takes more than two wires: pin 16 takes the bridge's GND and the divider's ground. The servo converter's spare lead lengths are folded into two reserved spaces, over the − splitter (input) and over the junctions (output). No fan wiring is routed.
 
 ## Cooling
 
-The mount is passive and ready for fans. Air comes in through the grille low in the left wall behind the XT60 (336 mm² open), crosses over the SZBK07's heatsinks and leaves through the grille high in the front-right corner face, so warm air rising and the exhaust fan both pull the same way; the lid has no opening over the SZBK07. The build keeps that channel clear, with no cross-section smaller than the inlet's open area.
-
-- **Exhaust fan** (30 mm, blowing out): fit it first if the SZBK07 runs hot. Its holders stand above the board's front-right corner behind the outlet.
-- **Intake fan** (30 mm, blowing in, optional): on the deck behind the inlet.
-- **Supply:** both run on 5 V from the LM2596's output pads, before the Schottky diode, so their current does not pass the diode on its way to J6. A 3010 fan draws about 0.1 A; the LM2596's 5 V rail carries both boards and both fans well within its rating.
-- **Limit:** after a 10-minute walk at full speed, cover on, the SZBK07's heatsink should stay at or below 70 °C (task 7.3), a margin below PETG's softening near 80 °C.
+The mount is cooled passively, with the servo converter's heatsink plate in the air path and touching no printed part:
+- **Inlet:** five 2 × 12 mm slots low on the right wall (z 35 to 47), facing the heatsink.
+- **Outlet:** ten 2 × 10 mm slots high on the front wall (z 66.5 to 76.5), at the far end of the converter's run, so the air passes the whole heatsink before it leaves. The lid has no opening above the converter.
+- **Channel:** a reserved channel (`zone/air/1` to `/4`) runs beside the heatsink from the inlet to the front, across in front of the buck under the lid, over the converter's output leads and along the front wall to the outlet. Its narrowest box (167 mm²) is no smaller than the inlet's net open area.
+- **Fan provision:** the 30 × 30 × 10 mm space behind the inlet against the right wall is kept clear, with four Ø3.4 screw holes through the wall round the grille. A 30 mm fan fitted there blows in, screwed through the wall with M3 × 16 screws and nuts, its lead taken to the buck's output by hand. Fit it only if the converter runs too hot without it (task 11.3).
+- **Estimate (not measured):** with the servo current capped at 6 A sustained, the converter delivers at most about 36 W and loses about 2–4 W; the XL4005-M loses under 1 W. Its heatsink plate is expected at about 60–75 °C in a 25 °C room, below PETG's softening near 80 °C.
 
 ## Layout
 
-The layout follows the wiring (`layout.py`, and `images/top.png` from above, the front at the top):
-- **Deck:** a 3 mm plate on the frame top's ring, its footprint the cover's (130 × 124 mm with 45° corner faces), with tabs forward and back to the ring's four inserts. It is screwed to all eight inserts with M3 button heads in counterbores; under it, a printed spacer at each of the four floor inserts (`spacer`, four copies) bridges the 5.75 mm down to the floor.
-- **SZBK07** across the rear, its input end (left) towards the XT60 and the fuse, its output end (right) towards a corridor up the right-hand side to the Servo 2040's EXT terminal. Blocks at its rear corners and low ribs at its front corners locate it; the cover is to hold it down.
-- **Servo 2040** in front of it, unturned, on 9 mm standoffs (M2.5 self-tapping), with the **LSM6DSO** breakout under it on its pad (a plate with two bosses, M2 self-tapping) near the body's centre. Its EXT terminal and sensor header face the corridor, J6 the band behind it, the servo header the two lead slots in front of it over the frame's open front, and its USB-C port the left, where a cable has room with the cover off.
-- **LM2596** on the right beyond the corridor, screwed (M2.5 self-tapping) onto two standoffs that raise it 13.5 mm off the deck, with the **T-Display** above it on its holder, so the screen sits beside the SZBK07 rather than over it. Its wires are soldered to its pads, so their routes rise only 3.8 mm (`LM2596_WIRE_HEIGHT`) above its board's underside. The **Schottky diode** lies in the LM2596's output route in front of the module, tied down through a pair of holes; that route runs under the board to J6's 5V pin.
-- **XT60** in the left wall, in a cradle on the deck: side walls that reach out to the wall as a hood for the plug, back stops either side of its solder cups for the push of plugging in, and a cable tie through the deck over its body for the pull of unplugging. It is set 9 mm in from the cover's outer face, so the battery's plug in it ends within the legs' keep-clear radius. The **fuse holder** lies behind it along the left side, tied down at both ends.
-- **Sensor provisions:** the end-stop wires come up through an entry in the corridor beside the sensor header; the distance sensor's four wires go down through a pass-through in the band to the open frame below.
-- **Cover** (`images/closed.png`): a faceted shell, 130 × 124 × 45.6 mm, standing on the deck's rim and printed lid-down. It is styled as a rugged sci-fi case. Its corners are 45° faces, its top edge a 3 mm 45° chamfer, and a 0.8 mm groove runs round its walls; above the groove each side wall carries a raised armour plate, 1.6 mm proud with 45° edges all round (the inlet's grille is cut through the left one). The lid has a window over the T-Display's screen and buttons, bevelled at 45° to the top except at the side button's outer end, and no opening over the SZBK07; blocks under it come within 0.5 mm of the SZBK07's corners, nearer than its 3 mm ribs are tall, so the cover holds it down, and another block comes within 2 mm of the intake fan's top, less than its holder's 10 mm lips, so the fan cannot lift out over them upside down. The left wall is notched over the XT60 for the battery's plug. The name, three chevrons and hazard stripes along the rear edge are flush yellow inlays, 0.6 mm (three layers) deep; panel lines 1 mm wide and hex bolt heads are engraved 0.6 mm into the lid.
-- **T-Display** raised on its holder until its header pins clear the lid, so the screen sits 9.5 mm below the lid's top. The holder is a portal over the LM2596: a wall between the module and the cover's right wall, a wall behind the module's input route, and a plate over the module, FIT under the board's underside parts. Pads rise from the plate into the board's three bare spots and bear on its underside there; they locate it sideways, and a lip beyond each end of the board (the rear one a block) locates it lengthwise, 2 mm above its underside. It is not screwed: the cover, 0.3 mm over the board's header pins by the right wall (1.2 mm under the flat of the lid), holds the board and the holder down. It prints on its back (rear face down).
-- **Loose holders** (white): the LM2596's standoffs, the IMU's pad, the fans' holders and the T-Display's holder sit in 1.5 mm pockets in the deck (0.2 mm clearance) and are kept there by what lies over them: the T-Display's holder over the LM2596, the Servo 2040 over the IMU, the cover over the T-Display's pins, and the lid 0.5 mm over the fan holders' cheeks, with the fans fitted or not. The Servo 2040's standoffs stay part of the deck, which takes its screws.
-- **Bumpers** (yellow): one part, fitted at each of the four corner faces. Each corner face carries two vertical dovetail rails near its ends, clear of the outlet's grille, their tops 45° wedges flush with the top chamfer. A bumper is a corner guard, 5 mm thick, that slides down onto them until its slots' sloped ends rest on the wedges, and is held there by a detent on each wrap: a quarter-sphere bump that snaps into a dimple in the side wall. To take it off, spring both wraps out (a fingernail or a screwdriver under each) and lift: it comes off with the cover in place. It has a post over each end of the corner face, round its rail and past the face's end, ridged across in V grooves; above the inlet's grille thin skirts wrap 6 mm onto the side walls (they spring for the detents), and above the outlet's grille a cap joins them over the top chamfer, 3.5 mm above the lid (above the cover's screw heads). The middle of the face stays open for the outlet. It prints hollow, so its shell gives in a knock. It prints on its top.
-- **Fastening:** three M3 screws down through the lid into heat-set inserts (Ø4.4 × 5) in posts on the deck, at the front-left, rear-left and rear-right; the front-right corner holds the exhaust fan, and no post fits beside it clear of the routes. The holes are vertical, so round, and each screw has a straight path from above.
-- **Cooling:** the inlet is a grille of seven 2 × 24 mm slots low in the left wall behind the XT60 (336 mm² open), the outlet seven 2 × 26 mm slots high in the front-right corner face. A 30 mm intake fan position (optional, blowing in) stands on the deck behind the inlet, between lips and a cheek, with the XT60 cradle's wall at its front end; the exhaust position (blowing out) stands above the board's front-right corner on two columns, with cheeks at its ends that reach in over its inner face as lips (the cover's wall stops it sliding out); the lips' undersides rise at 45° from the cheeks, so they print upright without hanging in the air. Both holders are separate white parts. The passive air channel runs from the inlet over the fuse holder, across over the SZBK07's heatsinks, forward over the board, in front of the T-Display and into the corner to the outlet.
+In the frame top's coordinates (+y forward; `images/top.png` from above, the front at the top):
+- **Deck:** a 3 mm plate under the cover's octagonal outline, with tabs to the frame ring's four inserts and a clear M3 hole at each of the frame top's eight inserts; a printed spacer under each of the four floor inserts bridges down to the floor.
+- **Power panel** on the rear wall, facing rearward: the KCD4 rocker on the left and the XT60E-M inlet on the right, the battery's mated plug and its lead's bend inside the rear tab of the legs' keep-clear region. The fuse holder and the + splitter lie in line ahead of the inlet's + tail; the − splitter behind the servo converter's input end.
+- **Servo converter** on its long edge on the right, its heatsink plate towards the right wall's inlet, its input end rearward; the **XL4005-M** on the buck shelf above it.
+- **Servo 2040** unturned at the front left on 4 mm standoffs, EXT on its right edge facing the converter's output end, J6 on its rear edge, its USB-C towards the left wall. The two WAGO 221-413s stand stacked in front of EXT; the + splitter rides on the + holder's shelf over the board.
+- **Waveshare board** along the left, screen up under the bezel, on the bridge's holder over the power panel, the fuse and the + holder: J8 on its right edge with the jumpers' space behind it, BOOT, RESET and PWR on its left edge towards the BOOT plunger, the TF slot at the rear end of that edge and the USB-C on its front edge.
+- **Sensor provisions:** the IMU's pad on the deck within 60 mm of the body's centre, the I²C pass-through over the rear-left window, and the end-stop entry beside the Servo 2040's sensor header.
+- **Servo lead entries:** an opening over each of the frame top's front side windows, its rims chamfered, with a route for nine plugs from each to the servo header.
+- **Cover:** an octagonal shell 140 mm across the flats, lid down as printed, styled as a rugged case: 45° corner faces cut back under the bumpers, a 4 mm 45° top chamfer, a wall groove, raised armour plates, the bezel, the power panel's chamfered opening, orange inlays on the lid and two engraved panel lines. Four corner bumpers reach beyond everything else in every horizontal direction and above the lid.
 
 ## What the build checks
 
-Every check runs on what the part set declares; an empty set passes. When any check fails, the build names every failure and writes nothing.
+Every check runs on the bodies the design declares (`held/…`, `zone/…`, `terminal/…`, the printed parts and their inlays); each is shown failing on its own bad design in `test/` and passing on its good twin (`check.py --test`). When any check fails, the build names every failure and writes nothing. Where each runs (MitCad or `check.py`) is in design.md, "Built in MitCad".
 
-- **One solid** per part, and distinct part names.
-- **Fit:** nothing outside the legs' keep-clear region (r ≤ 78.8 mm, or the tabs |x| ≤ 24, |y| ≤ 79), enforced from the frame floor up; nothing below the frame floor (z 20); each part within the 256 mm bed in its print orientation, at some turn about the vertical.
-- **Insert holes:** a clear M3 hole (Ø3.4) through the deck on each of the eight frame inserts, with material round it for the screw head.
-- **Overlaps** between printed parts, their copies and inlays, and held parts.
-- **Enclosure:** rays along ±x, ±y and +z from every held part's surface meet the cover, a vent's grille, another printed part or another held part (not a fan: both are optional), except from the regions declared exposed (the T-Display's screen and buttons, the XT60's mating face), which must meet nothing of the cover; the board's face round the screen in the window is exempt.
-- **Routes:** no printed or held part enters a reserved cable route, except the Schottky diode, wholly inside the LM2596's output route and in no other; every box of that route is at least the diode's sleeve (6 mm) across. A route reserved only with the cover off (the USB-C cable) is not checked against the cover.
-- **Route ends:** each route holds the space next to each terminal it ends at, on the side the terminal takes its wires from (the EXT terminal and the sensor header from +x, J6 from the board's rear edge, the T-Display's header rows from below), or the space above a wire entry in the deck.
-- **Frame clearance:** each tie hole, slot and pass-through runs clear through the deck and has at least 1.5 mm of free space above the frame top's model under it.
-- **Sensor provisions:** the LSM6DSO breakout within 30 mm of the centre, at least 10 mm from the SZBK07's outline, overlapping no held part, on two bosses with pilot holes, with a route to J6; the pass-through over open frame; the end-stop entry and the pass-through each taking their wires (7 and 4) side by side, the entry with a route to the Servo 2040.
-- **Overhangs** in each part's print orientation: no face looks down more steeply than 45° unless it lies on the bed or is planar, at most 3 mm wide, and nowhere more than 3 mm from where it hangs from material (an edge with a face going down from it: a wall, a column, a 45° face), so a bridge passes and an arm held at one end does not; a curved downward face never passes, so a horizontal hole must be a teardrop.
-- **Screwdriver paths:** a Ø4 cylinder from each screw head outwards along its axis meets no part fitted before the screw is driven.
-- **Air channel:** connected boxes from the space behind the inlet's grille past the SZBK07 to the space behind the outlet's, entered by no part (the fans left out, as the passive case has none), whose cross-section along each box and across each junction is nowhere smaller than the inlet's net open area. Each grille's open area is measured through the cover (its narrowest section across the wall, from exact sections between every depth where the wall's shape changes, including the narrowest point of a section that narrows between them, so a slot shut at any depth, however thin the skin, counts as shut): it must be the area the layout declares and no smaller than the inlet's. A box may be turned about the vertical (the run into the front-right corner); where two boxes in differently turned frames meet, the junction's cross-section across a flow is the shared region's widest section across it.
-- **Fans:** each fan position holds its held fan, supported under both ends and located at both end faces by the deck's holders, with the cover no nearer than 0.1 mm (it carries no fan); moved 1 mm across its width or inwards it meets its holder, and outwards its holder or the cover's wall; at least a quarter of the rays from its outer face pass out through its vent and past the bumpers; the exhaust faces out of the box; a part set with an air channel has an exhaust position.
-- **Bumpers:** in every horizontal direction (5° apart) and upwards, the bumpers reach at least 1 mm beyond the cover, every held part and the cover's screw heads (not their own), so their tops are above the lid and the screen; each is held by detents that sit clear in their dimples and, lifted 0.5 mm, meet the cover; each, lowered 0.5 mm, meets the cover (its stop), moved 0.1 mm sideways meets nothing (it slides on its rails), and raised by 0.5 to 80 mm meets nothing but through its detents (sprung aside, it comes off with the cover in place); each half of it, pulled off its corner face, meets the cover within 5 mm (each rail keeps its end on).
-- **Kept in place:** each loose holder rises less than its pocket's depth before something fixed stops it: rays straight up from every face of it that looks up measure how far it rises to what lies over it; a loose holder or a held part one carries, met on the way, is pushed up and rises only as far as it can itself (the LM2596's standoffs push the module, the T-Display's holder and the board up to the cover).
-- **Support:** the T-Display's holder bears on the board's underside (at least 2 mm² in each bare spot where the holder comes within 0.1 mm under the declared face and the board within 0.1 mm over it) and nowhere else under it, and the board moved 1 mm along x or y meets the holder.
-- **Cover:** every screen that must show sits below the cover's top; the cover comes nearer above a held-down part than its stops are tall (the SZBK07, the T-Display, the fans); the lid has no opening above the SZBK07 (rays up from its top, 1 mm apart, all meet the cover); the cover lifts straight off with its bumpers: nothing else lies above any face of it that looks up (rays up from them), and raised by 0.5 to 80 mm it overlaps nothing else.
+- **The build:** the design rebuilds from `mount.json` with every feature computed, `export-script --check` replays it with nothing omitted, and `checks.json`'s expectations pass.
+- **Parts:** one solid per part (its inlays apart), black or orange, with a print bed face, each inlay black or orange, and distinct names; the README's "Parts and colours" table lists each part's print file once with its copies, colour, inlay colours and print orientation, and nothing else.
+- **Measurements:** each entry of `measurements.json` equals the design's parameter of its name, names its reader, and is in "Measure before printing" with the same value (below).
+- **Fit:** nothing outside the legs' keep-clear region (r ≤ 78.8 mm, or the tabs |x| ≤ 24, |y| ≤ 79) or below the frame floor; each part within the 256 mm bed in its print orientation; the mated plug and its bend inside the keep-clear region; the cover within its height budget.
+- **Deck on the inserts:** a clear M3 hole through the deck at each of the frame top's eight insert positions.
+- **Overlaps** between printed parts, their copies and inlays, held parts and reserved zones, except where a zone allows a body (an inline part in its own route, the switch in its cut-out and clear space, the cover in its grilles and in the access envelopes it lifts off with).
+- **Overhangs** in each part's print orientation: no face looks down more steeply than 45° unless it is a planar bridge at most 3 mm wide that hangs from material within 3 mm, so a horizontal hole must be a teardrop.
+- **Heat-set inserts:** each declared M3 × 4.6 × 4.0 cavity tapers from `INSERT_M3_MOUTH_D` to `INSERT_M3_BOTTOM_D` over `INSERT_M3_DEPTH`, has a relief hole of the screw's clearance at least 1.0 mm deeper, no chamfer at its mouth, 2.0 mm of material round it and below the relief hole, and is a teardrop pointing up where it runs horizontally as printed; a screw position that takes an insert must have a declared cavity.
+- **Power panel:** the 1.0 mm clip wall round the KCD4's cut-out and the full wall elsewhere, the switch's 47 mm clear space, the guard (a flat plate and a straight edge meet the panel or a bumper before the rocker), and the inlet clamp across both inlet wires within 15 mm of the tails.
+- **Routes:** every run of "Cable routes" reserved and ending at exactly its terminals, at most two wires on a J6 pin, the splitters' polarity (only the inlet's negative and the servo converter's input on the − block), each inline part (the Schottky diode, the divider, the two 221-413s) wholly inside one box of its own route, the heavy runs' terminals at their boxes' ends and their bends at the wire's radius, and each route's free space; the sleeves at least their heat-shrink's size.
+- **Splitters:** each WAGO 221-420's pocket seats it only with its levers towards the access side, and a printed wall or a route at its face separates the two blocks.
+- **The bridge:** the bezel (rays up from the active area leave the cover; the screen at least `BEZEL_DEPTH` below the lid's top), the BOOT plunger (clear of BOOT at rest, meeting it before its stop, 3 mm from RESET and PWR), the access envelopes of both USB-C ports, the TF slot and the 5 V inline connector, and the holder (the board bears only round its four holes, meets the holder when moved 1 mm, and every M2 and holder screw has its driver path).
+- **Enclosure:** rays from every held part meet the cover, a grille's region, another printed part or a held part, except from the declared faces (the screen's active area, the inlet's mating face, the rocker's front).
+- **Cover:** no lid opening above the servo converter, and the cover with its inlays, plunger and bumpers lifts straight off with nothing else above any face of it.
+- **Bumpers:** in every horizontal direction and upwards they reach at least 1 mm beyond the cover, every held part and the cover's screw heads; each stops on its wedges, slides on its rails, is held by its screw, and with the screw out lifts off with the cover in place.
+- **Air channel and fan provision:** the inlet's and outlet's net open areas measured through the wall, the inlet low and the outlet high on different sides, no channel box or passage smaller than the inlet's area, the channel beside the converter, and the fan's 30 mm provision with its four screw holes.
+- **Markings:** each inlay's and engraving's narrowest stroke at least 0.8 mm, and engravings on bed faces at most 3 mm wide.
+- **Sensor provisions, frame clearance and servo lead entry:** the IMU's pad on printed bosses within 60 mm of the centre; each tie hole, slot and entry clear through the deck with at least 1.5 mm of free space above the frame top's model; each servo lead opening wholly over a side window, its rims chamfered, and each opening and route passing a servo plug and nine leads.
+- **Export:** each distinct part once, re-read: STL and 3MF meshes against the built part, each STEP file by `compare-step` and its solids named and ordered (the part's first, then each inlay entry's), each copy's placement reproducing it in the design, and `layout.json` against its schema.
 
 ## Output
 
-In the frame top's coordinates, each distinct part once (the four bumpers are one file):
-- `print/<part>.stl`, or `print/cover.3mf`: one object whose two parts are the body and the inlays, for the AMS (Bambu Studio 2.8.2 loads it as one object of two parts, each assignable to a filament). The files are in the robot's orientation: lay the cover lid-down in the slicer;
-- `step/<part>.step`.
+In the frame top's coordinates, each distinct part once (the four bumpers and the four spacers are one file each):
+- `print/<part>.stl`, or `print/<part>.3mf` for the cover and the power panel: one object whose two parts are the body and its inlays, each assignable to a filament on the AMS. The files are in the robot's orientation: turn each part to its print orientation in the slicer ("Parts and colours");
+- `step/<part>.step`, the part's solid first, then its inlays' solids;
+- `layout.json`, each part's files, colours and copies' placements, and the held parts' boxes.
 
-The build deletes files there that belong to no current part, and re-reads what it wrote: one print file and one STEP file per part, each with the built part's bounding box, the 3MF one object of two parts, and the deck's eight insert holes found again in its STEP. The files are byte-for-byte repeatable.
+The build writes into a staging folder, re-reads every file, and only then replaces `print/` and `step/` and writes `layout.json`; it deletes files there that belong to no current part. STL and 3MF files are byte-for-byte repeatable; STEP files differ only in their header's timestamp, so the build compares their geometry. `mise run cad-preview` renders `images/top.png`, `images/iso.png` and `images/underside.png` (path-traced, so not byte-repeatable and not gated).
 
 ## Measure before printing
 
@@ -299,7 +313,7 @@ Also measure, with no constant of their own yet:
 - the stack behind the bridge board (its holder and standoffs, its tallest back-side part, the jumpers in J8 with their wires bent) and above it (the screen to the bezel) (task 2.6);
 - the bridge board's revision label (V1 or V2), and which way its buttons press (task 2.3).
 
-The WAGO 221-413 (three-way) has no constants: it is added here only if the layout uses it (design.md, "Power chain details").
+The two WAGO 221-413s (three-way) join the servo converter's output pairs per polarity; their outline (`WAGO_221_413_*` above) is nominal until the two on hand are measured with the 221-420s (task 2.4a).
 
 ## Reference data
 

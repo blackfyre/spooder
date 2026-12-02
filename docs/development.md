@@ -13,7 +13,7 @@ mise run e2e               # the calibrator's link and session, and the handheld
 mise run handheld-test     # the handheld's Go checks (SDL2 development packages; mise run handheld-deps names any missing)
 mise run handheld-build    # the handheld for desktop Linux
 mise run handheld-package  # the handheld's device build and Spooder.pak.zip
-mise run cad               # when hardware/spooder-electronics-mount/ changes
+mise run cad               # when hardware/spooder-electronics-mount/ changes: MitCad (tools/mitcad.sh) builds it, check.py checks it
 ```
 
 These are the verification gates; `CLAUDE.md` lists them with the rules for warnings. CI runs them on a clean Ubuntu runner, except `cad` and `handheld-package`. Hardware behaviour (timing, wiring, power) can only be confirmed on the boards; the staged bring-up is in [`.claude/skills/spooder-hardware-check`](../.claude/skills/spooder-hardware-check/SKILL.md).
@@ -28,7 +28,7 @@ These are the verification gates; `CLAUDE.md` lists them with the rules for warn
 | `desktop/` | The desktop calibrator, the console monitor, the WiFi drive probe and the session log converter, a separate Go module; `desktop/handheld/`, the handheld's pak, a nested one |
 | `tools/virtual-robot/` | The virtual robot |
 | `test/` | Unity host tests; `test/golden/` holds the fixtures other implementations test against |
-| `hardware/` | Spooder's own printed parts (the electronics mount) and reference files |
+| `hardware/` | Spooder's own printed parts (the electronics mount, a MitCad design checked by `check.py`: its README and the `spooder-printed-parts` skill) and reference files |
 | `openspec/` | Specifications and changes: the source of truth for intended behaviour |
 | `docs/` | This documentation and its images |
 

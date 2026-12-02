@@ -16,7 +16,7 @@ Each area has its own `CLAUDE.md` with its layout and rules: `core/`, `firmware/
 
 ## Toolchain
 
-mise (`mise.toml`) provides Python, PlatformIO, CMake, Ninja, the Arm GNU toolchain and Go. It also sets `PICO_SDK_PATH`, `PIMORONI_PICO_PATH` and `PICO_BOARD=pimoroni_servo2040`. The SDKs are pinned git submodules in `external/`:
+mise (`mise.toml`) provides Python, PlatformIO, CMake, Ninja, the Arm GNU toolchain and Go; MitCad 0.77.0, which builds the electronics mount, is an AppImage pinned by version and SHA-256 in `tools/mitcad.sh`, which fetches it into `build/tools/`. mise also sets `PICO_SDK_PATH`, `PIMORONI_PICO_PATH` and `PICO_BOARD=pimoroni_servo2040`. The SDKs are pinned git submodules in `external/`:
 - pico-sdk 2.2.0 and pimoroni-pico v1.29.0-2 (robot);
 - arduino-esp32 3.3.12 (the Arduino core, an ESP-IDF component) and LovyanGFX 1.2.32 (bridge).
 
@@ -53,8 +53,8 @@ mise run handheld-package   # the TrimUI build (arm64, rootless Podman), then bu
 mise run handheld-fork      # fetch gabagool v2.26.6 and apply the power-button hook patch (handheld-test, -build, -build-device, -package and e2e run it)
 mise run handheld-deps      # name the missing Linux packages for the handheld's SDL2 build
 mise run bridge-screenshots  # render the bridge screen's pages to docs/images/bridge-*.png
-mise run cad             # check the electronics mount, then write its print/ and step/ files
-mise run cad-preview     # render the electronics mount to hardware/spooder-electronics-mount/images/
+mise run cad             # build the electronics mount in MitCad (tools/mitcad.sh), check it, then write its print/ and step/ files and layout.json
+mise run cad-preview     # render the electronics mount's named views (MitCad) to hardware/spooder-electronics-mount/images/
 mise run cad-reference   # check the parametric reference parts against their STLs, then write their STEP files
 mise run assembly-page   # the interactive assembly guide, docs/assembly/index.html, drawn from the CAD sources (tools/assembly-page)
 mise run vulncheck       # govulncheck of desktop/ against desktop/vulncheck-baseline.txt (shrink-only)
@@ -81,9 +81,9 @@ mise run clean
 - `test/`: Unity host tests, and `test/golden/`, the fixtures other implementations test against.
 - `cmake/build_identity.cmake`: the build identity (`git describe --always --dirty --abbrev=12`, or `unknown`), written as a generated source by the robot's, the virtual robot's and the bridge's builds, rewritten only when it changes.
 - `hardware/`: Spooder's own printed parts, and reference files copied unchanged.
-  - `spooder-electronics-mount/`: the printed mount for the electronics on the frame top (deck, cover, bumpers, holders), generated and checked with build123d (`mise run cad`, `mise run cad-preview`); its README gives the parts and colours, printing, the hardware list, the assembly order, the cable routes and the measurements to take before printing.
+  - `spooder-electronics-mount/`: the printed mount for the electronics on the frame top (v2: the deck with its holders and shelves, the bridge holder, the power panel, the cover, the BOOT plunger and four bumpers, in black and orange PETG), a MitCad design replayed from its committed scripts (`mount.json`, `finish.json`, `checks.json`) and checked by `check.py` (`mise run cad`, `mise run cad-preview`), which writes `print/`, `step/` and `layout.json`; v1 (build123d) is at `v1.0.0`; its README gives the parts and colours, printing, the hardware list, the assembly order, the cable routes, cooling, the checks and the measurements to take before printing.
   - `parametric-reference-parts/`: parametric build123d solids of the reference printed parts (for now Aecert's frame, coxa, femur and feet groups), from named dimensions measured on the STLs, checked against them and exported as STEP, with FreeCAD and solidcraft import checks (`mise run cad-reference`); its README gives the part contract, how to add a part, the gates and tolerances and the import checks, and each source's README its parts.
-  - `spooder-assembly/`: the whole robot as one FreeCAD document (frame, legs with all 18 servos, the electronics mount), each part placed from the features it mates by, posed from a `Pose` spreadsheet and checked for interference, every printed part PETG in black with red accents (its build is retired until `mitcad-assembly` reintroduces it in MitCad; the FreeCAD build is recoverable from `v1.0.0`); its README gives the document, the assembly reading for the femur and the tibia, and the checks.
+  - `spooder-assembly/`: the whole robot as one FreeCAD document (frame, legs with all 18 servos, the electronics mount), each part placed from the features it mates by, posed from a `Pose` spreadsheet and checked for interference, every printed part PETG in v1's black with red accents (frozen as v1 left it; its build is retired until `mitcad-assembly` reintroduces it in MitCad; the FreeCAD build is recoverable from `v1.0.0`); its README gives the document, the assembly reading for the femur and the tibia, and the checks.
   - The reference files, each folder's README giving its source and licence:
     - `aecert-hexapod-v1/`: upstream's printed parts (STLs and the whole-robot 3MF) at `ca5ed27`, the commit the movement code was ported from, with the measured link lengths against the firmware's and `BOM.md`, the hardware list derived from the parts;
     - `waveshare-esp32-s3-touch-lcd-3.5/`: the bridge board's schematics (V1 and V2), dimension drawing and STEP model (Apache-2.0), with its facts, J8's pinout and the pins Spooder uses;
@@ -105,5 +105,5 @@ mise run clean
   - `spooder-firmware-shape`: layout, loop, J6 pins, the protection layer, the link and the bridge.
   - `spooder-leg-kinematics`: the movement reference.
   - `spooder-hardware-check`: flashing both boards, wiring, power, bring-up, WiFi drive with the handheld, setup mode with the portal calibration workflow, and bench calibration with the desktop calibrator.
-  - `spooder-printed-parts`: printed parts as checked build123d code: the loop, print orientation, supportless rules, fits, wiring zones, the checks and build123d pitfalls.
+  - `spooder-printed-parts`: printed parts as checked MitCad designs: the toolchain, the loop, the source-of-truth rule, body names, print orientation, supportless rules, fits and heat-set insert holes, wiring zones, the checks and where they run, and MitCad's pitfalls.
 - A CodeGraph index lives in `.codegraph/` (git-ignored). Refresh it with `codegraph sync` after large changes.

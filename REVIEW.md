@@ -14,7 +14,7 @@ How a reviewer (Codex, a review agent or a person) reviews a change here. The `d
 | Handheld controller (`desktop/handheld/`) | its mapping drifts from `core/gamepad_mapping`, a datagram other than exactly one valid robot frame is taken, a robot frame changes what is sent, a leave exits before telemetry reports Sleep, or WiFi power saving stays off after the pak ends |
 | Tests, golden files | they pass for the wrong reason, or a golden file was regenerated to match a bug |
 | Docs, specs, skills | they lie: a path, symbol, value or behaviour that the code does not have |
-| Printed parts (`hardware/spooder-electronics-mount/`) | a part needs support or does not fit the bed, a check passes geometry it should fail (it samples past the bad case), a size the layout uses is assumed without being listed to measure, or an exported file differs from the checked part |
+| Printed parts (`hardware/spooder-electronics-mount/`: the MitCad scripts `mount.json`, `finish.json`, `checks.json` and the `check.py` wrapper; v1's build123d scripts, the T-Display holder, the LM2596's standoffs, the XT60 cradle and the fan holders are gone) | a part needs support or does not fit the bed, a check passes geometry it should fail (it samples past the bad case), a size the layout uses is assumed without being listed to measure, an edit reaches the design without `mount.json` being exported, or an exported file differs from the checked part |
 | Tooling, mise tasks, the workflow | they change the wrong tree, lose uncommitted work, or resolve an unpinned dependency |
 
 ## Severity
@@ -39,7 +39,7 @@ Start with the count: "N findings: I important, n nits, p pre-existing", or "Not
 ## Paths to skip
 
 - `external/` (pinned SDKs; their pins in `.gitmodules` and the submodule commits are reviewed);
-- `hardware/`'s reference folders (`aecert-hexapod-v1/`, `waveshare-esp32-s3-touch-lcd-3.5/`, `lilygo-t-display/`, `pimoroni-servo2040/`, `mg996r/`: copied unchanged), and the generated `print/`, `step/` and `images/` of `hardware/spooder-electronics-mount/` (its Python is reviewed);
+- `hardware/`'s reference folders (`aecert-hexapod-v1/`, `waveshare-esp32-s3-touch-lcd-3.5/`, `lilygo-t-display/`, `pimoroni-servo2040/`, `mg996r/`: copied unchanged), and the generated `print/`, `step/`, `images/` and `layout.json` of `hardware/spooder-electronics-mount/` (its scripts and `check.py` are reviewed; `mount.json` as the design's diff, read with the change's design.md);
 - `.archify/`, `docs/images/`, `desktop/assets/` renders;
 - `test/golden/` contents, except to check that a regeneration is deliberate and matches the change;
 - `firmware/bridge/main/fonts/` (generated).

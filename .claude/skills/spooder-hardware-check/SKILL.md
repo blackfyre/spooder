@@ -33,14 +33,14 @@ J6 (unpopulated 17-pin header), pin → signal: 1 GND, 2 USER_SW (GPIO23, the BO
 | GND | J6 pin 16 (logic GND) |
 
 - **Name J8's pins by signal, never by number alone.** Waveshare's V1 schematic and pinout image number GPIO17 as pin 16 and GPIO18 as pin 18, with pin 1 BAT and pin 2 5 V; the V2 (Rev 2.0) schematic swaps the two rows (GPIO17 pin 15, GPIO18 pin 17, pin 1 VBUS, pin 2 VBAT). Before wiring a board, find its 5 V pin with a meter (continuity with the USB-C VBUS pin on the unpowered board): the other pin of its pair (pins 1 and 2, across the two rows) is the battery input, and 5 V there would feed the charger's battery side. `hardware/waveshare-esp32-s3-touch-lcd-3.5/` has both pinouts.
-- **5 V into J8's 5 V pin** from the logic buck, its lead ending in a crimped male Dupont pin. No second ground lead: the bridge's ground returns through the link's GND jumper to J6, the one ground point. J8's 5 V pin and USB-C VBUS are one net (D3 is a TVS to ground, not a series diode), so **disconnect the 5 V feed before USB-C goes to a computer**, and never power the bridge from both.
-- **Never connect the boards' 5 V rails together.**
+- **5 V into J8's 5 V pin** from the logic buck (in the v2 mount through its inline connector, "Battery wiring" below), the lead ending in a crimped male Dupont pin. No second ground lead: the bridge's ground returns through the link's GND jumper to J6, the one ground point. J8's 5 V pin and USB-C VBUS are one net (D3 is a TVS to ground, not a series diode), so **disconnect the 5 V feed before USB-C goes to a computer**, and never power the bridge from both.
+- **Never connect the boards' 5 V rails together.** In the v2 mount the bridge takes 5 V from the logic buck through its own inline connector ("Battery wiring" below), never from the Servo 2040's 5V; on the bench, power it from its own USB with that connector apart.
 - Cross TX to RX. With the bridge unplugged, the robot's RX pull-up keeps the line idle.
 - J8's GPIO9–11 are the TF card's lines and GPIO43/44 the ROM boot log's UART0: leave them unwired.
 
 The bridge has nothing else wired: it has no drive mode switch and no e-stop button (v1.0.0's T-Display had both; they were removed after it). It starts WiFi drive at every power-up. The printed mount on the frame top still holds v1.0.0's T-Display; the Waveshare board's holder comes with `electronics-mount-v2`.
 
-**Battery wiring** (2S pack in the frame bottom's bay; the rest on the frame top, in the printed electronics mount, `hardware/spooder-electronics-mount/`, whose README gives the cable routes and the assembly order):
+**Battery wiring** (2S pack in the frame bottom's bay; the rest on the frame top, in the printed electronics mount, `hardware/spooder-electronics-mount/`, whose README gives the cable routes and the assembly order; `docs/wiring.md` draws the same chain):
 
 ```mermaid
 flowchart LR
@@ -49,45 +49,52 @@ flowchart LR
         BMS["2S BMS 30–40 A<br/>(optional backstop)"]
     end
     subgraph deck["Frame top deck"]
-        XT["XT60 socket"]
+        XT["XT60E-M inlet<br/>(power panel)"]
         FUSE["Inline fuse 15 A"]
-        BUCK["SZBK07 step-down<br/>set 6.0 V, CC at max"]
-        LOGIC["LM2596 logic buck<br/>set 5.0 V"]
+        PLUS["WAGO 221-420<br/>+ splitter"]
+        MINUS["WAGO 221-420<br/>− splitter"]
+        SW["KCD4 rocker<br/>servo power"]
+        BEC["Servo converter 20 A SBEC<br/>jumper at 6.0 V"]
+        JN["Two WAGO 221-413<br/>one per pole"]
+        BUCK["XL4005-M logic buck<br/>set 5.0 V, trimmer sealed"]
         D1["Schottky diode"]
-        DIV["Divider 107k / 33.2k<br/>0.1 %, 100 nF"]
-        TD["Waveshare bridge<br/>(J8: 5V, GND, GPIO17/18)"]
-        FANS["3010 5 V fans<br/>(optional, up to 2)"]
+        DISC["Inline connector<br/>(bridge 5 V disconnect)"]
+        DIV["Divider 107 kΩ / 33.2 kΩ<br/>with 100 nF"]
+        BR["Waveshare 3.5 inch bridge<br/>5 V (VBUS), GND"]
     end
     subgraph s2040["Servo 2040 (USB/ext trace cut)"]
-        TERM["Screw terminals<br/>servo power"]
-        J6["J6: pin 17 5V,<br/>pin 16 GND, pins 13/14 link"]
-        A2["J6 pin 8: A2, GPIO28"]
+        TERM["EXT screw terminals<br/>servo power"]
+        J6["J6: pin 17 5V, pin 8 A2,<br/>GND pins 1, 3, 5, 16"]
     end
     SERVOS["18 × MG996R"]
 
     PACK -- "+ / −" --> BMS -- "+ / −" --> XT
-    XT -- "+" --> FUSE
-    FUSE -- "+" --> BUCK
-    XT -- "−" --> BUCK
-    BUCK -- "6 V + / −" --> TERM -- "servo headers" --> SERVOS
-    FUSE -- "+" --> LOGIC
-    FUSE -- "+" --> DIV
-    LOGIC -- "5 V" --> D1 --> J6
-    LOGIC -- "5 V to J8 (no diode: unplug before USB-C)" --> TD
-    LOGIC -- "5 V and OUT−" --> FANS
-    LOGIC -- "IN− and OUT−" --> J6
-    TD -- "GND, TX, RX" --> J6
-    DIV -- "about 1.99 V at 8.4 V" --> A2
-    DIV -- "GND" --> J6
+    XT -- "+" --> FUSE --> PLUS
+    XT -- "−" --> MINUS
+    PLUS --> SW --> BEC
+    MINUS --> BEC
+    BEC -- "6 V, two pairs" --> JN -- "6 V + / −" --> TERM -- "servo headers" --> SERVOS
+    PLUS -- "+" --> BUCK
+    BUCK -- "5 V" --> D1 -- "pin 17" --> J6
+    BUCK -- "5 V" --> DISC --> BR
+    BUCK -- "IN− pin 1, OUT− pin 3" --> J6
+    PLUS -- "+" --> DIV -- "A2 pin 8, GND pin 16" --> J6
+    BR -- "GND pin 16" --> J6
 ```
 
-- **Servo power:** pack → XT60 → 15 A fuse → SZBK07 → screw terminals, in 14–16 AWG. Set the SZBK07 to 6.0 V with a multimeter before connecting the Servo 2040 (the MG996R's limit is 7.2 V), lock its potentiometer, and set its current limit to maximum. Its heatsinks are live at the input voltage: nothing may touch them.
-- **Logic power:** one LM2596 module, the logic buck, from the fused pack (22–24 AWG), not from the 6 V servo rail, which sags under load. Set it to 5.0 V with a multimeter before connecting either board. It feeds J6 pin 17 through a Schottky diode (a 1N5819 inline on its output lead, in heat-shrink: about 4.7 V reaches the board) and the bridge's J8 5 V pin directly. The bridge has no diode between J8's 5 V and its USB-C VBUS, so its feed is unplugged before its USB-C port goes to a computer; the boards' 5 V rails are never joined.
-- **Dropout near an empty pack:** the LM2596 needs its input about 1.5 V above its output. Near empty (about 6.4 V, 3.2 V a cell) its output sags to about 4.9 V, and J6 pin 17 to about 4.6 V after the diode. The servo supply protection does not cover this: it watches the servo rail behind the SZBK07, not the pack. With the divider fitted and configured, battery protection (below) sits the robot down at 3.50 V per cell, before the pack gets there; without it, nothing watches the pack. The boards' own regulators are expected to cope at 4.6 V; check it with a bench supply at 6.4 V on the XT60 and the fans running, measuring J6 pin 17 (the mount's fit check, task 7.3 of `add-electronics-mount`). Stop and charge before the pack gets there.
-- **Fans (optional):** 3010 5 V fans in the mount's exhaust and intake positions run from the LM2596's output pads, before the diode, so their current (about 0.1 A each) does not pass it. The exhaust blows out, the intake in.
-- **One ground point:** the logic buck's input and output negatives, the bridge's GND (J8) and the divider's ground all go to the Servo 2040's logic GND (J6); the fans' negatives go to the logic buck's OUT−. The pack's negative reaches the board only through the SZBK07 and the screw terminals, so servo current never returns through the thin logic wires, and the board's current shunt and reverse-polarity MOSFET stay in its path.
-- **Battery sense:** a divider from the fused pack to J6 pin 8 (A2, GPIO28, read directly on ADC channel 2, not through the mux): 107 kΩ (top) and 33.2 kΩ (bottom), both 0.1 %, with 100 nF across the bottom resistor, its ground to J6 pin 16 (logic GND). Ratio 0.2368: a full 2S pack (8.4 V) reads as about 1.99 V, full scale about 13.9 V. It draws about 53 µA from a plugged-in pack. The six sensor inputs stay free for the end stops. The firmware reads it only when `power_limits.h` configures it; see **Reading the battery voltage**.
-- **XT60:** the socket on the robot, the plug on the battery, so a disconnected pack's pins are never exposed. Disconnecting it is the power switch.
+- **Servo power:** pack → XT60E-M → 15 A fuse → + WAGO 221-420 → KCD4 rocker → servo converter (a JDHMBD 20 A SBEC) → the two WAGO 221-413s → screw terminals, in 12 AWG up to the converter and its own leads after it. The converter's input negative comes from the − 221-420, which takes the inlet's negative and nothing else. Set the converter's jumper to 6.0 V and check its output with a multimeter before connecting the Servo 2040 (the MG996R's limit is 7.2 V). Its heatsink plate's potential is not known yet (`electronics-mount-v2` task 2.5): treat it as live, and let nothing touch it.
+- **Splitters:** each WAGO 221-420 is one potential (all ten clamps common), so one carries + and the other −, never both. Before wiring, check with a meter that every pair of each block's ten clamps conducts. The + block carries an orange mark, and the deck's engraved `+` and `−` mark their pockets.
+- **The rocker is the servo power switch.** The XT60 is no longer the only switch: with the rocker off, the logic buck still powers both boards and the divider still draws from the pack. Unplug the battery at the XT60 after use.
+- **Logic power:** one XL4005-M, the logic buck, from the + splitter (22–24 AWG), not from the 6 V servo rail, which sags under load. Set it to 5.0 V with a multimeter before connecting either board, then seal its trimmer (a dab of varnish or hot glue). It feeds J6 pin 17 through a Schottky diode (a 1N5819 inline on its output lead, in heat-shrink: about 4.7 V reaches the board) and the bridge's 5 V (VBUS) header pin through a single-way inline connector, so the boards' 5 V rails are never joined.
+- **The logic buck's acceptance** (`electronics-mount-v2` task 2.4, not yet measured): with a 1.0 A load and 6.0 V in (3.0 V a cell), its output stays at or above 4.75 V. If it does not, record here the lowest input at which it holds 4.75 V; that input must be at most 7.00 V (`low-battery-shutdown`'s shutdown level), or the module is not fitted.
+- **Back-feed:** the Schottky diode stops a computer on the Servo 2040's USB from back-feeding the buck. The bridge board has no diode from its USB-C VBUS (a ferrite bead only), so **disconnect the bridge's 5 V inline connector before plugging its USB-C into a computer**, and reconnect it afterwards. Never unplug its J8 jumper instead: J8 faces the holder, and a jumper refitted blind can land 5 V on the neighbouring BAT pin.
+- **The bridge's header connections** are named by signal only: 5 V (VBUS), GPIO17 TX, GPIO18 RX and GND. Find the 5 V pin with a meter on the board before any wire goes on (`waveshare-bridge` task 8.1): 5 V on the BAT pin would feed the battery input.
+- **One ground path:** the logic buck's IN− on J6 pin 1 and its OUT− on pin 3, the bridge's GND and the divider's ground on pin 16, the I²C sensors' ground on pin 5, pin 11 spare; at most two wires on any J6 pin. The pack's negative reaches the board only through the − splitter, the servo converter and the screw terminals, so servo current never returns through the thin logic wires, and the board's current shunt and reverse-polarity MOSFET stay in its path. At the fit check, confirm with a meter that the − splitter has no continuity to J6 GND with the converter's input wires out of it.
+- **Rocker off, the pack reads low:** with no servo supply, the board's reverse-polarity MOSFET Q2 is off and the logic current returns through its body diode, so J6 GND sits about 0.5–0.7 V above the pack's negative and the measured pack voltage reads low by that drop (`low-battery-shutdown` then acts early, at a real pack of about 7.6 V for its 7.00 V level). Measure the drop at the fit check (`electronics-mount-v2` task 11.3) and record it here. With the rocker on, the offset is gone.
+- **Battery sense:** 107 kΩ from the + splitter and 33.2 kΩ to logic GND (0.1 %, 100 nF across the 33.2 kΩ), as `telemetry-v5` specifies: its output on J6 pin 8 (A2, GPIO28), its ground on pin 16. 8.4 V reads as about 2.0 V. The firmware reads it only once `power_limits.h` configures it (`SPOODER_BATTERY_ADC_PIN`, `SPOODER_BATTERY_DIVIDER_RATIO`); see **Reading the battery voltage**. With it configured, battery protection (below) sits the robot down at 3.50 V per cell; without it, nothing watches the pack. The six sensor header inputs stay free for the end-stops.
+- **Planned I²C sensors** (`add-body-sensing`): an IMU and a distance sensor on GPIO26 (pin 10, SDA) and GPIO27 (pin 9, SCL), their interrupt on GPIO19 (pin 12), 3V3 from pin 15 and ground on pin 5.
+- **No fans:** none is fitted or wired. If the servo converter runs too hot with the cover on, one 30 mm fan goes into the cover's provision behind the inlet, its lead to the logic buck's output pads, before the diode, by hand.
+- **XT60:** the panel inlet on the robot, the plug on the battery, so a disconnected pack's pins are never exposed.
 - **BMS (optional):** between the pack and its plug in the bay, rated above the servos' surges (30–40 A), as a hard cut-off if the firmware or the robot is left on. It drops power at once; the firmware's battery sense is the graceful stop.
 
 ## Build and flash

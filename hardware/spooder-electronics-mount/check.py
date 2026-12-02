@@ -2677,6 +2677,59 @@ def measurement_failures(parameters: dict[str, dict], measurements: dict[str, di
     return failures
 
 
+# What the README's "Print orientation" cell says of a part printed as it
+# lies in its file (its bed face looking down, -z), and only of such a part.
+# Source: v1's parts-table test (test_build.py's ORIENTATION_WORDS), cut down
+# to the one phrase a bed face decides.
+AS_IN_FILE = "as in the file"
+README_PART_COLUMNS = 5
+
+
+def readme_parts_failures(parts: list[Part], readme: str) -> list[str]:
+    """Where the README's "Parts and colours" table (file, part, copies,
+    colour, print orientation) disagrees with the built parts: each distinct
+    part's print file listed once, with its copies, its colour first in the
+    colour cell exactly "<colour>" or "<colour>, <inlay colour> inlays", and
+    its print orientation ending in "as in the file" exactly when the part
+    prints as it lies in its file (and not naming it otherwise); and no row
+    naming a file no part prints from."""
+    found_section = re.search(r"^## Parts and colours\n(.*?)(?=^## |\Z)", readme, re.M | re.S)
+    body = found_section.group(1) if found_section else ""
+    rows = [[c.strip() for c in line.strip().strip("|").split("|")]
+            for line in body.splitlines() if line.startswith("| `")]
+    names = [r[0].strip("`") for r in rows]
+    failures = [f"README: {n} is listed twice in \"Parts and colours\"" for n in sorted({n for n in names
+                                                                                      if names.count(n) > 1})]
+    listed = dict(zip(names, rows))
+    for part in sorted(parts, key=lambda p: p.name):
+        name = f"print/{part.name}.{'3mf' if part.inlays else 'stl'}"
+        row = listed.pop(name, None)
+        if row is None:
+            failures.append(f"README: {name} is not in \"Parts and colours\"")
+            continue
+        if len(row) != README_PART_COLUMNS:
+            failures.append(f"README: {name} has {len(row)} columns, not {README_PART_COLUMNS}")
+            continue
+        if row[2] != str(len(part.copies)):
+            failures.append(f"README: {name} copies {row[2]!r}, the design places {len(part.copies)}")
+        colour = COLOURS.get(part.appearance, str(part.appearance))
+        inlay_colours = sorted({COLOURS.get(i.appearance, str(i.appearance)) for i in part.inlays})
+        want = ", ".join([colour] + [f"{c} inlays" for c in inlay_colours])
+        if row[3] != want:
+            failures.append(f"README: {name} colour {row[3]!r}, the part is {want!r}")
+        if part.down is not None:
+            flat = bool(np.allclose(np.asarray(part.down, dtype=float), (0.0, 0.0, -1.0), atol=1e-6))
+            # "as in the file" as the cell's last clause; anywhere else (a
+            # turned part, or "not as in the file") it is wrong.
+            says_flat = row[4] == AS_IN_FILE or row[4].endswith(f", {AS_IN_FILE}")
+            if flat != says_flat or (not flat and AS_IN_FILE in row[4]):
+                failures.append(f"README: {name} orientation {row[4]!r}, but the part prints "
+                                f"{'as it lies in its file' if flat else 'turned from its file'} "
+                                f"(bed face down {np.round(part.down, 3).tolist()})")
+    failures += [f"README: {n} in \"Parts and colours\" is no part's print file" for n in sorted(listed)]
+    return failures
+
+
 def planned_failures(measurements: dict[str, dict], tasks: str | None) -> list[str]:
     """A planned reader names only tasks still open in the change's task list
     (`tasks` its text); with no task list (the change archived), none may
@@ -4017,6 +4070,9 @@ def run_checks(design: Design, measurements: dict, readme: str, complete: bool =
     if any(p.mesh is None for p in design.parts):
         return failures
     failures += measurement_failures(design.parameters, measurements, readme)
+    if complete:
+        # The README's parts table describes the mount, not a test design.
+        failures += readme_parts_failures(design.parts, readme)
     failures += check_fit(design)
     failures += check_cover_budget(design)
     failures += check_plug(design)
@@ -4789,6 +4845,56 @@ class TestUnits(unittest.TestCase):
         self.assertEqual(measurement_failures(params, m, row), [])
         self.assertEqual(measurement_failures(params, m, not_yet),
                          ["A: status measured, but the README's table records no measurement (value, method and date)"])
+
+    def test_readme_parts_table_against_parts(self):
+        def part(name, appearance, copies, down, inlays=()):
+            cs = [Copy("", "", np.eye(4), np.zeros((2, 3)), 1.0) for _ in range(copies)]
+            return Part(name, name, appearance, {"face": "f0"}, cs,
+                        [Inlay(f"{name}-inlays", f"{name}-i", a) for a in inlays], down=np.array(down, dtype=float))
+        parts = [part("deck", "petg-black", 1, (0, 0, -1)),
+                 part("bumper", "petg-orange", 4, (0, 0, 1)),
+                 part("cover", "petg-black", 1, (0, 0, 1), inlays=("petg-orange",))]
+        table = ("## Parts and colours\n\n| File | Part | Copies | Colour | Print orientation |\n|---|---|---|---|---|\n"
+                 "| `print/deck.stl` | the deck | 1 | black | flat, as in the file |\n"
+                 "| `print/bumper.stl` | a bumper | 4 | orange | on its top |\n"
+                 "| `print/cover.3mf` | the cover | 1 | black, orange inlays | lid down |\n\n## Printing\n")
+        self.assertEqual(readme_parts_failures(parts, table), [])
+        cases = {
+            "| `print/bumper.stl` | a bumper | 4 |": ("| `print/bumper.stl` | a bumper | 3 |",
+                                                     "README: print/bumper.stl copies '3', the design places 4"),
+            "| 1 | black | flat": ("| 1 | orange | flat",
+                                   "README: print/deck.stl colour 'orange', the part is 'black'"),
+            "black, orange inlays": ("black, black inlays",
+                                     "README: print/cover.3mf colour 'black, black inlays', the part is "
+                                     "'black, orange inlays'"),
+            "| 4 | orange | on": ("| 4 | orangey | on",
+                                 "README: print/bumper.stl colour 'orangey', the part is 'orange'"),
+            "| 1 | black | flat, as": ("| 1 | black, orange inlays | flat, as",
+                                       "README: print/deck.stl colour 'black, orange inlays', the part is 'black'"),
+            "flat, as in the file": ("flat on its underside",
+                                     "README: print/deck.stl orientation 'flat on its underside', but the part "
+                                     "prints as it lies in its file (bed face down [0.0, 0.0, -1.0])"),
+            "flat, as in the file |": ("flat, not as in the file |",
+                                       "README: print/deck.stl orientation 'flat, not as in the file', but the part "
+                                       "prints as it lies in its file (bed face down [0.0, 0.0, -1.0])"),
+            "on its top |": ("on its top, as in the file |",
+                             "README: print/bumper.stl orientation 'on its top, as in the file', but the part "
+                             "prints turned from its file (bed face down [0.0, 0.0, 1.0])"),
+            "`print/cover.3mf`": ("`print/cover.stl`", "README: print/cover.3mf is not in \"Parts and colours\""),
+        }
+        for old, (new, want) in cases.items():
+            found = readme_parts_failures(parts, table.replace(old, new))
+            self.assertIn(want, found, (old, found))
+        extra = table.replace("\n\n## Printing", "\n| `print/fan-holder.stl` | gone | 1 | black | x |\n\n## Printing")
+        self.assertEqual(readme_parts_failures(parts, extra),
+                         ["README: print/fan-holder.stl in \"Parts and colours\" is no part's print file"])
+        twice = table.replace("\n\n## Printing", "\n| `print/deck.stl` | the deck | 1 | black | as in the file |"
+                                                 "\n\n## Printing")
+        self.assertIn("README: print/deck.stl is listed twice in \"Parts and colours\"",
+                      readme_parts_failures(parts, twice))
+        # A row in another section is not the parts table.
+        self.assertIn("README: print/deck.stl is not in \"Parts and colours\"",
+                      readme_parts_failures(parts, table.replace("## Parts and colours", "## Output")))
 
     def test_planned_reader_of_a_done_task_fails(self):
         m = {"A": {"read_by": "planned: task 3.1 and task 4.3a, the box"}, "B": {"read_by": "check.py: x"},
