@@ -1540,9 +1540,10 @@ def overlap_allowed(body: str, zone: str) -> bool:
     (the insert check reads it), a screw's path taken with the bridge's
     holder off the deck (every body but the holder and the board on it), the switch in its cut-out and its clear
     space, an inline part in a box of its own route (check_routes bounds
-    it), the cover with its inlays and bumpers in an access envelope
-    (reached with the cover off), and the cover in its grilles' regions of
-    its walls."""
+    it), a servo lead slot's retainer, the cover and the bumpers (fitted
+    after the wiring) in that slot's space (check_servo_slots), the cover
+    with its inlays and bumpers in an access envelope (reached with the
+    cover off), and the cover in its grilles' regions of its walls."""
     if zone.startswith(INSERT_PREFIX):
         return True
     if zone.startswith(OFF_DECK_PREFIX):
@@ -1551,6 +1552,10 @@ def overlap_allowed(body: str, zone: str) -> bool:
         return body == SWITCH
     if zone.startswith(ROUTE_PREFIX):
         return INLINE_PARTS.get(body) == route_name(zone)
+    if zone.startswith(SERVO_SLOT_PREFIX):
+        m = INLAY_RE.match(body)
+        return (body == SERVO_RETAINER_PREFIX + zone[len(SERVO_SLOT_PREFIX):] or body == COVER
+                or (m is not None and m.group("part") == COVER) or body.startswith(BUMPER))
     if zone in (VENT_IN, VENT_OUT):
         m = INLAY_RE.match(body)
         return body == COVER or (m is not None and m.group("part") == COVER)
@@ -3036,7 +3041,7 @@ def rim_depth(h: float, r: float = RIM_EDGE) -> float:
     return r - math.sqrt(max(0.0, r * r - (r - h) ** 2)) if h < r else 0.0
 
 
-def rim_failures(name: str, box: np.ndarray, deck: np.ndarray, under: float) -> list[str]:
+def rim_failures(name: str, box: np.ndarray, deck: np.ndarray, under: float, only: str | None = None) -> list[str]:
     """The deck's top and bottom edges round an opening are chamfered or
     rounded by at least RIM_EDGE: along each side, in pieces RIM_STEP long,
     the deck's face is found beside the opening (rays down from above, or up
@@ -3044,7 +3049,8 @@ def rim_failures(name: str, box: np.ndarray, deck: np.ndarray, under: float) -> 
     lie within 2 mm of the side, or the piece fails), and for each band of
     RIM_OFFSETS a thin box along the piece, from 0.001 mm under the face to
     rim_depth at the band's outer edge less RIM_TOL, meets no deck triangle
-    and is air (a ray from its middle to the face meets no deck)."""
+    and is air (a ray from its middle to the face meets no deck). With
+    `only` ("-x", "+x", "-y" or "+y"), that side alone is probed."""
     failures = []
     lo, hi = box[0], box[1]
     near = tris_near(deck, np.array([lo - 8.0, hi + 8.0]))
@@ -3052,6 +3058,8 @@ def rim_failures(name: str, box: np.ndarray, deck: np.ndarray, under: float) -> 
         return failures
     sides = (("-x", 0, -1.0), ("+x", 0, 1.0), ("-y", 1, -1.0), ("+y", 1, 1.0))
     for label, ax, sign in sides:
+        if only is not None and label != only:
+            continue
         other = 1 - ax
         a, b = lo[other] + RIM_CORNER, hi[other] - RIM_CORNER
         if b <= a:
@@ -3182,6 +3190,195 @@ def check_servo_entry(design: Design, frame: np.ndarray | None = None, complete:
                 if bounds_touch(boxes[i][2], boxes[j][2]):
                     failures += servo_turn_failures(f"{ROUTE_PREFIX}{r}", boxes[i][1], boxes[i][2], boxes[j][1],
                                                     boxes[j][2], p)
+    return failures
+
+
+# ----------------------------------------------------------------- servo lead lay-in slots (task 5.5)
+
+# Each opening continues as a lay-in slot to the deck's outer edge
+# (zone/servo-slot-<side>: the slot's plan from the opening to the edge,
+# from the deck's underside up through the space the leads are laid in
+# through), closed after wiring by a printed retainer (servo-retainer-<side>).
+# Source: spec, "Servo lead entry" (leads laid in, not threaded); design.md,
+# "Servo lead entry: lay-in slots (user, 2026-12-02)".
+SERVO_SLOT_PREFIX = "zone/servo-slot-"
+SERVO_RETAINER_PREFIX = "servo-retainer-"
+# The leads stand up out of the frame with their plugs on while the deck goes
+# on, so a slot's space reaches at least a plug's length (SERVO_PLUG_LENGTH)
+# above the deck's top. Source: chosen, from the spec's "laid in sideways"
+# with "their factory plugs fitted".
+#
+# The retainer closes its slot when every ray along the slot, from the
+# opening's side out to the deck's edge, on a grid of this many points
+# across the slot's width and the deck's thickness, meets it. Source: chosen.
+SLOT_GRID = 7
+
+
+def slot_axis(slot: np.ndarray, opening: np.ndarray) -> tuple[int, float] | None:
+    """The horizontal axis a slot runs along away from its opening and the
+    direction (+1, -1): the one along which the slot reaches furthest beyond
+    the opening's box (None when it reaches beyond it along neither)."""
+    best = None
+    for ax in (0, 1):
+        for sign, reach in ((1.0, slot[1][ax] - opening[1][ax]), (-1.0, opening[0][ax] - slot[0][ax])):
+            if reach > MESH_TOL and (best is None or reach > best[2]):
+                best = (ax, sign, reach)
+    return None if best is None else (best[0], best[1])
+
+
+def check_servo_slots(design: Design, complete: bool = False) -> list[str]:
+    """The servo leads' lay-in slots and their retainers (spec, "Servo lead
+    entry": scenario "Leads laid in, not threaded"). For each opening
+    (terminal/servo-lead-entry-<side>) its slot zone/servo-slot-<side>
+    touches the opening and runs away from it along x or y (slot_axis) to
+    the deck's outer edge: no deck lies in the slot through the deck's
+    thickness, and none beyond its outer end along its axis (rays outward
+    from its end meet no deck); it is at least SERVO_PLUG_THICKNESS wide
+    across its axis; its space reaches from the deck's underside to
+    SERVO_PLUG_LENGTH above the deck's top; its deck rims are chamfered or
+    rounded (rim_failures); and no held part and no printed part but its
+    retainer, the cover (with its inlays) and the bumpers, which go on after
+    the wiring, stands in it. Its retainer (servo-retainer-<side>) closes
+    it (every ray along the slot from the opening's side, on a SLOT_GRID
+    grid across its width and the deck's thickness, meets the retainer
+    before the deck's edge) without entering the leads' space (the
+    opening's column from the deck's underside to the slot's top). With
+    `complete` (the mount) every opening must have its slot and retainer;
+    otherwise the check runs only once the design declares a slot."""
+    slots = {s: design.zone_meshes.get(f"{SERVO_SLOT_PREFIX}{s}") for s in SERVO_SIDES}
+    if not complete and all(m is None for m in slots.values()):
+        return []
+    deck = part_named(design, DECK)
+    entries = {s: design.terminal_meshes.get(f"{SERVO_ENTRY_PREFIX}{s}") for s in SERVO_SIDES}
+    if deck is None or all(m is None for m in entries.values()):
+        return []
+    p = params_of(design)
+    need = ("SERVO_PLUG_THICKNESS", "SERVO_PLUG_LENGTH")
+    missing = [k for k in need if k not in p]
+    if missing:
+        return [f"servo lead slots: the design has no {', '.join(missing)}"]
+    deck_t = np.concatenate(placed_meshes(deck))
+    under = float(deck_t[:, :, 2].min())
+    failures = []
+    for side in SERVO_SIDES:
+        entry, slot_m = entries[side], slots[side]
+        if entry is None:
+            continue
+        name, sname = f"{SERVO_ENTRY_PREFIX}{side}", f"{SERVO_SLOT_PREFIX}{side}"
+        if slot_m is None:
+            failures.append(f"{name}: no lay-in slot ({sname}) runs from it to the deck's outer edge, so its leads "
+                            f"must be threaded")
+            continue
+        ob, sb = np.asarray(entry.bounds), np.asarray(slot_m.bounds)
+        if not bounds_touch(ob[:, :2], sb[:, :2]):
+            failures.append(f"{sname}: does not reach its opening {name}")
+            continue
+        found = slot_axis(sb, ob)
+        if found is None:
+            failures.append(f"{sname}: runs away from {name} along neither x nor y")
+            continue
+        ax, sign = found
+        across = 1 - ax
+        # The deck plate's top beside the slot: the lowest face that rays
+        # down RIM_FACE_AT out from its sides meet (the opening's box, which
+        # spans the plate, where none does).
+        probes = []
+        for k in np.linspace(0.2, 0.8, 4):
+            for edge, out in ((sb[0][across], -1.0), (sb[1][across], 1.0)):
+                for off in RIM_FACE_AT:
+                    q = np.zeros(3)
+                    q[ax] = sb[0][ax] + k * (sb[1][ax] - sb[0][ax])
+                    q[across] = edge + out * off
+                    q[2] = under + 200.0
+                    probes.append(q)
+        hits = ray_first(np.array(probes), (0.0, 0.0, -1.0), deck_t)
+        hits = hits[np.isfinite(hits)]
+        top = float(under + 200.0 - hits.max()) if len(hits) else float(ob[1][2])
+        width = float(sb[1][across] - sb[0][across])
+        if width < p["SERVO_PLUG_THICKNESS"] - MESH_TOL:
+            failures.append(f"{sname}: {width:.2f} mm wide, narrower than a servo plug's housing is thick "
+                            f"(SERVO_PLUG_THICKNESS {p['SERVO_PLUG_THICKNESS']:g})")
+        if sb[0][2] > under + MESH_TOL or sb[1][2] < top + p["SERVO_PLUG_LENGTH"] - MESH_TOL:
+            failures.append(f"{sname}: its space runs from z {sb[0][2]:.2f} to {sb[1][2]:.2f}, not from the "
+                            f"{DECK}'s underside (z {under:.2f}) to SERVO_PLUG_LENGTH above its top "
+                            f"(z {top + p['SERVO_PLUG_LENGTH']:.2f})")
+        # No deck in the slot's space: neither the plate through its
+        # thickness nor anything of the deck standing above it.
+        hit = tris_meeting_box(deck_t, column(sb, under - 1.0, top + 0.01))
+        if hit.any():
+            near = deck_t[hit][0].mean(axis=0)
+            failures.append(f"{sname}: closed: the {DECK} crosses it (near {fmt(near)})")
+        hit = tris_meeting_box(deck_t, column(sb, top + 0.01, sb[1][2]))
+        if hit.any():
+            near = deck_t[hit][0].mean(axis=0)
+            failures.append(f"{sname}: the {DECK} stands across it above the plate (near {fmt(near)})")
+        # Nothing of the deck beyond its outer end, across the slot's width
+        # and the plate's thickness: it opens at the edge.
+        end = sb[1][ax] if sign > 0 else sb[0][ax]
+        past = column(sb, under - 0.01, top + 0.01)
+        if sign > 0:
+            past[0][ax], past[1][ax] = end, float(deck_t[:, :, ax].max()) + 1.0
+        else:
+            past[0][ax], past[1][ax] = float(deck_t[:, :, ax].min()) - 1.0, end
+        hit = tris_meeting_box(deck_t, past)
+        if hit.any():
+            near = deck_t[hit][0].mean(axis=0)
+            failures.append(f"{sname}: stops short of the {DECK}'s outer edge (deck lies beyond its end, near "
+                            f"{fmt(near)})")
+        g = np.linspace(0.1, 0.9, SLOT_GRID)
+        pts = []
+        for u in g:
+            for v in g:
+                q = np.zeros(3)
+                q[ax] = end
+                q[across] = sb[0][across] + u * width
+                q[2] = under + v * (top - under)
+                pts.append(q)
+        d = np.zeros(3)
+        d[ax] = sign
+        failures += rim_failures(sname, np.array([[sb[0][0], sb[0][1], under], [sb[1][0], sb[1][1], top]]),
+                                 deck_t, under)
+        # Nothing else stands in the slot's space.
+        retainer = f"{SERVO_RETAINER_PREFIX}{side}"
+        space = column(sb, sb[0][2], sb[1][2])
+        for part in design.parts:
+            if part.name in (DECK, retainer, COVER) or part.name.startswith(BUMPER):
+                continue
+            tris = np.concatenate(placed_meshes(part))
+            hit = tris_meeting_box(tris, space)
+            if hit.any():
+                failures.append(f"{sname}: {part.name} stands across it (near {fmt(tris[hit][0].mean(axis=0))})")
+        for hname, mesh in sorted(design.held.items()):
+            hit = tris_meeting_box(mesh.triangles, space)
+            if hit.any():
+                failures.append(f"{sname}: {hname} stands across it (near {fmt(mesh.triangles[hit][0].mean(axis=0))})")
+        # Its retainer closes it without entering the leads' space.
+        rpart = part_named(design, retainer)
+        if rpart is None:
+            failures.append(f"{sname}: no {retainer} closes it")
+            continue
+        rt = np.concatenate(placed_meshes(rpart))
+        start = ob[1][ax] if sign > 0 else ob[0][ax]
+        o = np.array(pts)
+        o[:, ax] = start
+        t = ray_first(o, d, rt)
+        if not (t <= abs(end - start) + MESH_TOL).all():
+            failures.append(f"{retainer}: does not close {sname} ({int((~(t <= abs(end - start) + MESH_TOL)).sum())} "
+                            f"of {len(o)} rays along it pass)")
+        leads = column(ob, under - 1.0, sb[1][2])
+        hit = tris_meeting_box(rt, leads)
+        if hit.any():
+            failures.append(f"{retainer}: enters the leads' space over {name} (near {fmt(rt[hit][0].mean(axis=0))})")
+            continue
+        # The bundle bears on the retainer's face towards the opening: its
+        # top and bottom edges there are chamfered or rounded like the rims.
+        inside = rt[tris_meeting_box(rt, column(sb, sb[0][2], sb[1][2]))]
+        face = float(inside[:, :, ax].max()) if sign < 0 else float(inside[:, :, ax].min())
+        lead_box = np.array([[ob[0][0], ob[0][1], under], [ob[1][0], ob[1][1], top]])
+        lead_box[0 if sign < 0 else 1][ax] = face
+        lead_box[:, across] = sb[:, across]
+        failures += rim_failures(retainer, lead_box, rt, float(rt[:, :, 2].min()),
+                                 only=f"{'-' if sign < 0 else '+'}{'xy'[ax]}")
     return failures
 
 
@@ -4098,6 +4295,10 @@ def run_checks(design: Design, measurements: dict, readme: str, complete: bool =
     failures += check_sleeves(design, complete)
     # Both openings and their routes are required on the mount (task 5.4).
     failures += check_servo_entry(design, complete=complete)
+    # Task 5.5: runs once the design declares a slot; required on the mount
+    # (complete) once both entries are laid in (design.md, "Servo lead entry:
+    # lay-in slots, task 5.5: stopped").
+    failures += check_servo_slots(design)
     failures += check_bridge_holder(design, complete)
     return failures
 
@@ -5375,6 +5576,117 @@ class TestUnits(unittest.TestCase):
         bare = Design(Path("x"), [], params, [self.deck_part([])], {}, [], [], [], [])
         self.assertTrue(any("no servo lead entry" in f for f in check_servo_entry(bare, frame, complete=True)))
         self.assertEqual(check_servo_entry(bare, frame), [])
+
+    def test_servo_slots(self):
+        # The left opening and a slot from it to the deck's -x edge (x -70),
+        # its retainer filling the slot short of the opening.
+        params = {k: {"value": v} for k, v in (("SERVO_PLUG_THICKNESS", 4.5), ("SERVO_PLUG_LENGTH", 15.0))}
+        opening = (-38, 8, -26, 20)
+        entry = {"terminal/servo-lead-entry-left": self.box((-38, 8, 25.75), (-26, 20, 29.35))}
+
+        def retainer_part(lo, hi, name="servo-retainer-left", ax=0, sign=-1.0, rim=1.1, steps=11):
+            """A box with its face towards the opening (its +x face for a slot
+            running -x) chamfered at top and bottom by `rim` in steps."""
+            lo, hi = np.array(lo, dtype=float), np.array(hi, dtype=float)
+            pieces = []
+            for i in range(steps if rim else 0):
+                e, t = rim * (1 - i / steps), rim / steps
+                for z0, z1 in ((hi[2] - (i + 1) * t, hi[2] - i * t), (lo[2] + i * t, lo[2] + (i + 1) * t)):
+                    a, b = lo.copy(), hi.copy()
+                    a[2], b[2] = z0, z1
+                    if sign < 0:
+                        b[ax] -= e
+                    else:
+                        a[ax] += e
+                    pieces.append(self.box(a, b))
+            core_lo, core_hi = lo.copy(), hi.copy()
+            core_lo[2], core_hi[2] = lo[2] + rim, hi[2] - rim
+            mesh = trimesh.util.concatenate(pieces + [self.box(core_lo, core_hi)])
+            copy = Copy("", "", np.eye(4), np.asarray(mesh.bounds), float(mesh.volume))
+            return Part(name, name, "petg-black", None, [copy], mesh=mesh)
+
+        def found(slot=(-70, 11.5, -38, 16.5), cut=None, top=44.0, retainer=((-68, 11.5, 25.8), (-40, 16.5, 28.8)),
+                  extra_parts=(), held=None, complete=False, rim=1.1, retainer_rim=1.1):
+            cut = slot if cut is None else cut
+            holes = [opening] + ([cut] if cut else [])
+            parts = [self.deck_part(holes, rim, 11 if rim else 1)] + list(extra_parts)
+            if retainer is not None:
+                parts.append(retainer_part(*retainer, rim=retainer_rim))
+            zones = {} if slot is None else {"zone/servo-slot-left": self.box((slot[0], slot[1], 25.8),
+                                                                              (slot[2], slot[3], top))}
+            d = Design(Path("x"), [], params, parts, held or {}, list(zones), list(entry), [], [], zones, entry)
+            return check_servo_slots(d, complete=complete)
+
+        self.assertEqual(found(), [])
+        # No slot: required on the mount only.
+        self.assertEqual(found(slot=None, cut=False), [])
+        none = found(slot=None, cut=False, complete=True)
+        self.assertTrue(any("servo-lead-entry-left: no lay-in slot (zone/servo-slot-left)" in f for f in none), none)
+        # A slot narrower than the plug's housing is thick (4 mm).
+        narrow = found(slot=(-70, 12, -38, 16), retainer=((-68, 12, 25.8), (-40, 16, 28.8)))
+        self.assertTrue(any("zone/servo-slot-left: 4.00 mm wide, narrower than a servo plug's housing" in f
+                            for f in narrow), narrow)
+        # The deck left across it, and a slot stopping short of the edge.
+        closed = found(cut=False)
+        self.assertTrue(any("zone/servo-slot-left: closed: the deck crosses it" in f for f in closed), closed)
+        short = found(slot=(-60, 11.5, -38, 16.5), retainer=((-58, 11.5, 25.8), (-40, 16.5, 28.8)))
+        self.assertTrue(any("zone/servo-slot-left: stops short of the deck's outer edge" in f for f in short), short)
+        # Square rims along the slot.
+        square = found(rim=0.0)
+        self.assertTrue(any("zone/servo-slot-left: its top rim on its -y side is not chamfered" in f for f in square),
+                        square)
+        # A space that does not rise a plug's length above the deck.
+        low = found(top=35.0)
+        self.assertTrue(any("zone/servo-slot-left: its space runs from z 25.80 to 35.00" in f for f in low), low)
+        # A held part and a printed part across it.
+        held = found(held={"held/board": self.box((-60, 10, 30), (-55, 18, 35))})
+        self.assertTrue(any("zone/servo-slot-left: held/board stands across it" in f for f in held), held)
+        printed = found(extra_parts=[self.part("column", (-58, 13, 28.8), (-54, 17, 40))])
+        self.assertTrue(any("zone/servo-slot-left: column stands across it" in f for f in printed), printed)
+        # The retainer: missing, half the slot's width, and into the leads' space.
+        self.assertTrue(any("no servo-retainer-left closes it" in f for f in found(retainer=None)))
+        half = found(retainer=((-68, 11.5, 25.8), (-40, 14, 28.8)))
+        self.assertTrue(any("servo-retainer-left: does not close zone/servo-slot-left" in f for f in half), half)
+        deep = found(retainer=((-68, 11.5, 25.8), (-34, 16.5, 28.8)))
+        self.assertTrue(any("servo-retainer-left: enters the leads' space" in f for f in deep), deep)
+        # A square retainer where the bundle bears on it.
+        square_r = found(retainer_rim=0.0)
+        self.assertTrue(any("servo-retainer-left: its top rim on its -x side is not chamfered" in f for f in square_r),
+                        square_r)
+        # The deck standing across the slot above the plate (a column), and a
+        # deck rib 0.2 mm wide just beyond the slot's end, between any rays.
+        arch = self.deck_part([opening, (-70, 11.5, -38, 16.5)], 1.1, 11, extra=[((-58, 10, 28.8), (-54, 18, 40))])
+        d = Design(Path("x"), [], params, [arch, retainer_part((-68, 11.5, 25.8), (-40, 16.5, 28.8))], {},
+                   ["zone/servo-slot-left"], list(entry), [], [],
+                   {"zone/servo-slot-left": self.box((-70, 11.5, 25.8), (-38, 16.5, 44))}, entry)
+        above = check_servo_slots(d)
+        self.assertTrue(any("zone/servo-slot-left: the deck stands across it above the plate" in f for f in above),
+                        above)
+        rib = self.deck_part([opening, (-70, 11.5, -38, 16.5)], 1.1, 11, extra=[((-72, 13.9, 25.8), (-70, 14.1, 28.8))])
+        d.parts[0] = rib
+        ribbed = check_servo_slots(d)
+        self.assertTrue(any("zone/servo-slot-left: stops short of the deck's outer edge" in f for f in ribbed), ribbed)
+        # Slots running +x and +y from a right-hand opening pass, and fail
+        # when the deck is left across them.
+        r_entry = {"terminal/servo-lead-entry-right": self.box((26, 8, 25.75), (38, 20, 29.35))}
+        for slot, ret, ax in (((38, 11.5, 70, 16.5), ((40, 11.5, 25.8), (68, 16.5, 28.8)), 0),
+                              ((29.5, 20, 34.5, 70), ((29.5, 22, 25.8), (34.5, 68, 28.8)), 1)):
+            for cut in (True, False):
+                holes = [(26, 8, 38, 20)] + ([slot] if cut else [])
+                z = {"zone/servo-slot-right": self.box((slot[0], slot[1], 25.8), (slot[2], slot[3], 44))}
+                d = Design(Path("x"), [], params, [self.deck_part(holes, 1.1, 11),
+                                                  retainer_part(*ret, name="servo-retainer-right", ax=ax, sign=1.0)],
+                           {}, list(z), list(r_entry), [], [], z, r_entry)
+                got = check_servo_slots(d)
+                if cut:
+                    self.assertEqual(got, [], (slot, got))
+                else:
+                    self.assertTrue(any("zone/servo-slot-right: closed" in f for f in got), (slot, got))
+        # Its retainer, the cover and the bumpers may share the slot's space.
+        self.assertTrue(overlap_allowed("servo-retainer-left", "zone/servo-slot-left"))
+        self.assertTrue(overlap_allowed("cover", "zone/servo-slot-left"))
+        self.assertFalse(overlap_allowed("servo-retainer-right", "zone/servo-slot-left"))
+        self.assertFalse(overlap_allowed("plus-holder", "zone/servo-slot-left"))
 
     def test_runs_through_an_inlay(self):
         # A 0.6 mm inlay flush in a 2.4 mm wall: one 2.4 mm run of material.
