@@ -99,11 +99,13 @@
 
 ## 8. Bumpers
 
-- [ ] 8.1 Model the orange corner bumpers: hollow guards on dovetail rails stopping on 45° wedges, V-ridges across, and one M3 button head each through the face into an M3 × 4.6 × 4.0 heat-set insert in the cover's corner, in a declared tapered cavity drawn as a teardrop (spec: Heat-set insert holes). Verify that the bumper check passes:
+- [x] 8.1 Model the orange corner bumpers: hollow guards on dovetail rails stopping on 45° wedges, V-ridges across, and one M3 button head each through the face into an M3 × 4.6 × 4.0 heat-set insert in the cover's corner, in a declared tapered cavity drawn as a teardrop (spec: Heat-set insert holes). Verify that the bumper check passes:
   - they reach beyond the cover, the screws, the screen, the BOOT plunger, the rocker and the mated plug;
   - lifted 0.5 mm, a bumper meets its screw;
   - with the screw out, it lifts off with the cover in place;
   - its overhangs and screwdriver path pass.
+
+  Done 2026-12-02 (design.md, "Bumpers (task group 8): built"): one orange bumper placed four times, printed on its top: an arc at r 78.7 wrapping past each corner's vertical edges, on two dovetail rails with 45° wedge tops, held by one M3 × 6 button head through its face into a tapered teardrop insert cavity in a column of the cover's corner. `mise run cad` passes: the bumper check (reach in every horizontal direction and upwards beyond the cover, the other printed parts but the deck, the held parts, the lid screws' heads and the mated plug; lifted 0.5 mm each meets its screw; lowered 0.5 mm the cover; each half pulled off along its screw meets the cover within 5 mm; with the screw out it lifts off), the insert check on the four cavities, the overhang check (the bumper printed on its top, the cover lid down) and the screwdriver paths. Departures, recorded there: the cover's corners are cut back to r 77.3 and the BOOT plunger's head is recessed (both needed for the reach inside the keep-clear radius), the screw sits at v 9, z 72 (the only place free inside all four corners), the bumpers' own screw heads are not in the reach, and the anticlockwise half is a band above z 66.
 
 ## 9. Assembly and assembly guide
 

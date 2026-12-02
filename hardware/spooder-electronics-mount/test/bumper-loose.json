@@ -1,0 +1,1377 @@
+[
+ {
+  "comment": "Bad: the bumpers' screw holes 3.9 mm across round 2.5 mm screws: lifted 0.5 mm a bumper meets no screw."
+ },
+ {
+  "cmd": "add_parameter",
+  "name": "FRAME_RING_TOP_Z",
+  "value": "25.75 mm",
+  "group": "measurements"
+ },
+ {
+  "cmd": "add_parameter",
+  "name": "FRAME_FLOOR_Z",
+  "value": "20.0 mm",
+  "group": "measurements"
+ },
+ {
+  "cmd": "add_parameter",
+  "name": "KEEP_CLEAR_R",
+  "value": "78.8 mm",
+  "group": "measurements"
+ },
+ {
+  "cmd": "add_parameter",
+  "name": "KEEP_CLEAR_TAB_X",
+  "value": "24.0 mm",
+  "group": "measurements"
+ },
+ {
+  "cmd": "add_parameter",
+  "name": "KEEP_CLEAR_TAB_Y",
+  "value": "79.0 mm",
+  "group": "measurements"
+ },
+ {
+  "cmd": "add_parameter",
+  "name": "FRAME_RING_INSERT_X",
+  "value": "20.0 mm",
+  "group": "measurements"
+ },
+ {
+  "cmd": "add_parameter",
+  "name": "FRAME_RING_INSERT_Y",
+  "value": "73.0 mm",
+  "group": "measurements"
+ },
+ {
+  "cmd": "add_parameter",
+  "name": "FRAME_FLOOR_INSERT_X",
+  "value": "12.86 mm",
+  "group": "measurements"
+ },
+ {
+  "cmd": "add_parameter",
+  "name": "FRAME_FLOOR_INSERT_Y",
+  "value": "19.06 mm",
+  "group": "measurements"
+ },
+ {
+  "cmd": "create_appearance",
+  "id": "petg-black",
+  "name": "PETG black",
+  "class": "fdm_plastic",
+  "base_color": [
+   0.03,
+   0.03,
+   0.03
+  ]
+ },
+ {
+  "cmd": "create_appearance",
+  "id": "petg-orange",
+  "name": "PETG orange",
+  "class": "fdm_plastic",
+  "base_color": [
+   0.95,
+   0.42,
+   0.05
+  ]
+ },
+ {
+  "comment": "The deck: a disc on the ring's top with a clear M3 hole at each of the frame's inserts."
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "construction_plane",
+   "definition": {
+    "type": "offset",
+    "plane": "xy",
+    "distance": "FRAME_RING_TOP_Z"
+   }
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "cylinder",
+   "plane": "F1",
+   "center": [
+    0,
+    0
+   ],
+   "diameter": 154,
+   "height": 3,
+   "operation": "new_body"
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "cylinder",
+   "plane": "xy",
+   "center": [
+    20.0,
+    73.0
+   ],
+   "diameter": 3.4,
+   "height": 100,
+   "operation": "cut",
+   "participants": [
+    "F2.b0"
+   ]
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "cylinder",
+   "plane": "xy",
+   "center": [
+    -20.0,
+    73.0
+   ],
+   "diameter": 3.4,
+   "height": 100,
+   "operation": "cut",
+   "participants": [
+    "F2.b0"
+   ]
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "cylinder",
+   "plane": "xy",
+   "center": [
+    20.0,
+    -73.0
+   ],
+   "diameter": 3.4,
+   "height": 100,
+   "operation": "cut",
+   "participants": [
+    "F2.b0"
+   ]
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "cylinder",
+   "plane": "xy",
+   "center": [
+    -20.0,
+    -73.0
+   ],
+   "diameter": 3.4,
+   "height": 100,
+   "operation": "cut",
+   "participants": [
+    "F2.b0"
+   ]
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "cylinder",
+   "plane": "xy",
+   "center": [
+    12.86,
+    19.06
+   ],
+   "diameter": 3.4,
+   "height": 100,
+   "operation": "cut",
+   "participants": [
+    "F2.b0"
+   ]
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "cylinder",
+   "plane": "xy",
+   "center": [
+    -12.86,
+    19.06
+   ],
+   "diameter": 3.4,
+   "height": 100,
+   "operation": "cut",
+   "participants": [
+    "F2.b0"
+   ]
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "cylinder",
+   "plane": "xy",
+   "center": [
+    12.86,
+    -19.06
+   ],
+   "diameter": 3.4,
+   "height": 100,
+   "operation": "cut",
+   "participants": [
+    "F2.b0"
+   ]
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "cylinder",
+   "plane": "xy",
+   "center": [
+    -12.86,
+    -19.06
+   ],
+   "diameter": 3.4,
+   "height": 100,
+   "operation": "cut",
+   "participants": [
+    "F2.b0"
+   ]
+  }
+ },
+ {
+  "cmd": "rename_body",
+  "uid": "F2.b0",
+  "name": "deck"
+ },
+ {
+  "cmd": "set_body_appearance",
+  "uid": "F2.b0",
+  "appearance": "petg-black"
+ },
+ {
+  "cmd": "set_print_bed_face",
+  "uid": "F2.b0",
+  "face": "F2:bottom"
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "construction_plane",
+   "definition": {
+    "type": "offset",
+    "plane": "xy",
+    "distance": 28.75
+   }
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": {
+    "origin": [
+     0,
+     0,
+     28.85
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ]
+   },
+   "corner": [
+    -10,
+    -10
+   ],
+   "length": 20,
+   "width": 20,
+   "height": 21.15,
+   "operation": "new_body"
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": {
+    "origin": [
+     0,
+     0,
+     35
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ]
+   },
+   "corner": [
+    9.9,
+    5.4
+   ],
+   "length": 1.1,
+   "width": 1.2,
+   "height": 13,
+   "operation": "join",
+   "participants": [
+    "F12.b0"
+   ]
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": {
+    "origin": [
+     0,
+     0,
+     35
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ]
+   },
+   "corner": [
+    11,
+    4.5
+   ],
+   "length": 1.5,
+   "width": 3.0,
+   "height": 13,
+   "operation": "join",
+   "participants": [
+    "F12.b0"
+   ]
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": {
+    "origin": [
+     0,
+     0,
+     35
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ]
+   },
+   "corner": [
+    9.9,
+    -6.6
+   ],
+   "length": 1.1,
+   "width": 1.2,
+   "height": 13,
+   "operation": "join",
+   "participants": [
+    "F12.b0"
+   ]
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": {
+    "origin": [
+     0,
+     0,
+     35
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ]
+   },
+   "corner": [
+    11,
+    -7.5
+   ],
+   "length": 1.5,
+   "width": 3.0,
+   "height": 13,
+   "operation": "join",
+   "participants": [
+    "F12.b0"
+   ]
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": {
+    "origin": [
+     0,
+     0,
+     38.55
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ]
+   },
+   "corner": [
+    5.9,
+    -1.45
+   ],
+   "length": 4.2,
+   "width": 2.9,
+   "height": 2.9,
+   "operation": "cut",
+   "participants": [
+    "F12.b0"
+   ]
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": {
+    "origin": [
+     0,
+     0,
+     35
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ]
+   },
+   "corner": [
+    -6.6,
+    9.9
+   ],
+   "length": 1.2,
+   "width": 1.1,
+   "height": 13,
+   "operation": "join",
+   "participants": [
+    "F12.b0"
+   ]
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": {
+    "origin": [
+     0,
+     0,
+     35
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ]
+   },
+   "corner": [
+    -7.5,
+    11
+   ],
+   "length": 3.0,
+   "width": 1.5,
+   "height": 13,
+   "operation": "join",
+   "participants": [
+    "F12.b0"
+   ]
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": {
+    "origin": [
+     0,
+     0,
+     35
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ]
+   },
+   "corner": [
+    5.4,
+    9.9
+   ],
+   "length": 1.2,
+   "width": 1.1,
+   "height": 13,
+   "operation": "join",
+   "participants": [
+    "F12.b0"
+   ]
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": {
+    "origin": [
+     0,
+     0,
+     35
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ]
+   },
+   "corner": [
+    4.5,
+    11
+   ],
+   "length": 3.0,
+   "width": 1.5,
+   "height": 13,
+   "operation": "join",
+   "participants": [
+    "F12.b0"
+   ]
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": {
+    "origin": [
+     0,
+     0,
+     38.55
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ]
+   },
+   "corner": [
+    -1.45,
+    5.9
+   ],
+   "length": 2.9,
+   "width": 4.2,
+   "height": 2.9,
+   "operation": "cut",
+   "participants": [
+    "F12.b0"
+   ]
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": {
+    "origin": [
+     0,
+     0,
+     35
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ]
+   },
+   "corner": [
+    -11,
+    -6.6
+   ],
+   "length": 1.1,
+   "width": 1.2,
+   "height": 13,
+   "operation": "join",
+   "participants": [
+    "F12.b0"
+   ]
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": {
+    "origin": [
+     0,
+     0,
+     35
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ]
+   },
+   "corner": [
+    -12.5,
+    -7.5
+   ],
+   "length": 1.5,
+   "width": 3.0,
+   "height": 13,
+   "operation": "join",
+   "participants": [
+    "F12.b0"
+   ]
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": {
+    "origin": [
+     0,
+     0,
+     35
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ]
+   },
+   "corner": [
+    -11,
+    5.4
+   ],
+   "length": 1.1,
+   "width": 1.2,
+   "height": 13,
+   "operation": "join",
+   "participants": [
+    "F12.b0"
+   ]
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": {
+    "origin": [
+     0,
+     0,
+     35
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ]
+   },
+   "corner": [
+    -12.5,
+    4.5
+   ],
+   "length": 1.5,
+   "width": 3.0,
+   "height": 13,
+   "operation": "join",
+   "participants": [
+    "F12.b0"
+   ]
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": {
+    "origin": [
+     0,
+     0,
+     38.55
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ]
+   },
+   "corner": [
+    -10.1,
+    -1.45
+   ],
+   "length": 4.2,
+   "width": 2.9,
+   "height": 2.9,
+   "operation": "cut",
+   "participants": [
+    "F12.b0"
+   ]
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": {
+    "origin": [
+     0,
+     0,
+     35
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ]
+   },
+   "corner": [
+    5.4,
+    -11
+   ],
+   "length": 1.2,
+   "width": 1.1,
+   "height": 13,
+   "operation": "join",
+   "participants": [
+    "F12.b0"
+   ]
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": {
+    "origin": [
+     0,
+     0,
+     35
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ]
+   },
+   "corner": [
+    4.5,
+    -12.5
+   ],
+   "length": 3.0,
+   "width": 1.5,
+   "height": 13,
+   "operation": "join",
+   "participants": [
+    "F12.b0"
+   ]
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": {
+    "origin": [
+     0,
+     0,
+     35
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ]
+   },
+   "corner": [
+    -6.6,
+    -11
+   ],
+   "length": 1.2,
+   "width": 1.1,
+   "height": 13,
+   "operation": "join",
+   "participants": [
+    "F12.b0"
+   ]
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": {
+    "origin": [
+     0,
+     0,
+     35
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ]
+   },
+   "corner": [
+    -7.5,
+    -12.5
+   ],
+   "length": 3.0,
+   "width": 1.5,
+   "height": 13,
+   "operation": "join",
+   "participants": [
+    "F12.b0"
+   ]
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": {
+    "origin": [
+     0,
+     0,
+     38.55
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ]
+   },
+   "corner": [
+    -1.45,
+    -10.1
+   ],
+   "length": 2.9,
+   "width": 4.2,
+   "height": 2.9,
+   "operation": "cut",
+   "participants": [
+    "F12.b0"
+   ]
+  }
+ },
+ {
+  "cmd": "rename_body",
+  "uid": "F12.b0",
+  "name": "cover"
+ },
+ {
+  "cmd": "set_body_appearance",
+  "uid": "F12.b0",
+  "appearance": "petg-black"
+ },
+ {
+  "cmd": "set_print_bed_face",
+  "uid": "F12.b0",
+  "face": "F12:top"
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "cylinder",
+   "plane": {
+    "origin": [
+     6,
+     0,
+     0
+    ],
+    "normal": [
+     1,
+     0,
+     0
+    ]
+   },
+   "center": [
+    0,
+    40
+   ],
+   "diameter": 2.5,
+   "height": 10.5,
+   "operation": "new_body"
+  }
+ },
+ {
+  "cmd": "rename_body",
+  "uid": "F33.b0",
+  "name": "zone/screw/s1"
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "cylinder",
+   "plane": {
+    "origin": [
+     6,
+     0,
+     0
+    ],
+    "normal": [
+     1,
+     0,
+     0
+    ]
+   },
+   "center": [
+    0,
+    40
+   ],
+   "diameter": 2.5,
+   "height": 10.5,
+   "operation": "new_body"
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "move",
+   "bodies": [
+    "F34.b0"
+   ],
+   "copy": false,
+   "transform": {
+    "type": "free",
+    "matrix": [
+     [
+      0,
+      -1,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      1,
+      0
+     ]
+    ]
+   }
+  }
+ },
+ {
+  "cmd": "rename_body",
+  "uid": "F34.b0",
+  "name": "zone/screw/s2"
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "cylinder",
+   "plane": {
+    "origin": [
+     6,
+     0,
+     0
+    ],
+    "normal": [
+     1,
+     0,
+     0
+    ]
+   },
+   "center": [
+    0,
+    40
+   ],
+   "diameter": 2.5,
+   "height": 10.5,
+   "operation": "new_body"
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "move",
+   "bodies": [
+    "F36.b0"
+   ],
+   "copy": false,
+   "transform": {
+    "type": "free",
+    "matrix": [
+     [
+      -1,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      -1,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      1,
+      0
+     ]
+    ]
+   }
+  }
+ },
+ {
+  "cmd": "rename_body",
+  "uid": "F36.b0",
+  "name": "zone/screw/s3"
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "cylinder",
+   "plane": {
+    "origin": [
+     6,
+     0,
+     0
+    ],
+    "normal": [
+     1,
+     0,
+     0
+    ]
+   },
+   "center": [
+    0,
+    40
+   ],
+   "diameter": 2.5,
+   "height": 10.5,
+   "operation": "new_body"
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "move",
+   "bodies": [
+    "F38.b0"
+   ],
+   "copy": false,
+   "transform": {
+    "type": "free",
+    "matrix": [
+     [
+      0,
+      1,
+      0,
+      0
+     ],
+     [
+      -1,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      1,
+      0
+     ]
+    ]
+   }
+  }
+ },
+ {
+  "cmd": "rename_body",
+  "uid": "F38.b0",
+  "name": "zone/screw/s4"
+ },
+ {
+  "cmd": "create_component",
+  "name": "bumper"
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": {
+    "origin": [
+     0,
+     0,
+     30
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ]
+   },
+   "corner": [
+    10.2,
+    -9.5
+   ],
+   "length": 7.8,
+   "width": 19.0,
+   "height": 22.0,
+   "operation": "new_body"
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": {
+    "origin": [
+     0,
+     0,
+     29
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ]
+   },
+   "corner": [
+    10.1,
+    5.2
+   ],
+   "length": 1.1,
+   "width": 1.6,
+   "height": 19,
+   "operation": "cut",
+   "participants": [
+    "F40.b0"
+   ]
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": {
+    "origin": [
+     0,
+     0,
+     29
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ]
+   },
+   "corner": [
+    10.8,
+    4.3
+   ],
+   "length": 1.9,
+   "width": 3.4,
+   "height": 19,
+   "operation": "cut",
+   "participants": [
+    "F40.b0"
+   ]
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": {
+    "origin": [
+     0,
+     0,
+     29
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ]
+   },
+   "corner": [
+    10.1,
+    -6.8
+   ],
+   "length": 1.1,
+   "width": 1.6,
+   "height": 19,
+   "operation": "cut",
+   "participants": [
+    "F40.b0"
+   ]
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": {
+    "origin": [
+     0,
+     0,
+     29
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ]
+   },
+   "corner": [
+    10.8,
+    -7.7
+   ],
+   "length": 1.9,
+   "width": 3.4,
+   "height": 19,
+   "operation": "cut",
+   "participants": [
+    "F40.b0"
+   ]
+  }
+ },
+ {
+  "cmd": "add_feature",
+  "def": {
+   "type": "box",
+   "plane": {
+    "origin": [
+     0,
+     0,
+     38.05
+    ],
+    "normal": [
+     0,
+     0,
+     1
+    ]
+   },
+   "corner": [
+    10.1,
+    -1.95
+   ],
+   "length": 8.0,
+   "width": 3.9,
+   "height": 3.9,
+   "operation": "cut",
+   "participants": [
+    "F40.b0"
+   ]
+  }
+ },
+ {
+  "cmd": "rename_body",
+  "uid": "F40.b0",
+  "name": "bumper"
+ },
+ {
+  "cmd": "set_body_appearance",
+  "uid": "F40.b0",
+  "appearance": "petg-orange"
+ },
+ {
+  "cmd": "set_print_bed_face",
+  "uid": "F40.b0",
+  "face": "F40:top"
+ },
+ {
+  "cmd": "activate_component",
+  "component": "C0"
+ },
+ {
+  "cmd": "copy_occurrence",
+  "occurrence": "bumper:1",
+  "transform": [
+   [
+    0,
+    -1,
+    0,
+    0
+   ],
+   [
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    1,
+    0
+   ]
+  ]
+ },
+ {
+  "cmd": "copy_occurrence",
+  "occurrence": "bumper:1",
+  "transform": [
+   [
+    -1,
+    0,
+    0,
+    0
+   ],
+   [
+    0,
+    -1,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    1,
+    0
+   ]
+  ]
+ },
+ {
+  "cmd": "copy_occurrence",
+  "occurrence": "bumper:1",
+  "transform": [
+   [
+    0,
+    1,
+    0,
+    0
+   ],
+   [
+    -1,
+    0,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    1,
+    0
+   ]
+  ]
+ }
+]

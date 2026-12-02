@@ -128,6 +128,10 @@ STEP_MAX_RELATIVE = 1e-6
 # Source: tasks.md, task 1.6.
 PLACE_BOX = 0.05
 PLACE_VOLUME = 0.001
+# A check mesh (CHECK_DEVIATION) loses at most this share of its part's
+# exact volume to its chords: the bumper, 1.2 to 4.6 mm thick behind an arc
+# at r 78.7, loses about 0.12 %. Source: chosen, four times that.
+PLACE_MESH_VOLUME = 0.005
 # The parameter group that holds the named measurements. Source: design.md,
 # "Named measurements".
 MEASUREMENTS_GROUP = "measurements"
@@ -2169,8 +2173,14 @@ INSERT_AZIMUTHS = 72
 
 
 def cap_axis(mesh: trimesh.Trimesh) -> np.ndarray:
-    """A cylinder's axis: the normal of its largest planar area (its caps)."""
-    normals = np.round(np.abs(mesh.face_normals), 4)
+    """A cylinder's axis: the normal of its largest planar area (its caps).
+    Each normal is turned so that its first non-zero component is positive,
+    so the two caps count together and an axis off the coordinate axes
+    keeps its direction (abs() would fold (-1, 1, 0) onto (1, 1, 0))."""
+    n = np.asarray(mesh.face_normals, dtype=float)
+    lead = np.argmax(np.abs(n) > 1e-6, axis=1)
+    n = n * np.sign(n[np.arange(len(n)), lead])[:, None]
+    normals = np.round(n, 4) + 0.0
     keys, inv = np.unique(normals, axis=0, return_inverse=True)
     area = np.bincount(inv.ravel(), weights=mesh.area_faces)
     a = keys[int(np.argmax(area))].astype(float)
@@ -2303,14 +2313,33 @@ def insert_failures(design: Design) -> list[str]:
                             f"insert must sit flush")
         through = not math.isfinite(end_t)
         relief = math.inf if through else end_t - depth
-        if through:
-            # Where it leaves the part: the bore widens past the relief (into
-            # a recess) or opens into air.
-            for s in np.arange(depth + 0.05, depth + extra + 2.0, 0.05):
-                if not float(np.mean(radii(s)[side])) <= relief_d / 2 + 4 * INSERT_TOL:
-                    relief = s - depth
-                    break
-        if relief < extra - INSERT_TOL and not through:
+
+        def bore(s: float) -> float:
+            # the median, so one ray grazing a facet's edge cannot open it
+            return float(np.median(radii(s)[side]))
+
+        # Where it leaves the part: the bore widens past the relief (into a
+        # recess, or into a hollow of the part such as a cover's inside,
+        # beyond which the axis meets the part again) or opens into air. A
+        # widening after which the bore narrows to the relief again (within
+        # INSERT_M3_RELIEF_EXTRA + 2 mm, before the axis meets the part) is a
+        # slot across a blind relief, not a way out. Either way the relief runs INSERT_M3_RELIEF_EXTRA at its
+        # diameter first (spec: "Heat-set insert holes"), so the screw's tip
+        # has that much free and the insert a floor under it.
+        bore_max = relief_d / 2 + 4 * INSERT_TOL
+        opens = math.inf
+        for s in np.arange(depth + 0.05, depth + extra + 2.0 if through else min(end_t, depth + extra + 2.0), 0.05):
+            if not bore(s) <= bore_max:
+                opens = s - depth
+                if through or not any(bore(q) <= bore_max
+                                      for q in np.arange(s + 0.05, min(end_t, s + extra + 2.0) - 0.05, 0.05)):
+                    relief, through = s - depth, True
+                break
+        if opens < extra - INSERT_TOL and relief >= extra - INSERT_TOL:
+            # a slot across it before it has run its length
+            failures.append(f"{label}: its relief hole opens {opens:.2f} mm below the cavity, before it has run "
+                            f"INSERT_M3_RELIEF_EXTRA ({extra:g}) at Ø{relief_d:g}")
+        elif relief < extra - INSERT_TOL:
             failures.append(f"{label}: its relief hole goes {max(relief, 0):.2f} mm below the cavity, less than "
                             f"INSERT_M3_RELIEF_EXTRA ({extra:g}) at Ø{relief_d:g}" if relief > 1e-3 else
                             f"{label}: no relief hole below the cavity (Ø{relief_d:g}, at least {extra:g} deeper)")
@@ -2330,11 +2359,17 @@ def insert_failures(design: Design) -> list[str]:
         if relief > 1e-3:
             reach = min(relief, extra + 1.0)
             wall_s += list(depth + np.linspace(min(0.2, reach / 4), reach - min(0.2, reach / 4), 4))
+        # These rays run half a step off the azimuths above: a ray exactly
+        # along the side of a teardrop's roof grazes the roof's own corner
+        # (on a tapered cavity the roof, drawn to the mouth's radius, stands
+        # a few hundredths proud of the narrower wall there).
+        dirs_m = np.outer(np.cos(az + math.pi / INSERT_AZIMUTHS), e1) + \
+            np.outer(np.sin(az + math.pi / INSERT_AZIMUTHS), e2)
         for s in wall_s:
-            r = radii(s)
+            r = ray_first(np.repeat((m + a * s)[None], len(az), axis=0), dirs_m, tris)
             ok = np.isfinite(r)
-            origins = m + a * s + dirs[ok] * (r[ok, None] + 1e-4)
-            t = ray_first(origins, dirs[ok], tris)
+            origins = m + a * s + dirs_m[ok] * (r[ok, None] + 1e-4)
+            t = ray_first(origins, dirs_m[ok], tris)
             if len(t) and t.min() < thin:
                 thin, where = float(t.min()), origins[int(np.argmin(t))]
         if not through:
@@ -2946,6 +2981,231 @@ def check_cover(design: Design) -> list[str]:
     return failures
 
 
+# ----------------------------------------------------------------- the bumpers (task 8.1)
+
+BUMPER = "bumper"
+# A screw that the mount declares as a body: its head and shank, the space
+# it fills when driven (zone/screw/<name>). Source: design.md, "Bumpers
+# (task group 8): built".
+SCREW_PREFIX = "zone/screw/"
+# The bumpers stand at least this far proud of the cover, the held parts,
+# the screws' heads (not their own) and the mated plug, in every horizontal direction
+# (every BUMPER_STEP degrees) and upwards: a flat obstacle or floor meets
+# them first. Source: the spec's "Protection"; v1's BUMPER_PROUD and
+# BUMPER_STEP.
+BUMPER_PROUD = 1.0
+BUMPER_STEP = 5.0
+# An M3 button head (ISO 7380): Ø5.7, 1.65 tall. Source: ISO 7380; the
+# spooder-printed-parts skill, "Fits and fasteners".
+BUTTON_HEAD_D = 5.7
+BUTTON_HEAD_K = 1.65
+# Lifted BUMPER_CATCH, a bumper meets its screw (it is held by it);
+# lowered BUMPER_STOP, it meets the cover (its stop on the wedges); pulled
+# off its corner along its screw's axis, each half of it meets the cover
+# within BUMPER_PULL (its rails keep it on); raised by up to BUMPER_LIFT
+# with its screw out, it meets nothing (it comes off with the cover in
+# place). Source: tasks.md, task 8.1 (0.5 mm); v1's BUMPER_STOP,
+# BUMPER_PULL and lift range.
+BUMPER_CATCH = 0.5
+BUMPER_STOP = 0.5
+BUMPER_PULL = 5.0
+BUMPER_LIFT = 80.0
+# Samples on a bumper's faces about this far apart. Source: chosen, finer
+# than its rails' lips (about 1 mm).
+BUMPER_SAMPLE = 0.25
+
+
+def placed_copies(part: Part) -> list[tuple[str, np.ndarray]]:
+    """Each copy of a part with its inlays, where it stands, and its label."""
+    base = np.linalg.inv(part.first.transform)
+    meshes = [part.mesh] + [i.mesh for i in part.inlays]
+    out = []
+    for k, c in enumerate(part.copies):
+        tris = []
+        for m in meshes:
+            flat = np.c_[m.triangles.reshape(-1, 3), np.ones(len(m.triangles) * 3)]
+            tris.append(((c.transform @ base @ flat.T).T[:, :3]).reshape(-1, 3, 3))
+        out.append((part.name if k == 0 else f"{part.name} copy {k + 1}", np.concatenate(tris)))
+    return out
+
+
+def tri_normals(tris: np.ndarray) -> np.ndarray:
+    """Each triangle's unit normal (zero for a degenerate one)."""
+    n = np.cross(tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0])
+    ln = np.linalg.norm(n, axis=1)
+    return n / np.where(ln > 1e-12, ln, 1.0)[:, None]
+
+
+def face_samples(tris: np.ndarray, pick: np.ndarray, step: float) -> np.ndarray:
+    """Points about `step` apart on the picked triangles."""
+    if not pick.any():
+        return np.zeros((0, 3))
+    m = trimesh.Trimesh(tris[pick].reshape(-1, 3), np.arange(int(pick.sum()) * 3).reshape(-1, 3), process=False)
+    return surface_samples(m, step)[0]
+
+
+def first_hits(origins: np.ndarray, d, tris: np.ndarray, reach: float) -> np.ndarray:
+    """For each origin, whether a ray along d meets the triangles within reach
+    (the origin set BACK behind its face, so a face lying on another is met)."""
+    if len(origins) == 0 or len(tris) == 0:
+        return np.zeros(len(origins), dtype=bool)
+    d = np.asarray(d, dtype=float)
+    o = origins - d * 1e-3
+    box = np.array([o.min(axis=0) - reach - 1, o.max(axis=0) + reach + 1])
+    near = tris_near(tris, box)
+    if len(near) == 0:
+        return np.zeros(len(origins), dtype=bool)
+    return ray_first(o, d, near) <= reach + 1e-3
+
+
+def plug_points(design: Design) -> np.ndarray:
+    """The mated plug: the first XT60_PLUG_LENGTH of zone/xt60-plug beyond
+    the inlet's mating face (the rest is its lead's bend, which may reach
+    past the bumpers), as its box's corners."""
+    zone, p = design.zone_meshes.get(PLUG_ZONE), params_of(design)
+    if zone is None or INLET not in design.held or "XT60_PLUG_LENGTH" not in p:
+        return np.zeros((0, 3))
+    inlet = np.asarray(design.held[INLET].bounds)
+    zb = np.asarray(zone.bounds).copy()
+    off = zb.mean(axis=0) - inlet.mean(axis=0)
+    k = int(np.argmax(np.abs(off[:2])))
+    if off[k] > 0:
+        zb[1][k] = min(zb[1][k], inlet[1][k] + p["XT60_PLUG_LENGTH"])
+    else:
+        zb[0][k] = max(zb[0][k], inlet[0][k] - p["XT60_PLUG_LENGTH"])
+    return np.array([[zb[i][0], zb[j][1], zb[l][2]] for i in (0, 1) for j in (0, 1) for l in (0, 1)])
+
+
+def screw_heads(design: Design) -> list[tuple[str, np.ndarray]]:
+    """The heads of the screws that take an insert (zone/screw-insert/<name>,
+    whose screwdriver path starts at the head's seat, the end towards its
+    cavity): a Ø BUTTON_HEAD_D disc BUTTON_HEAD_K out from the seat. A
+    declared screw (zone/screw/<name>) is a bumper's own, recessed in it, and
+    is left out, as v1 left out the bumpers' own fastenings."""
+    out = []
+    for name, path in sorted(design.zone_meshes.items()):
+        if not name.startswith(SCREW_INSERT_PREFIX):
+            continue
+        cavity = design.zone_meshes.get(INSERT_PREFIX + name[len(SCREW_INSERT_PREFIX):])
+        if cavity is None or (SCREW_PREFIX + name[len(SCREW_INSERT_PREFIX):]) in design.zone_meshes:
+            continue
+        a = cap_axis(path)
+        c, cc = np.asarray(path.bounds).mean(axis=0), np.asarray(cavity.bounds).mean(axis=0)
+        if (c - cc) @ a < 0:
+            a = -a
+        v = np.asarray(path.vertices) @ a
+        seat = c + a * (float(v.min()) - float(c @ a))
+        e1, e2 = axis_frame(a)
+        ring = [np.cos(t) * e1 + np.sin(t) * e2 for t in np.linspace(0, 2 * math.pi, 24, endpoint=False)]
+        out.append((f"head of {name}", np.array([seat + s * a * BUTTON_HEAD_K + r * BUTTON_HEAD_D / 2
+                                                     for s in (0, 1) for r in ring])))
+    return out
+
+
+def check_bumpers(design: Design, complete: bool = False) -> list[str]:
+    """The bumpers (spec, "Protection"), run once the cover is drawn, and
+    required on the mount itself (`complete`): they reach BUMPER_PROUD
+    beyond everything else in every horizontal direction (every BUMPER_STEP
+    degrees) and upwards: the cover, every other printed part but the deck
+    (which reaches out under the cover to the frame's inserts), every held
+    part, the heads of the screws that take inserts (not the bumpers' own)
+    and the mated plug. Each copy is held by one
+    declared screw (zone/screw/...) through it: lifted BUMPER_CATCH it
+    meets that screw; lowered BUMPER_STOP it meets the cover (its stop);
+    each half of it (either side of the vertical plane through its screw's
+    axis), pulled off along that axis away from the body's middle, meets
+    the cover within BUMPER_PULL (its rails); and with the screw out,
+    raised by up to BUMPER_LIFT, it meets nothing (it comes off with the
+    cover in place). The meeting is read with rays from the copy's faces
+    that lead the move, against what it would meet."""
+    cover = part_named(design, COVER)
+    bumpers = [p for p in design.parts if p.name.startswith(BUMPER)]
+    if cover is None:
+        return []
+    if not bumpers:
+        return [f"{COVER}: no bumpers guard it"] if complete else []
+    failures = []
+    copies = [c for p in bumpers for c in placed_copies(p)]
+    pts = np.concatenate([t.reshape(-1, 3) for _, t in copies])
+    others = []
+    for part in design.parts:
+        if part in bumpers or part.name == DECK:
+            continue
+        others += [(lb, t.reshape(-1, 3)) for lb, t in placed_copies(part)]
+    others += [(n, np.asarray(m.vertices)) for n, m in sorted(design.held.items())]
+    others += screw_heads(design)
+    plug = plug_points(design)
+    if len(plug):
+        others.append(("mated plug", plug))
+    dirs = [(math.cos(math.radians(a)), math.sin(math.radians(a)), 0.0) for a in np.arange(0.0, 360.0, BUMPER_STEP)]
+    for d in dirs + [(0.0, 0.0, 1.0)]:
+        v = np.asarray(d)
+        reach = float((pts @ v).max())
+        name, far = max(((n, float((q @ v).max())) for n, q in others), key=lambda t: t[1], default=(None, -math.inf))
+        if reach < far + BUMPER_PROUD - 1e-6:
+            where = "upwards (their tops)" if d[2] else f"towards {math.degrees(math.atan2(d[1], d[0])) % 360:.0f}°"
+            failures.append(f"bumpers: {where} they reach {reach:.2f}, not {BUMPER_PROUD:g} past the {name} at "
+                            f"{far:.2f}")
+    screws = {n: m for n, m in design.zone_meshes.items() if n.startswith(SCREW_PREFIX)}
+    cover_tris = np.concatenate([t for _, t in placed_copies(cover)])
+    for label, tris in copies:
+        normals = tri_normals(tris)
+        box = np.array([tris.reshape(-1, 3).min(axis=0), tris.reshape(-1, 3).max(axis=0)])
+        mine = [n for n, m in screws.items() if bounds_overlap(box, np.asarray(m.bounds))]
+        if len(mine) != 1:
+            failures.append(f"{label}: held by {'no' if not mine else str(len(mine))} declared screw"
+                            f"{'' if len(mine) <= 1 else 's'} ({SCREW_PREFIX}...) through it; it needs one")
+            continue
+        screw = screws[mine[0]]
+        sb = np.asarray(screw.bounds)
+        near = (tris.max(axis=1) >= sb[0] - 1).all(axis=1) & (tris.min(axis=1) <= sb[1] + 1).all(axis=1)
+        up = face_samples(tris, near & (normals[:, 2] > 1e-3), BUMPER_SAMPLE / 2)
+        if not first_hits(up, (0, 0, 1), screw.triangles, BUMPER_CATCH).any():
+            failures.append(f"{label}: lifted {BUMPER_CATCH:g} mm it meets no screw: {mine[0]} does not hold it")
+        down = face_samples(tris, normals[:, 2] < -1e-3, BUMPER_SAMPLE)
+        if not first_hits(down, (0, 0, -1), cover_tris, BUMPER_STOP).any():
+            failures.append(f"{label}: lowered {BUMPER_STOP:g} mm it meets no {COVER}: nothing stops it")
+        a = cap_axis(screw)
+        a = np.array([a[0], a[1], 0.0])
+        c = sb.mean(axis=0)
+        if np.linalg.norm(a) < 1e-6:
+            failures.append(f"{label}: its screw {mine[0]} is not horizontal; it cannot be pulled off along it")
+        else:
+            a /= np.linalg.norm(a)
+            if a[:2] @ c[:2] < 0:
+                a = -a
+            side = np.array([-a[1], a[0], 0.0])
+            centroid = tris.mean(axis=1)
+            for sign, end in ((1.0, "one end"), (-1.0, "the other end")):
+                half = ((centroid - c) @ side) * sign > 0
+                lead = face_samples(tris, half & (normals @ a > 1e-3), BUMPER_SAMPLE)
+                if not first_hits(lead, a, cover_tris, BUMPER_PULL).any():
+                    failures.append(f"{label}: {end}, pulled up to {BUMPER_PULL:g} mm off the {COVER} along its "
+                                    f"screw, meets nothing: it comes off its rail")
+        rest = [t for lb, t in copies if lb != label] + [t for _, t in
+                                                         (x for p in design.parts if p not in bumpers
+                                                          for x in placed_copies(p))]
+        rest += [m.triangles for m in design.held.values()]
+        blockers = np.concatenate(rest) if rest else np.zeros((0, 3, 3))
+        blockers = blockers[blockers.min(axis=1)[:, 2] <= box[1][2] + BUMPER_LIFT]
+        q = face_samples(tris, normals[:, 2] > 1e-3, BUMPER_SAMPLE * 4) + np.array([0, 0, 1e-3])
+        hit = ray_hits_axis(q, (0, 0, 1), blockers) if len(q) else np.zeros(0, dtype=bool)
+        if hit.any():
+            failures.append(f"{label}: with its screw out, something lies above it (first over {fmt(q[hit][0])}): "
+                            f"it does not lift off with the {COVER} in place")
+        else:
+            bn = tri_normals(blockers)
+            over = (bn[:, 2] < -1e-3) & (blockers.max(axis=1)[:, 2] >= box[0][2]) & \
+                (blockers.max(axis=1)[:, 0] >= box[0][0]) & (blockers.min(axis=1)[:, 0] <= box[1][0]) & \
+                (blockers.max(axis=1)[:, 1] >= box[0][1]) & (blockers.min(axis=1)[:, 1] <= box[1][1])
+            q = face_samples(blockers, over, BUMPER_SAMPLE * 4) - np.array([0, 0, 1e-3])
+            hit = ray_hits_axis(q, (0, 0, -1), tris) if len(q) else np.zeros(0, dtype=bool)
+            if hit.any():
+                failures.append(f"{label}: with its screw out, something lies over it (first under "
+                                f"{fmt(q[hit][0])}): it does not lift off with the {COVER} in place")
+    return failures
+
+
 def box_of(mesh: trimesh.Trimesh) -> np.ndarray:
     return np.asarray(mesh.bounds, dtype=float)
 
@@ -3210,6 +3470,7 @@ def run_checks(design: Design, measurements: dict, readme: str, complete: bool =
     failures += check_access(design)
     failures += check_enclosure(design)
     failures += check_cover(design)
+    failures += check_bumpers(design, complete)
     failures += check_air(design)
     failures += insert_failures(design)
     failures += check_markings(design)
@@ -3311,10 +3572,17 @@ def placements_of(part: Part) -> list[list[list[float]]]:
 def placement_failures(name: str, placements: list, mesh: trimesh.Trimesh, copies: list[Copy]) -> list[str]:
     """Placing the exported part at each placement reproduces each copy of
     the part in the design: bounding box within PLACE_BOX, volume within
-    PLACE_VOLUME."""
+    PLACE_VOLUME. The mesh's own triangulation error (its volume against
+    the first copy's exact one) is taken out of the volume first: a thin
+    part with a large curved face (a bumper's arc at r 78.7) loses more
+    than PLACE_VOLUME to its chords alone, the same in every copy."""
     failures = []
+    bias = mesh.volume / copies[0].volume if copies and copies[0].volume else 1.0
+    if abs(bias - 1) > PLACE_MESH_VOLUME:
+        failures.append(f"{name}: its mesh's volume is {abs(bias - 1) * 100:.3f} % off its exact one, more than "
+                        f"its triangles can lose ({PLACE_MESH_VOLUME * 100:g} %)")
     if len(placements) != len(copies):
-        return [f"{name}: {len(placements)} placements, but the design places it {len(copies)} times"]
+        return failures + [f"{name}: {len(placements)} placements, but the design places it {len(copies)} times"]
     if not placements or not np.allclose(np.array(placements[0]), np.eye(4)[:3]):
         failures.append(f"{name}: its first placement is not the identity")
     for i, (pl, c) in enumerate(zip(placements, copies)):
@@ -3326,7 +3594,7 @@ def placement_failures(name: str, placements: list, mesh: trimesh.Trimesh, copie
         placed = mesh.copy()
         placed.apply_transform(m)
         box_off = float(np.abs(placed.bounds - c.bbox).max())
-        vol_off = abs(placed.volume - c.volume) / c.volume
+        vol_off = abs(placed.volume - c.volume * bias) / c.volume
         if box_off > PLACE_BOX or vol_off > PLACE_VOLUME:
             failures.append(f"{name}: placement {i + 1} misses the design's copy at {c.occurrence or 'the root'} "
                             f"(box {box_off:.3f} mm off, volume {vol_off * 100:.3f} % off)")
@@ -3760,9 +4028,26 @@ class TestBadDesigns(unittest.TestCase):
         self.assertFails("vent-extra", "held/servo-converter: not enclosed towards -y")
         self.assertFails("vent-crossing", "zone/vent/inlet: an opening runs out across its edge")
 
+    def test_bumpers(self):
+        self.assertPasses("bumper-guard")
+        self.assertFails("bumper-short", "bumpers: upwards (their tops) they reach 50.50, not 1 past the cover at 50.00")
+        self.assertFails("bumper-loose", "bumper: lifted 0.5 mm it meets no screw: zone/screw/s1 does not hold it")
+        self.assertFails("bumper-trapped", "bumper: with its screw out, something lies above it")
+        self.assertFails("bumper-no-rail", "bumper: lowered 0.5 mm it meets no cover: nothing stops it",
+                         "bumper: one end, pulled up to 5 mm off the cover along its screw, meets nothing")
+        self.assertFails("bumper-unscrewed", "bumper: held by no declared screw (zone/screw/...) through it")
+        self.assertFails("bumper-outreached", "bumpers: towards 45° they reach 19.45, not 1 past the held/probe at 22.34",
+                         "bumpers: upwards (their tops) they reach 52.00, not 1 past the head of "
+                         "zone/screw-insert/lid at 51.65",
+                         "bumpers: towards 270° they reach 18.00, not 1 past the mated plug at 33.00")
+
     def test_insert_cavities(self):
         self.assertPasses("inserts")
         self.assertPasses("insert-through")
+        self.assertPasses("insert-into-hollow")
+        self.assertFails("insert-slot-across", "zone/insert/top (in block): 0.30 mm of material round it")
+        self.assertFails("insert-hollow-shallow", "zone/insert/top (in block): its relief hole goes 0.30 mm below the "
+                                                  "cavity, less than INSERT_M3_RELIEF_EXTRA (1)")
         self.assertFails("insert-straight", "zone/insert/top (in block): bottom Ø4.00, not Ø3.90")
         self.assertFails("insert-thin", "zone/insert/top (in block): 1.60 mm of material round it",
                          "less than the 2 mm minimum")
@@ -3862,6 +4147,11 @@ class TestExport(unittest.TestCase):
         self.assertTrue(any(f.startswith("bumper: placement 2 misses") for f in found), found)
         found = placement_failures("bumper", pls[:3], bumper.mesh, bumper.copies)
         self.assertEqual(found, ["bumper: 3 placements, but the design places it 4 times"])
+        # A mesh 1 % off its exact volume is more than its triangles lose.
+        swollen = bumper.mesh.copy()
+        swollen.apply_scale(1.01 ** (1 / 3))
+        found = placement_failures("bumper", pls, swollen, bumper.copies)
+        self.assertTrue(any(f.startswith("bumper: its mesh's volume is 1.000 % off") for f in found), found)
 
     def test_layout_written_to_schema(self):
         parts, _, _ = self.out["inlay"]
@@ -4283,6 +4573,15 @@ class TestUnits(unittest.TestCase):
         self.assertEqual(check_cover_budget(d), [
             "zone/route/sense/1: reaches |x| or |y| 58.00 and |x| + |y| 100.00, outside the cover's inside "
             "(INNER_X 60.00, INNER_DIAG 90.00)"])
+
+    def test_cap_axis_keeps_a_diagonal_axis(self):
+        # A cylinder along (-1, 1, 0): abs() of its normals would fold its
+        # axis onto (1, 1, 0), its sides' direction (a bumper's screw at the
+        # front-left corner).
+        a = np.array([-1.0, 1.0, 0.0]) / math.sqrt(2)
+        m = trimesh.creation.cylinder(radius=2.0, height=4.0, sections=72)
+        m.apply_transform(trimesh.geometry.align_vectors([0, 0, 1], a))
+        self.assertAlmostEqual(abs(float(cap_axis(m) @ a)), 1.0, places=4)
 
     def test_distinct_names(self):
         d = Design(Path("x"), [], {}, [], {}, [], [], [], ["deck: two printed bodies share the name"])
