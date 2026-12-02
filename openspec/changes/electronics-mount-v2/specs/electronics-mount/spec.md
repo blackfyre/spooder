@@ -183,11 +183,15 @@ The mount SHALL reserve:
 ## ADDED Requirements
 
 ### Requirement: Servo lead entry
-The 18 servo leads come up from inside the frame through the frame top's two side openings (the floor openings between the spokes on the left and on the right; the centre hole stays empty). The deck SHALL open over both side openings so that every servo lead passes up into the mount with its factory plug fitted, one plug at a time, without re-termination. Each opening, and every section of the route from it to the Servo 2040's servo header, SHALL pass a servo plug's housing (`SERVO_PLUG_WIDTH` by `SERVO_PLUG_THICKNESS` in section by `SERVO_PLUG_LENGTH`, nominal 8 × 4.5 mm by 15 mm, in the measurements table) in any orientation along the path, and SHALL have a cross-section of at least 1.5 times the leads it carries (`SERVO_LEAD_WIDTH` by `SERVO_LEAD_THICKNESS` each, nominal 3.0 × 1.2 mm; 9 leads per side). Every printed edge a lead bears on (the openings' rims, the route's turns) SHALL be chamfered or rounded by at least 1 mm. The openings SHALL lie over the frame top's openings in the frame top's model, with no printed part of the deck or the holders across them, and the cover, with the lid on or off, SHALL leave the openings and the routes clear.
+The 18 servo leads come up from inside the frame through the frame top's two side openings (the floor openings between the spokes on the left and on the right; the centre hole stays empty). No lead SHALL be threaded through the deck: over each side opening the deck SHALL have an opening as large as the frame top's side opening and the mount's parts allow, continuing as a lay-in slot to the deck's outer edge, so that the leads, with their factory plugs fitted, are laid in sideways. Each slot SHALL be at least as wide as a servo plug's housing is thick (`SERVO_PLUG_SECTION`, nominal 8 × 4 mm, in the measurements table) and is closed after wiring by a printed retainer, screwed or clipped to the deck, that holds the bundle without pinching it. Each opening, and every section of the route from it to the Servo 2040's servo header, SHALL pass a servo plug's housing (by `SERVO_PLUG_LENGTH`, nominal 15 mm) and have a cross-section of at least 1.5 times the leads it carries (`SERVO_LEAD_SECTION` each, nominal 3.0 × 1.2 mm; 9 leads per side). Every printed edge a lead bears on (the openings' and slots' rims, the retainer, the route's turns) SHALL be chamfered or rounded by at least 1 mm. No printed part of the deck or the holders SHALL stand across an opening or its slot, and the cover, with the lid on or off, SHALL leave the openings, the slots' retainers and the routes clear.
 
 #### Scenario: Openings over the frame's side windows
 - **WHEN** the deck is checked against the frame top's model
 - **THEN** each deck opening overlaps a side opening of the frame top by at least the plug housing's section, and no printed part stands across it
+
+#### Scenario: Leads laid in, not threaded
+- **WHEN** each opening's lay-in slot is checked
+- **THEN** it runs from the opening to the deck's outer edge with no printed or held part across it, at least as wide as the plug housing is thick, and its retainer closes it without entering the space of the leads it holds
 
 #### Scenario: A plug passes
 - **WHEN** a body of the plug housing's size is swept along each servo lead route from its opening to the Servo 2040's servo header
@@ -198,9 +202,8 @@ The 18 servo leads come up from inside the frame through the frame top's two sid
 - **THEN** its cross-section is at least 1.5 times the section of the leads it carries
 
 #### Scenario: Missing entry fails the build
-- **WHEN** the deck is closed over either side opening, or an opening is narrower than the plug housing
-- **THEN** the build fails, naming the opening or the route section
-
+- **WHEN** the deck is closed over either side opening, an opening has no lay-in slot to the edge, or an opening or slot is narrower than the plug housing
+- **THEN** the build fails, naming the opening, the slot or the route section
 
 ### Requirement: Power panel
 The battery inlet and the servo power switch SHALL be held in a power panel. The panel SHALL be a separate printed part fixed to the deck, its face showing through an opening in the cover's wall, so that the cover lifts off without it.
