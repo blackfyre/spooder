@@ -45,6 +45,28 @@ export function legSpec(G) {
 const IDENTITY = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0]];
 const SIDE = ["left front", "left middle", "left rear", "right rear", "right middle", "right front"];
 
+// The electronics mount's parts, in the order they go in. The deck is built
+// off the robot first: the buck shelf and the inlet clamp are screwed from
+// under it, so the Schottky diode (tied beside the servo converter, under
+// the shelf), the servo converter (which the shelf stops), the buck, the
+// power panel with the inlet and the rocker, and the fuse (which the clamp
+// holds with the inlet's negative) go on before the deck goes onto the frame.
+// Its floor screws lie under the Servo 2040, so the boards go on after it:
+// each holder after the parts it stands over (the junction shelf between the
+// two 221-413s, the + holder over the Servo 2040 and the fuse), the bridge
+// board last.
+const DECK = [
+  ["mount", "spacer"], ["mount", "deck"],
+  ["held", "schottky"], ["held", "servo-converter"], ["mount", "buck-shelf"], ["held", "buck"],
+  ["mount", "power-panel"], ["held", "xt60e-inlet"], ["held", "kcd4-switch"], ["held", "fuse"], ["mount", "inlet-clamp"],
+];
+const BOARDS = [
+  ["held", "servo-2040"], ["held", "imu"],
+  ["held", "wago-221-420-minus"], ["held", "wago-221-413-minus"], ["mount", "junction-shelf"], ["held", "wago-221-413-plus"],
+  ["mount", "plus-holder"], ["held", "wago-221-420-plus"], ["held", "divider"],
+  ["held", "ws35-board"],
+];
+
 /** The body's parts: frame, coxa servos and their mounts, axle mounts, the electronics mount. */
 function bodyParts(G, defs, { boards = true, cover = true } = {}) {
   const fixed = (key) =>
@@ -52,21 +74,26 @@ function bodyParts(G, defs, { boards = true, cover = true } = {}) {
       const p = find(leg, key);
       return { part: p.part, label: `${p.part} (leg ${leg.leg})`, m: p.m, def: defs[p.part], accent: p.part === "Servo Mount" };
     });
-  const mount = (names) =>
-    G.mount
-      .filter((m) => names.includes(m.part))
-      .flatMap((m) => m.placements.map((pm, k) => ({ part: m.part, label: m.part.slice(6), m: pm, def: defs[m.part], accent: m.colour !== "black" })));
-  const held = (names) => G.held.filter((h) => names.includes(h.name)).map((h) => ({ part: h.part, label: h.name, m: IDENTITY, def: defs[h.part] }));
+  // A name the mount's layout no longer has is an error, not a part left out.
+  const mount = (name) => {
+    const m = G.mount.find((x) => x.part === `mount/${name}`);
+    if (!m) throw new Error(`the mount's layout has no printed part ${name}`);
+    return m.placements.map((pm) => ({ part: m.part, label: name, m: pm, def: defs[m.part], accent: m.colour !== "black" }));
+  };
+  const held = (name) => {
+    const h = G.held.find((x) => x.name === name);
+    if (!h) throw new Error(`the mount's layout has no held part ${name}`);
+    return [{ part: h.part, label: name, m: IDENTITY, def: defs[h.part] }];
+  };
+  const item = ([kind, name]) => (kind === "held" ? held(name) : mount(name));
   return {
     bottom: [{ part: "Frame Bottom", label: "Frame Bottom", m: IDENTITY, def: defs["Frame Bottom"] }],
     servos: [...fixed("Fixed/MG996R"), ...fixed("Fixed/Servo Mount")],
     top: [{ part: "Frame Top", label: "Frame Top", m: IDENTITY, def: defs["Frame Top"] }, ...fixed("Fixed/Bearing Axle Mount")],
-    deck: mount(["mount/deck", "mount/spacer", "mount/lm2596-standoff", "mount/imu-pad", "mount/intake-fan-holder", "mount/exhaust-fan-holder-left", "mount/exhaust-fan-holder-right"]),
-    // In the mount's order: the T-Display's holder goes over the LM2596, so after it.
-    boards: boards
-      ? [...held(["szbk07", "servo 2040", "xt60", "fuse holder", "lm2596", "schottky diode"]), ...mount(["mount/t-display-holder"]), ...held(["t-display", "exhaust fan", "intake fan"])]
-      : mount(["mount/t-display-holder"]),
-    cover: cover ? mount(["mount/cover", "mount/bumper"]) : [],
+    // Without the boards, the printed parts alone, in the same order.
+    deck: (boards ? DECK : DECK.filter(([kind]) => kind === "mount")).flatMap(item),
+    boards: (boards ? BOARDS : BOARDS.filter(([kind]) => kind === "mount")).flatMap(item),
+    cover: cover ? ["cover", "bumper", "boot-plunger"].flatMap(mount) : [],
   };
 }
 
@@ -75,7 +102,7 @@ export function bodySpec(G) {
   const b = bodyParts(G, { ...G.parts, ...G.medium });
   return {
     id: "body",
-    label: "Spooder's body, built up from the bottom: Frame Bottom, the six coxa servos in their mounts, Frame Top with the six Bearing Axle Mounts, the electronics deck with its holders, the boards, and the cover with its bumpers.",
+    label: "Spooder's body, built up from the bottom: Frame Bottom, the six coxa servos in their mounts, Frame Top with the six Bearing Axle Mounts, the electronics deck with the servo converter, the buck and the power panel, the boards and splitters with their holders, and the cover with its bumpers and BOOT plunger.",
     width: 640,
     height: 600,
     azimuth: 36,

@@ -236,18 +236,11 @@ run = [
   "uv run --locked --quiet --script build.py",
 ]
 
-[tasks.cad-assembly]
-description = "Build Spooder's FreeCAD assembly, check it and write hardware/spooder-assembly/spooder.FCStd"
-dir = "hardware/spooder-assembly"
-run = [
-  "uv run --locked --quiet --script build.py --test",
-  "uv run --locked --quiet --script build.py",
-]
-
 [tasks.assembly-page]
 description = "Build the assembly guide docs/assembly/index.html from the CAD sources (tools/assembly-page)"
 run = [
   "node --test tools/assembly-page/*.test.mjs",
+  "uv run --locked --quiet --script tools/assembly-page/extract.py --test",
   "uv run --locked --quiet --script tools/assembly-page/extract.py",
   "node tools/assembly-page/build.mjs --plan",
   "uv run --locked --quiet --script tools/assembly-page/solve.py",

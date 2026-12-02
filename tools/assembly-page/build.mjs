@@ -94,7 +94,7 @@ const page = `<!doctype html>
 <main class="sp-page">
 ${intro}
 ${sections.join("\n")}
-<footer class="sp-footer"><p>Drawn from Spooder's CAD sources: <code>hardware/spooder-assembly/geometry.py</code> places every part, and each part's outline is cut from its STEP or STL file. Built by <code>tools/assembly-page/</code>; figures drawn with the anatomy kit (MIT).</p></footer>
+<footer class="sp-footer"><p>Drawn from Spooder's CAD sources: <code>hardware/spooder-assembly/geometry.py</code> places the frame and the legs, the electronics mount's <code>layout.json</code> places its parts, and each part's outline is cut from its STEP or STL file. Built by <code>tools/assembly-page/</code>; figures drawn with the anatomy kit (MIT).</p></footer>
 </main>
 <script>${readFileSync(join(HERE, "live.js"), "utf8")}</script>
 </body>

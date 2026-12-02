@@ -10,7 +10,9 @@
 
     uv run --locked --quiet --script tools/assembly-page/extract.py   # -> build/assembly-page/geometry.json
 
-Every part is read from the same files the FreeCAD assembly uses
+    uv run --locked --quiet --script tools/assembly-page/extract.py --test  # the layout reader's tests
+
+The frame and legs are read from the same files the FreeCAD assembly used
 (hardware/spooder-assembly/assembly.py) and placed by the same transforms
 (hardware/spooder-assembly/geometry.py), so the page draws the checked
 assembly, not a redrawing of it.
@@ -24,9 +26,14 @@ small enough to order (each edge marked as the outline's or as a cut
 between cells), and holes too small to see into
 (under HOLE_CUT across) are kept as circles to draw on the faces, not cut.
 
-The electronics mount's boards and cable routes come from its layout
-(hardware/spooder-electronics-mount/layout.py): each board's envelope as a
-part, each route as its boxes and terminals.
+The electronics mount comes from its published layout
+(hardware/spooder-electronics-mount/layout.json, schema 1, in the frame top's
+coordinates): each printed part from its STEP file (step/), placed at each
+of its placements, in its body's colour; each held part as its box; each
+route as its boxes and the terminals it ends at. A layout of another schema,
+frame or unit, or with a colour other than black or orange, is refused. The
+mount's named measurements (measurements.json) are passed on for the wiring
+figure, which draws the modules at those sizes.
 """
 
 from __future__ import annotations
@@ -35,9 +42,10 @@ import json
 import math
 import sys
 import time
+import unittest
 from pathlib import Path
 
-from build123d import GeomType, Mesher, Plane, Rectangle, import_step
+from build123d import Box, GeomType, Mesher, Plane, Pos, Rectangle, import_step
 
 ROOT = Path(__file__).resolve().parents[2]
 ASSEMBLY = ROOT / "hardware/spooder-assembly"
@@ -45,11 +53,15 @@ MOUNT = ROOT / "hardware/spooder-electronics-mount"
 STEP_DIR = ROOT / "hardware/parametric-reference-parts/aecert-hexapod-v1/step"
 STL_DIR = ROOT / "hardware/aecert-hexapod-v1/stl"
 SERVO_STEP = ROOT / "hardware/mg996r/MG996R.step"
+LAYOUT = MOUNT / "layout.json"
+MEASUREMENTS = MOUNT / "measurements.json"
 OUT = ROOT / "build/assembly-page/geometry.json"
 
 sys.path.insert(0, str(ASSEMBLY))
-sys.path.insert(0, str(MOUNT))
 import geometry as g  # noqa: E402
+
+LAYOUT_SCHEMA = 1
+COLOURS = ("black", "orange")
 
 STEP_PARTS = ["Frame Top", "Frame Bottom", "Servo Mount", "Bearing Axle Mount", "Hubcap",
               "Coxa Horn Connector", "Coxa Horn Side", "Coxa Bearing Connector", "Coxa Bearing Side",
@@ -308,35 +320,116 @@ def matrix(m):
     return [[round(x, 6) for x in row] for row in m[:3]]
 
 
-def location_matrix(loc):
-    t = loc.wrapped.Transformation()
-    return [[t.Value(i, j) for j in range(1, 5)] for i in range(1, 4)]
+def layout_failures(layout) -> list[str]:
+    """What makes the mount's layout unreadable here: design.md's schema 1, in
+    the frame top's coordinates and millimetres, every colour black or orange,
+    every placement a 3 x 4 matrix with the identity first, every box two
+    corners. Empty when the layout can be read."""
+    if not isinstance(layout, dict):
+        return ["the layout is not a JSON object"]
+    if layout.get("schema") != LAYOUT_SCHEMA:
+        return [f"layout schema {layout.get('schema')!r} is not {LAYOUT_SCHEMA}"]
+    out = []
+    if layout.get("frame") != "frame-top":
+        out.append(f"layout frame {layout.get('frame')!r} is not 'frame-top'")
+    if layout.get("units") != "mm":
+        out.append(f"layout units {layout.get('units')!r} are not 'mm'")
+    for key in ("parts", "held", "terminals", "routes"):
+        if not isinstance(layout.get(key), list):
+            out.append(f"layout {key} is not a list")
+    if out:
+        return out
+
+    def is_box(b):
+        return (isinstance(b, list) and len(b) == 2 and all(isinstance(c, list) and len(c) == 3 for c in b)
+                and all(b[0][i] <= b[1][i] for i in range(3)))
+
+    identity = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0]]
+    names = set()
+    for p in layout["parts"]:
+        name = p.get("name")
+        if name in names:
+            out.append(f"part {name}: named twice")
+        names.add(name)
+        if p.get("colour") not in COLOURS:
+            out.append(f"part {name}: colour {p.get('colour')!r} is not black or orange")
+        for inlay in p.get("inlays", []):
+            if inlay.get("colour") not in COLOURS:
+                out.append(f"part {name}: inlay {inlay.get('body')} colour {inlay.get('colour')!r} is not black or orange")
+        placements = p.get("placements") or []
+        if not placements or [[float(x) for x in row] for row in placements[0]] != identity:
+            out.append(f"part {name}: the first placement is not the identity")
+        for m in placements:
+            if len(m) != 3 or any(len(row) != 4 for row in m):
+                out.append(f"part {name}: a placement is not a 3 x 4 matrix")
+        if not isinstance(p.get("step"), str):
+            out.append(f"part {name}: no STEP file")
+    for h in layout["held"]:
+        if not is_box(h.get("box")):
+            out.append(f"held {h.get('name')}: its box is not two ordered corners")
+    for r in layout["routes"]:
+        if not all(is_box(b) for b in r.get("boxes", [])):
+            out.append(f"route {r.get('name')}: a box is not two ordered corners")
+    return out
+
+
+def read_layout(path=LAYOUT) -> dict:
+    layout = json.loads(Path(path).read_text())
+    failures = layout_failures(layout)
+    if failures:
+        raise SystemExit(f"{path} cannot be read:\n  " + "\n  ".join(failures))
+    return layout
+
+
+def part_shape(part: dict):
+    """The printed part as one solid: its own solid fused with its inlays'
+    (design.md: the STEP file holds the part's solid first, then each inlay
+    entry's run). The inlays are flush, so the fused solid is the part's
+    outside; at the page's scale they are drawn in the body's colour."""
+    solids = import_step(str(MOUNT / part["step"])).solids()
+    want = 1 + sum(i["solids"] for i in part.get("inlays", []))
+    if len(solids) != want:
+        raise SystemExit(f"{part['step']}: {len(solids)} solids, the layout says {want}")
+    if len(solids) == 1:
+        return solids[0]
+    fused = solids[0].fuse(*solids[1:]).clean()
+    if len(fused.solids()) != 1:
+        raise SystemExit(f"{part['step']}: its inlays do not fuse with the part into one solid")
+    return fused.solids()[0]
+
+
+def held_shape(box):
+    (x0, y0, z0), (x1, y1, z1) = box
+    return Pos((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2) * Box(x1 - x0, y1 - y0, z1 - z0)
 
 
 def load_sources():
     """Every source part by the name the page uses, and the mount's layout."""
-    import layout  # noqa: PLC0415 - the mount's own module
-
     sources = {}
     for label in STEP_PARTS:
         sources[label] = import_step(str(STEP_DIR / f"{label}.step"))
     for label in STL_PARTS:
         sources[label] = Mesher().read(str(STL_DIR / f"{label}.stl"))[0]
     sources["MG996R"] = import_step(str(SERVO_STEP))
-    asm = layout.assembly()
-    for p in asm.parts:
-        sources[f"mount/{p.name}"] = import_step(str(MOUNT / "step" / f"{p.name}.step"))
-    for h in asm.held:
-        sources[f"held/{h.name}"] = h.shape
-    return sources, asm
+    layout = read_layout()
+    for p in layout["parts"]:
+        sources[f"mount/{p['name']}"] = part_shape(p)
+    for h in layout["held"]:
+        sources[f"held/{h['name']}"] = held_shape(h["box"])
+    return sources, layout
+
+
+def measurements() -> dict:
+    """The mount's named measurements, by name: their values in mm."""
+    return {name: m["value"] for name, m in json.loads(MEASUREMENTS.read_text()).items()}
 
 
 def main():
     started = time.time()
-    sources, asm = load_sources()
-    mount = [{"part": f"mount/{p.name}", "colour": p.colour,
-              "placements": [matrix(g.IDENTITY)] + [location_matrix(loc) for loc in p.copies]} for p in asm.parts]
-    held = [{"part": f"held/{h.name}", "name": h.name} for h in asm.held]
+    sources, layout = load_sources()
+    mount = [{"part": f"mount/{p['name']}", "colour": p["colour"], "inlays": p.get("inlays", []),
+              "placements": [matrix(m) for m in p["placements"]]} for p in layout["parts"]]
+    held = [{"part": f"held/{h['name']}", "name": h["name"], "box": h["box"]} for h in layout["held"]]
 
     parts, coarse = {}, {}
     detail(FINE)
@@ -362,12 +455,10 @@ def main():
         legs.append({"leg": leg, "pivot": list(g.PIVOTS[leg]), "angle": g.leg_angle(leg),
                      "parts": [{"group": k.split("/")[0], "part": k.split("/")[1], "m": matrix(m)}
                                for k, m in world.items()]})
-    routes = [{"name": r.name, "boxes": [list(b) for b in r.boxes], "cover_off": r.cover_off,
-               "ends": [{"name": t.name, "held": t.held, "region": list(t.region), "side": list(t.side)}
-                        for t in r.ends]} for r in asm.routes]
-    screws = [{"name": s.name, "head": list(s.head), "axis": list(s.axis)} for s in asm.screws]
+    routes = [{"name": r["name"], "boxes": r.get("boxes", []), "ends": r.get("ends", []), "inline": r.get("inline", [])}
+              for r in layout["routes"]]
     data = {
-        "source": "hardware/spooder-assembly/geometry.py, the parts' STEP and STL files, the mount's layout.py",
+        "source": "hardware/spooder-assembly/geometry.py, the parts' STEP and STL files, the mount's layout.json and measurements.json",
         "pose": {"coxa": pose[0], "femur": pose[1], "tibia": pose[2]},
         "constants": {"hip_x": g.HIP_X, "femur_length": g.FEMUR_LENGTH, "tibia_length": g.tibia_length(),
                       "stance_distance": g.STANCE_DISTANCE, "stance_z": g.STANCE_Z,
@@ -380,9 +471,8 @@ def main():
         "mount": mount,
         "held": held,
         "routes": routes,
-        "screws": screws,
-        "fans": [{"name": f.name, "origin": list(f.origin), "outward": list(f.outward), "exhaust": f.exhaust,
-                  "size": list(f.size)} for f in asm.fans],
+        "terminals": layout["terminals"],
+        "measurements": measurements(),
     }
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(data, separators=(",", ":")))
@@ -390,5 +480,64 @@ def main():
           file=sys.stderr)
 
 
+class LayoutTest(unittest.TestCase):
+    """The layout reader refuses what design.md's consumers must refuse."""
+
+    def good(self):
+        return {"schema": 1, "frame": "frame-top", "units": "mm", "held": [], "terminals": [], "routes": [],
+                "parts": [{"name": "cover", "step": "step/cover.step", "print": "print/cover.3mf", "colour": "black",
+                           "inlays": [{"body": "cover-inlays", "colour": "orange", "solids": 2}],
+                           "placements": [[[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0]]]}]}
+
+    def test_the_committed_layout_reads(self):
+        self.assertEqual(layout_failures(json.loads(LAYOUT.read_text())), [])
+
+    def test_a_good_layout_reads(self):
+        self.assertEqual(layout_failures(self.good()), [])
+
+    def test_another_schema_is_refused(self):
+        bad = self.good() | {"schema": 2}
+        self.assertEqual(layout_failures(bad), ["layout schema 2 is not 1"])
+
+    def test_another_frame_or_unit_is_refused(self):
+        self.assertTrue(layout_failures(self.good() | {"frame": "body"}))
+        self.assertTrue(layout_failures(self.good() | {"units": "in"}))
+
+    def test_a_colour_other_than_black_or_orange_is_refused(self):
+        bad = self.good()
+        bad["parts"][0]["colour"] = "red"
+        self.assertIn("part cover: colour 'red' is not black or orange", layout_failures(bad))
+        bad = self.good()
+        bad["parts"][0]["inlays"][0]["colour"] = "yellow"
+        self.assertEqual(len(layout_failures(bad)), 1)
+
+    def test_the_first_placement_must_be_the_identity(self):
+        bad = self.good()
+        bad["parts"][0]["placements"] = [[[0, -1, 0, 0], [1, 0, 0, 0], [0, 0, 1, 0]]]
+        self.assertIn("part cover: the first placement is not the identity", layout_failures(bad))
+
+    def test_a_held_box_must_be_two_ordered_corners(self):
+        bad = self.good() | {"held": [{"name": "buck", "box": [[1, 0, 0], [0, 1, 1]]}]}
+        self.assertEqual(layout_failures(bad), ["held buck: its box is not two ordered corners"])
+
+    def test_read_layout_stops_on_a_bad_layout(self):
+        import tempfile  # noqa: PLC0415
+
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "layout.json"
+            path.write_text(json.dumps(self.good() | {"schema": 9}))
+            with self.assertRaises(SystemExit):
+                read_layout(path)
+
+    def test_the_committed_measurements_read(self):
+        m = measurements()
+        self.assertEqual(m["SBEC_LENGTH"], 73.0)
+        self.assertTrue(all(isinstance(v, (int, float)) for v in m.values()))
+
+
 if __name__ == "__main__":
-    main()
+    if "--test" in sys.argv:
+        sys.argv.remove("--test")
+        unittest.main(verbosity=1)
+    else:
+        main()
