@@ -98,11 +98,11 @@ The cover SHALL be fastened with M3 screws into heat-set inserts. It SHALL lift 
 ### Requirement: Cooling
 The mount SHALL be cooled passively. The cover SHALL have an air inlet low on one side and an outlet high on another side, at the far end of the servo converter's run, with the converter's heatsink in the path between them. A reserved air channel, whose free cross-section is nowhere smaller than the inlet's net open area, SHALL run from the inlet past the servo converter's heatsink to the outlet. No fan SHALL be fitted on the deck, and no fan wiring SHALL be routed. The cover SHALL keep a provision for one 30 mm fan behind one of its vents (the screw holes through its wall, the grille in front of the fan and the space behind it kept clear), to be fitted only if the converter runs too hot without it. The lid SHALL have no openings above the servo converter, whose heatsinks are live.
 
-#### Scenario: No fan fitted
+#### Scenario: No fans fitted
 - **WHEN** the mount is assembled without a fan and the air channel is checked
 - **THEN** no printed or held part enters the channel from the inlet, past the servo converter, to the outlet, and the channel's cross-section is nowhere smaller than the inlet's net open area
 
-#### Scenario: Fan fitted
+#### Scenario: Exhaust fan fitted
 - **WHEN** a 30 x 30 x 10 mm fan is screwed into the cover's provision
 - **THEN** it collides with no part, its face lies behind the vent's grille, and the cover lifts off once the fan's lead is unplugged
 
@@ -181,6 +181,26 @@ The mount SHALL reserve:
 - **THEN** it takes seven wires, and its reserved route reaches the Servo 2040's sensor header from the side the header takes its wires from
 
 ## ADDED Requirements
+
+### Requirement: Servo lead entry
+The 18 servo leads come up from inside the frame through the frame top's two side openings (the floor openings between the spokes on the left and on the right; the centre hole stays empty). The deck SHALL open over both side openings so that every servo lead passes up into the mount with its factory plug fitted, one plug at a time, without re-termination. Each opening, and every section of the route from it to the Servo 2040's servo header, SHALL pass a servo plug's housing (`SERVO_PLUG_SECTION` by `SERVO_PLUG_LENGTH`, nominal 8 × 4 mm by 15 mm, in the measurements table) in any orientation along the path, and SHALL have a cross-section of at least 1.5 times the leads it carries (`SERVO_LEAD_SECTION` each, nominal 3.0 × 1.2 mm; 9 leads per side). Every printed edge a lead bears on (the openings' rims, the route's turns) SHALL be chamfered or rounded by at least 1 mm. The openings SHALL lie over the frame top's openings in the frame top's model, with no printed part of the deck or the holders across them, and the cover, with the lid on or off, SHALL leave the openings and the routes clear.
+
+#### Scenario: Openings over the frame's side windows
+- **WHEN** the deck is checked against the frame top's model
+- **THEN** each deck opening overlaps a side opening of the frame top by at least the plug housing's section, and no printed part stands across it
+
+#### Scenario: A plug passes
+- **WHEN** a body of the plug housing's size is swept along each servo lead route from its opening to the Servo 2040's servo header
+- **THEN** it meets no printed or held part
+
+#### Scenario: Room for the bundle
+- **WHEN** each opening and each route section is checked
+- **THEN** its cross-section is at least 1.5 times the section of the leads it carries
+
+#### Scenario: Missing entry fails the build
+- **WHEN** the deck is closed over either side opening, or an opening is narrower than the plug housing
+- **THEN** the build fails, naming the opening or the route section
+
 
 ### Requirement: Power panel
 The battery inlet and the servo power switch SHALL be held in a power panel. The panel SHALL be a separate printed part fixed to the deck, its face showing through an opening in the cover's wall, so that the cover lifts off without it.
