@@ -102,7 +102,7 @@
     "unit": "mm",
     "status": "nominal",
     "source": "the XT60E1-M datasheet, as the brief gives it",
-    "read_by": "planned: task 5.3, the inlet wires' routes from the tails"
+    "read_by": "mount.json: terminal/inlet/+ and terminal/inlet/- (the tails' ends, placed by hand this far apart), where the inlet wires' routes start"
   },
   "XT60E_OVERALL_DEPTH": {
     "value": 16.7,
@@ -116,7 +116,7 @@
     "unit": "mm",
     "status": "nominal",
     "source": "the XT60E1-M datasheet, as the brief gives it (solder tails)",
-    "read_by": "mount.json: held/xt60e-inlet (to the tails' ends); planned: task 5.3, the terminals terminal/inlet/+ and - at the tails' ends, from which check.py's clamp check measures"
+    "read_by": "mount.json: held/xt60e-inlet (to the tails' ends) and the terminals terminal/inlet/+ and - at the tails' ends, from which check.py's clamp check measures"
   },
   "XT60E_HOUSING_PROUD": {
     "value": 2.4,
@@ -564,28 +564,49 @@
     "unit": "mm",
     "status": "nominal",
     "source": "carried from v1 (`add-electronics-mount` task 1.1, never measured; v1's `SERVO_PLUG_SECTION`): assumed, a 3-way 2.54 mm servo plug with its key",
-    "read_by": "planned: task 5.3, the lead slots it must pass"
+    "read_by": "planned: task 5.4, the servo lead entry check (check.py's check_servo_entry: a plug's section through the openings and routes it draws)"
   },
   "SERVO_PLUG_THICKNESS": {
     "value": 4.5,
     "unit": "mm",
     "status": "nominal",
     "source": "carried from v1 (`add-electronics-mount` task 1.1, never measured; v1's `SERVO_PLUG_SECTION`): as `SERVO_PLUG_WIDTH`",
-    "read_by": "planned: task 5.3, the lead slots it must pass"
+    "read_by": "planned: task 5.4, the servo lead entry check (check.py's check_servo_entry: a plug's section through the openings and routes it draws)"
+  },
+  "SERVO_PLUG_LENGTH": {
+    "value": 15.0,
+    "unit": "mm",
+    "status": "nominal",
+    "source": "assumed (spec, \"Servo lead entry\"): a 3-way 2.54 mm servo plug's housing about 15 long with its strain relief; to measure on a servo lead",
+    "read_by": "planned: task 5.4, the servo lead entry check (check.py's check_servo_entry: a plug turning each corner of the routes it draws)"
+  },
+  "SERVO_LEAD_WIDTH": {
+    "value": 3.0,
+    "unit": "mm",
+    "status": "nominal",
+    "source": "assumed (spec, \"Servo lead entry\"): an MG996R's flat three-core lead, about 3.0 wide; to measure on a servo lead",
+    "read_by": "planned: task 5.4, the servo lead entry check (check.py's check_servo_entry: the bundle's room in the openings and routes it draws)"
+  },
+  "SERVO_LEAD_THICKNESS": {
+    "value": 1.2,
+    "unit": "mm",
+    "status": "nominal",
+    "source": "assumed (spec, \"Servo lead entry\"): an MG996R's flat three-core lead, about 1.2 thick; to measure on a servo lead",
+    "read_by": "planned: task 5.4, the servo lead entry check (check.py's check_servo_entry: the bundle's room in the openings and routes it draws)"
   },
   "SCHOTTKY_BODY_LENGTH": {
     "value": 5.2,
     "unit": "mm",
     "status": "nominal",
     "source": "carried from v1 (`add-electronics-mount` task 1.1, never measured; v1's `SCHOTTKY_BODY`): the DO-41 outline (a 1N5819)",
-    "read_by": "planned: task 5.3, the sleeve check"
+    "read_by": "check.py: the sleeve check (check_sleeves: the body fits its sleeve)"
   },
   "SCHOTTKY_BODY_D": {
     "value": 2.7,
     "unit": "mm",
     "status": "nominal",
     "source": "carried from v1 (`add-electronics-mount` task 1.1, never measured; v1's `SCHOTTKY_BODY`): the DO-41 outline (a 1N5819)",
-    "read_by": "planned: task 5.3, the sleeve check"
+    "read_by": "check.py: the sleeve check (check_sleeves: the body fits its sleeve)"
   },
   "SCHOTTKY_SLEEVE_D": {
     "value": 6.0,

@@ -2743,6 +2743,387 @@ def check_sensor_provisions(design: Design, complete: bool = False) -> list[str]
     return failures
 
 
+# ----------------------------------------------------------------- ties, sleeves and the frame (task 5.3)
+
+# The frame top's model the deck stands on, in the mount's coordinates
+# (z 16 to 25.75, centred; the parametric part `frame_top.py` is checked
+# against it by `mise run cad-reference`). Source: v1's FRAME_STL.
+FRAME_TOP_STL = ROOT / "hardware" / "aecert-hexapod-v1" / "stl" / "Frame Top.stl"
+# A cable-tie hole or wire slot through the deck: zone/tie/<name>, a box
+# over the hole's footprint through the deck's thickness. Source: design.md,
+# "Ties, sleeves and the frame (task 5.3)".
+TIE_PREFIX = "zone/tie/"
+# The other openings through the deck that must open onto free space over the
+# frame: the I²C pass-through, the end-stop entry and the servo lead entries
+# (by their terminals). Source: spec, "Sensor provisions" (Pass-through over
+# open frame), "Servo lead entry".
+FRAME_OPENING_TERMINALS = ("terminal/i2c-pass-through", "terminal/end-stop-entry")
+SERVO_ENTRY_PREFIX = "terminal/servo-lead-entry-"
+# Free space under each tie hole and slot, measured down to the frame top's
+# model. Source: spec, "Cable routes" (Ties over open frame); v1's TIE_GAP.
+TIE_GAP = 1.5
+# Each inline part's heat-shrink sleeve, by its held body: the measurements of
+# the sleeve (diameter, length) and of what it carries (diameter, length; None
+# where the part has no single body). Source: spec, "Cable routes" (each route
+# wide enough to carry its part in heat-shrink); measurements.json.
+SLEEVES = {
+    "held/schottky": ("SCHOTTKY_SLEEVE_D", "SCHOTTKY_SLEEVE_LENGTH", "SCHOTTKY_BODY_D", "SCHOTTKY_BODY_LENGTH"),
+    "held/divider": ("DIVIDER_SLEEVE_D", "DIVIDER_SLEEVE_LENGTH", None, None),
+}
+
+_frame_tris: np.ndarray | None = None
+
+
+def frame_top_tris() -> np.ndarray:
+    """The frame top's model's triangles, read once."""
+    global _frame_tris
+    if _frame_tris is None:
+        if not FRAME_TOP_STL.exists():
+            raise CheckError(f"{FRAME_TOP_STL.relative_to(ROOT)}: the frame top's model is missing")
+        _frame_tris = load_stl(FRAME_TOP_STL).triangles
+    return _frame_tris
+
+
+def tris_meeting_box(tris: np.ndarray, box: np.ndarray) -> np.ndarray:
+    """For each triangle, whether it meets the box (two corners), touching
+    included: the separating axis test on the box's three axes, the
+    triangle's normal and the nine cross products of their edges, so a
+    triangle crossing the box with none of its corners inside is found."""
+    if len(tris) == 0:
+        return np.zeros(0, dtype=bool)
+    c, h = box.mean(axis=0), (box[1] - box[0]) / 2
+    v = tris - c
+    ok = np.ones(len(v), dtype=bool)
+    for i in range(3):
+        ok &= (v[:, :, i].min(axis=1) <= h[i]) & (v[:, :, i].max(axis=1) >= -h[i])
+    edges = [v[:, 1] - v[:, 0], v[:, 2] - v[:, 1], v[:, 0] - v[:, 2]]
+    n = np.cross(edges[0], edges[1])
+    ok &= np.abs(np.einsum("ij,ij->i", n, v[:, 0])) <= np.abs(n) @ h + 1e-12
+    for e in edges:
+        for j in range(3):
+            a = np.cross(np.eye(3)[j][None], e)
+            proj = np.einsum("nkj,nj->nk", v, a)
+            r = np.abs(a) @ h + 1e-12
+            ok &= (proj.min(axis=1) <= r) & (proj.max(axis=1) >= -r)
+    return ok
+
+
+# An opening's column is taken this far inside its footprint's edges, so a
+# wall standing flush with the opening's side is not taken for one across
+# it. Source: chosen, above the meshes' float32 error (MESH_TOL).
+OPENING_INSET = 0.01
+
+
+def column(box: np.ndarray, z0: float, z1: float) -> np.ndarray:
+    """The opening's footprint, inset by OPENING_INSET, from z0 to z1."""
+    return np.array([[box[0][0] + OPENING_INSET, box[0][1] + OPENING_INSET, z0],
+                     [box[1][0] - OPENING_INSET, box[1][1] - OPENING_INSET, z1]])
+
+
+def frame_openings(design: Design) -> list[tuple[str, np.ndarray]]:
+    found = [(n, np.asarray(m.bounds)) for n, m in sorted(design.zone_meshes.items()) if n.startswith(TIE_PREFIX)]
+    found += [(n, np.asarray(m.bounds)) for n, m in sorted(design.terminal_meshes.items())
+              if n in FRAME_OPENING_TERMINALS or n.startswith(SERVO_ENTRY_PREFIX)]
+    return found
+
+
+def check_frame_clearance(design: Design, frame: np.ndarray | None = None) -> list[str]:
+    """Each tie hole and slot (zone/tie/...), the pass-through, the end-stop
+    entry and the servo lead entries run clear through the deck (no deck
+    triangle meets the opening's column from below the deck's underside to
+    the opening's top) and open onto at least TIE_GAP of free space under
+    the deck's underside: no triangle of the frame top's model meets the
+    column from TIE_GAP below the underside up to the opening's top."""
+    openings = frame_openings(design)
+    if not openings:
+        return []
+    deck = part_named(design, DECK)
+    if deck is None:
+        return [f"{name}: no part '{DECK}' for it to pass through" for name, _ in openings]
+    frame = frame_top_tris() if frame is None else frame
+    deck_tris = np.concatenate(placed_meshes(deck))
+    under = float(deck_tris[:, :, 2].min())
+    failures = []
+    for name, box in openings:
+        top = max(float(box[1][2]), under) + 0.01
+        if tris_meeting_box(deck_tris, column(box, under - 1.0, top)).any():
+            failures.append(f"{name}: does not run clear through the {DECK}")
+        if box[0][2] > under + 0.05:
+            failures.append(f"{name}: starts at z {box[0][2]:.2f}, above the {DECK}'s underside (z {under:.2f})")
+        # Strictly within TIE_GAP (to 1e-6, below the frame model's float32
+        # resolution): a face exactly TIE_GAP under the deck passes.
+        hit = tris_meeting_box(frame, column(box, under - TIE_GAP + 1e-6, top))
+        if hit.any():
+            rise = min(float(frame[hit][:, :, 2].max()), top)
+            failures.append(f"{name}: the frame top rises to z {rise:.2f} under it, {under - rise:.2f} mm under the "
+                            f"{DECK}'s underside (z {under:.2f}), less than {TIE_GAP:g}")
+    return failures
+
+
+def check_sleeves(design: Design, complete: bool = False) -> list[str]:
+    """Each inline part carried in heat-shrink (SLEEVES) is drawn at least its
+    sleeve's size (the sleeve's diameter across, its length along), the part
+    it carries fits the sleeve, and the route box that holds it (check_routes:
+    wholly inside one box of its own route) is therefore that wide along the
+    sleeve's whole length. The sleeve is tied down at both its ends (spec,
+    "What the mount holds"), so it never travels along the rest of its
+    route, which carries the bare lead. A design without a sleeve's
+    measurements (a test design) is not checked for that part; the mount
+    (`complete`) must have them."""
+    p = params_of(design)
+    failures = []
+    for part, (sd, sl, bd, bl) in SLEEVES.items():
+        mesh = design.held.get(part)
+        if mesh is None:
+            continue
+        if sd not in p or sl not in p:
+            if complete:
+                failures.append(f"{part}: the design has no {sd} or {sl} for its sleeve")
+            continue
+        size = np.sort(np.asarray(mesh.bounds[1] - mesh.bounds[0]))
+        want = np.array([p[sd], p[sd], p[sl]])
+        if (size < want - MESH_TOL).any():
+            failures.append(f"{part}: drawn {' x '.join(f'{v:.2f}' for v in size)}, smaller than its sleeve "
+                            f"({sd} {p[sd]:g} across, {sl} {p[sl]:g} along)")
+        if bd is not None and bd in p and p[bd] > p[sd] + MESH_TOL:
+            failures.append(f"{part}: {bd} ({p[bd]:g}) does not fit its sleeve's {sd} ({p[sd]:g})")
+        if bl is not None and bl in p and p[bl] > p[sl] + MESH_TOL:
+            failures.append(f"{part}: {bl} ({p[bl]:g}) does not fit its sleeve's {sl} ({p[sl]:g})")
+        r = INLINE_PARTS.get(part)
+        if r is not None and not any(n.startswith(f"{ROUTE_PREFIX}{r}") for n in design.zone_meshes):
+            failures.append(f"{part}: its route {ROUTE_PREFIX}{r} is not reserved")
+    return failures
+
+
+# ----------------------------------------------------------------- servo lead entry (task 5.4)
+
+# The two side openings and the routes from them to the servo header:
+# terminal/servo-lead-entry-<side> (a box through the deck over the frame
+# top's side opening) and zone/route/servo-leads-<side>/<n>. Source: spec,
+# "Servo lead entry".
+SERVO_SIDES = ("left", "right")
+# Leads through each opening (18 servos, half per side) and the bundle's
+# room: each opening and route section at least this many times the leads'
+# sections. Source: spec, "Servo lead entry".
+SERVO_LEADS_PER_SIDE = 9
+SERVO_BUNDLE_ROOM = 1.5
+
+
+def plug_turn_length(a: float, b: float, w: float) -> float:
+    """The longest rectangle of width w that turns a right-angled corner from
+    a corridor a wide into one b wide: the least, over its angle, of
+    a/sin + b/cos - w/(sin cos) (0 when even its width does not pass)."""
+    if w >= min(a, b):
+        return 0.0
+    th = np.linspace(1e-3, math.pi / 2 - 1e-3, 2000)
+    return float(max(0.0, np.min(a / np.sin(th) + b / np.cos(th) - w / (np.sin(th) * np.cos(th)))))
+
+
+def servo_turn_failures(label: str, an: str, A: np.ndarray, bn: str, B: np.ndarray, p: dict) -> list[str]:
+    """Where two touching boxes of a servo lead route run along different
+    axes, a plug (SERVO_PLUG_LENGTH long, SERVO_PLUG_WIDTH by
+    SERVO_PLUG_THICKNESS) turns from one into the other: one box spans the
+    other's width at the corner (the corner's outer walls meet), and in the
+    turn's plane, laid flat or on edge as the boxes' depth across the plane
+    allows, it is no longer than the corner passes (plug_turn_length)."""
+    a, b = int(np.argmax(A[1] - A[0])), int(np.argmax(B[1] - B[0]))
+    if a == b:
+        return []
+    c = 3 - a - b
+    spans = (A[0][a] <= B[0][a] + MESH_TOL and A[1][a] >= B[1][a] - MESH_TOL) or \
+            (B[0][b] <= A[0][b] + MESH_TOL and B[1][b] >= A[1][b] - MESH_TOL)
+    if not spans:
+        return [f"{label}: turns from {an} to {bn} without the corner's outer walls meeting: neither box spans the "
+                f"other's width"]
+    wa, wb = float(A[1][b] - A[0][b]), float(B[1][a] - B[0][a])
+    depth = float(min(A[1][c], B[1][c]) - max(A[0][c], B[0][c]))   # the depth the two share
+    pw, pt, pl = p["SERVO_PLUG_WIDTH"], p["SERVO_PLUG_THICKNESS"], p["SERVO_PLUG_LENGTH"]
+    best = max([plug_turn_length(wa, wb, w) for w, d in ((pt, pw), (pw, pt)) if depth >= d - MESH_TOL] or [0.0])
+    if best < pl - MESH_TOL:
+        return [f"{label}: a servo plug (SERVO_PLUG_LENGTH {pl:g}) cannot turn from {an} to {bn} (it passes "
+                f"{best:.1f} mm)"]
+    return []
+
+
+# The rims' rounding or chamfer (spec, "Servo lead entry": at least 1 mm).
+# A 1 mm 45° chamfer clears more than a 1 mm radius, so a rim passes when the
+# deck leaves clear what a 1 mm radius clears: at each offset h out from the
+# opening's side (RIM_OFFSETS, each a band RIM_BAND wide), the deck is air
+# from the face down to rim_depth at the band's outer edge, less RIM_TOL for
+# the meshes' facets. An exact 1 mm radius passes; a 45° chamfer passes from
+# about 0.93 mm (the band nearest the side is 0.0005 to 0.0025 mm out, where
+# a 1 mm radius clears 0.94 mm); a square edge, a step or a smaller chamfer
+# fails. Source: the spec; the bands and the tolerance chosen.
+RIM_EDGE = 1.0
+RIM_OFFSETS = (0.0005, 0.005, 0.02, 0.05, 0.1, 0.2, 0.35, 0.5, 0.7)
+RIM_BAND = 0.002
+RIM_TOL = 0.01
+# The deck's face beside an opening is looked for this far out from it
+# (the nearest that finds deck), so a slot beside the rim does not hide it.
+RIM_FACE_AT = (2.0, 2.5, 3.0, 4.0, 6.0)
+# Each side is probed in pieces this long (each with its own face height),
+# none nearer its corners than RIM_CORNER, where two rims' chamfers meet.
+# Source: chosen.
+RIM_STEP = 1.0
+RIM_CORNER = 1.5
+
+
+def rim_depth(h: float, r: float = RIM_EDGE) -> float:
+    """How far below the deck's face a radius r leaves air at h out from the
+    opening's side (0 at h = r)."""
+    return r - math.sqrt(max(0.0, r * r - (r - h) ** 2)) if h < r else 0.0
+
+
+def rim_failures(name: str, box: np.ndarray, deck: np.ndarray, under: float) -> list[str]:
+    """The deck's top and bottom edges round an opening are chamfered or
+    rounded by at least RIM_EDGE: along each side, in pieces RIM_STEP long,
+    the deck's face is found beside the opening (rays down from above, or up
+    from below, RIM_FACE_AT out; where none finds deck, no deck triangle may
+    lie within 2 mm of the side, or the piece fails), and for each band of
+    RIM_OFFSETS a thin box along the piece, from 0.001 mm under the face to
+    rim_depth at the band's outer edge less RIM_TOL, meets no deck triangle
+    and is air (a ray from its middle to the face meets no deck)."""
+    failures = []
+    lo, hi = box[0], box[1]
+    near = tris_near(deck, np.array([lo - 8.0, hi + 8.0]))
+    if len(near) == 0:
+        return failures
+    sides = (("-x", 0, -1.0), ("+x", 0, 1.0), ("-y", 1, -1.0), ("+y", 1, 1.0))
+    for label, ax, sign in sides:
+        other = 1 - ax
+        a, b = lo[other] + RIM_CORNER, hi[other] - RIM_CORNER
+        if b <= a:
+            continue
+        edge = hi[ax] if sign > 0 else lo[ax]
+        cuts = np.linspace(a, b, max(2, int(math.ceil((b - a) / RIM_STEP)) + 1))
+        for face, d in (("top", -1.0), ("bottom", 1.0)):
+            square = 0
+            for t0, t1 in zip(cuts, cuts[1:]):
+                zf = None
+                for out in RIM_FACE_AT:
+                    q = np.zeros(3)
+                    q[other] = (t0 + t1) / 2
+                    q[ax] = edge + sign * out
+                    q[2] = under + 200.0 if d < 0 else under - 200.0
+                    first = ray_first(q[None], (0.0, 0.0, d), near)[0]
+                    if np.isfinite(first):
+                        zf = q[2] + d * first
+                        break
+                if zf is None:
+                    beside = np.zeros((2, 3))
+                    beside[:, other] = (t0, t1)
+                    beside[:, ax] = sorted((edge + sign * 0.0005, edge + sign * 2.0))
+                    beside[:, 2] = (under - 1.0, under + 200.0)
+                    square += bool(tris_meeting_box(near, beside).any())
+                    continue
+                bad = False
+                for h in RIM_OFFSETS:
+                    depth = rim_depth(h + RIM_BAND) - RIM_TOL
+                    if depth <= 0.002:
+                        continue
+                    probe = np.zeros((2, 3))
+                    probe[:, other] = (t0, t1)
+                    probe[:, ax] = sorted((edge + sign * h, edge + sign * (h + RIM_BAND)))
+                    probe[:, 2] = sorted((zf + d * 0.001, zf + d * depth))
+                    c = probe.mean(axis=0)
+                    if (tris_meeting_box(near, probe).any()
+                            or ray_first(c[None], (0.0, 0.0, -d), near)[0] <= abs(c[2] - zf) + 0.002):
+                        bad = True
+                        break
+                square += bad
+            if square:
+                failures.append(f"{name}: its {face} rim on its {label} side is not chamfered or rounded by "
+                                f"{RIM_EDGE:g} mm ({square} of {len(cuts) - 1} pieces)")
+    return failures
+
+
+def check_servo_entry(design: Design, frame: np.ndarray | None = None, complete: bool = False) -> list[str]:
+    """The servo leads' two openings and their routes (spec, "Servo lead
+    entry"). Each opening (terminal/servo-lead-entry-<side>) lies on its
+    side of the body over a side opening of the frame top's model (no
+    triangle of the frame meets its column below the deck), runs clear
+    through every printed part from the deck's underside up (none meets its
+    column), and passes a
+    servo plug's section (SERVO_PLUG_WIDTH by SERVO_PLUG_THICKNESS), its
+    deck rims chamfered or rounded (rim_failures); each
+    opening and each box of its route (zone/route/servo-leads-<side>) has a
+    section of at least SERVO_BUNDLE_ROOM times its SERVO_LEADS_PER_SIDE
+    leads' (SERVO_LEAD_WIDTH by SERVO_LEAD_THICKNESS) and passes the plug's
+    section, and the plug turns at each of its corners
+    (servo_turn_failures). check_routes ends each route at its opening and
+    at the servo header, and check_overlaps keeps every printed and held
+    part out of the routes. With `complete` (the mount, once it has printed
+    parts) both openings and routes must be there. The routes'
+    names replace the route table's single `servo-leads` when task 5.4
+    draws them."""
+    routes, _ = route_boxes(design)
+    entries = {s: design.terminal_meshes.get(f"{SERVO_ENTRY_PREFIX}{s}") for s in SERVO_SIDES}
+    present = any(m is not None for m in entries.values()) or any(f"servo-leads-{s}" in routes for s in SERVO_SIDES)
+    if not present:
+        return ["no servo lead entry: the deck opens over neither of the frame top's side openings "
+                "(terminal/servo-lead-entry-left, -right)"] if complete and design.parts else []
+    p = params_of(design)
+    need = ("SERVO_PLUG_WIDTH", "SERVO_PLUG_THICKNESS", "SERVO_PLUG_LENGTH", "SERVO_LEAD_WIDTH", "SERVO_LEAD_THICKNESS")
+    missing = [k for k in need if k not in p]
+    if missing:
+        return [f"servo lead entry: the design has no {', '.join(missing)}"]
+    plug = np.array(sorted((p["SERVO_PLUG_THICKNESS"], p["SERVO_PLUG_WIDTH"])))
+    bundle = SERVO_BUNDLE_ROOM * SERVO_LEADS_PER_SIDE * p["SERVO_LEAD_WIDTH"] * p["SERVO_LEAD_THICKNESS"]
+    printed = [t for part in design.parts for t in placed_meshes(part)]
+    printed = np.concatenate(printed) if printed else np.zeros((0, 3, 3))
+    deck = part_named(design, DECK)
+    under = float(np.concatenate(placed_meshes(deck))[:, :, 2].min()) if deck is not None else None
+    failures = []
+
+    def section(label: str, box: np.ndarray, run: int):
+        cross = np.array(sorted(float(box[1][i] - box[0][i]) for i in range(3) if i != run))
+        if (cross < plug - MESH_TOL).any():
+            failures.append(f"{label}: {cross[0]:.2f} x {cross[1]:.2f} mm across, narrower than a servo plug's "
+                            f"section (SERVO_PLUG_WIDTH {plug[1]:g} by SERVO_PLUG_THICKNESS {plug[0]:g})")
+        if cross[0] * cross[1] < bundle - MESH_TOL:
+            failures.append(f"{label}: {cross[0] * cross[1]:.1f} mm² across, less than {SERVO_BUNDLE_ROOM:g} times its "
+                            f"{SERVO_LEADS_PER_SIDE} leads' sections ({bundle:.1f})")
+
+    for side in SERVO_SIDES:
+        name = f"{SERVO_ENTRY_PREFIX}{side}"
+        mesh = entries[side]
+        if mesh is None:
+            failures.append(f"{name}: missing, so the deck does not open over the frame top's {side} side opening")
+        else:
+            box = np.asarray(mesh.bounds)
+            cx = float(box.mean(axis=0)[0])
+            if (cx < 0) != (side == "left"):
+                failures.append(f"{name}: centred at x {cx:.1f}, not on the body's {side} side")
+            section(name, box, 2)
+            if under is not None:
+                frame_t = frame_top_tris() if frame is None else frame
+                hit = tris_meeting_box(frame_t, column(box, float(frame_t[:, :, 2].min()) - 1.0, under))
+                if hit.any():
+                    near = frame_t[hit][0].mean(axis=0)
+                    failures.append(f"{name}: not wholly over a side opening of the frame top (the frame lies under "
+                                    f"it near {fmt(near[:2])})")
+                if box[0][2] > under + 0.05:
+                    failures.append(f"{name}: starts at z {box[0][2]:.2f}, above the {DECK}'s underside (z {under:.2f})")
+                failures += rim_failures(name, box, np.concatenate(placed_meshes(deck)), under)
+            lo = under - 1.0 if under is not None else box[0][2]
+            hit = tris_meeting_box(printed, column(box, lo, float(box[1][2]) + 0.01))
+            if hit.any():
+                near = printed[hit][0].mean(axis=0)
+                failures.append(f"{name}: closed: a printed part stands across it (near {fmt(near)})")
+        r = f"servo-leads-{side}"
+        boxes = routes.get(r, [])
+        if not boxes:
+            failures.append(f"{ROUTE_PREFIX}{r}: missing, so no route takes the {side} leads to the servo header")
+        for _, bname, box in boxes:
+            section(bname, box, int(np.argmax(box[1] - box[0])))
+        for i in range(len(boxes)):
+            for j in range(i + 1, len(boxes)):
+                if bounds_touch(boxes[i][2], boxes[j][2]):
+                    failures += servo_turn_failures(f"{ROUTE_PREFIX}{r}", boxes[i][1], boxes[i][2], boxes[j][1],
+                                                    boxes[j][2], p)
+    return failures
+
+
 # ----------------------------------------------------------------- the cover (task group 7)
 
 DECK = "deck"
@@ -3475,6 +3856,12 @@ def run_checks(design: Design, measurements: dict, readme: str, complete: bool =
     failures += insert_failures(design)
     failures += check_markings(design)
     failures += check_sensor_provisions(design, complete)
+    failures += check_frame_clearance(design)
+    failures += check_sleeves(design, complete)
+    # Both openings become required on the mount (`complete`) when task 5.4
+    # draws them: until then the mount keeps task 3.3's single entry
+    # (design.md, "Ties, sleeves and the frame (task 5.3)").
+    failures += check_servo_entry(design)
     return failures
 
 
@@ -4408,6 +4795,197 @@ class TestUnits(unittest.TestCase):
                 self.assertTrue(any(want in f for f in found), (lo, found))
         missing = check_sensor_provisions(Design(Path("x"), [], {}, bosses, {}, [], [], [], []), complete=True)
         self.assertTrue(any("no held/imu" in f for f in missing), missing)
+
+    def slab_with_holes(self, lo, hi, holes) -> trimesh.Trimesh:
+        """A box with rectangular holes through it along z (x0, y0, x1, y1
+        each), as boxes around them (holes apart in x)."""
+        xs = sorted({lo[0], hi[0], *[h[0] for h in holes], *[h[2] for h in holes]})
+        pieces = []
+        for x0, x1 in zip(xs, xs[1:]):
+            inside = [h for h in holes if h[0] <= x0 and h[2] >= x1]
+            ys = sorted({lo[1], hi[1], *[h[1] for h in inside], *[h[3] for h in inside]})
+            for y0, y1 in zip(ys, ys[1:]):
+                if not any(h[1] <= y0 and h[3] >= y1 for h in inside):
+                    pieces.append(self.box((x0, y0, lo[2]), (x1, y1, hi[2])))
+        return trimesh.util.concatenate(pieces)
+
+    def deck_part(self, holes, rim: float = 0.0, steps: int = 1, extra=(), round_rim: bool = False) -> Part:
+        """A deck (z 25.8 to 28.8) with holes; with `rim`, each hole's edges
+        at both faces relieved by `rim` in `steps` layers, layer i widened by
+        rim * (1 - i / steps) (one step, or a staircase standing in for a
+        45° chamfer at least that size; with `round_rim`, layer i widened by
+        what a radius `rim` clears at the layer's deeper face, a staircase
+        just inside that radius); `extra` boxes join it."""
+        layers = []
+        if rim:
+            t = rim / steps
+            for i in range(steps):
+                e = rim_depth((i + 1) * t, rim) if round_rim else rim * (1 - i / steps)
+                wide = [(h[0] - e, h[1] - e, h[2] + e, h[3] + e) for h in holes]
+                layers.append(self.slab_with_holes((-70, -70, 28.8 - (i + 1) * t), (70, 70, 28.8 - i * t), wide))
+                layers.append(self.slab_with_holes((-70, -70, 25.8 + i * t), (70, 70, 25.8 + (i + 1) * t), wide))
+        layers.append(self.slab_with_holes((-70, -70, 25.8 + rim), (70, 70, 28.8 - rim), holes))
+        mesh = trimesh.util.concatenate(layers + [self.box(lo, hi) for lo, hi in extra])
+        copy = Copy("", "", np.eye(4), np.asarray(mesh.bounds), float(mesh.volume))
+        return Part(DECK, DECK, "petg-black", None, [copy], mesh=mesh)
+
+    def test_frame_clearance(self):
+        # The frame: a floor (z 16 to 20) with an opening at x 0 to 10, and a
+        # rim at x 50 to 60 up to 25.75, just under the deck.
+        frame = trimesh.util.concatenate([self.slab_with_holes((-60, -60, 16), (50, 60, 20), [(0, 0, 10, 10)]),
+                                          self.box((50, -60, 16), (60, 60, 25.75))]).triangles
+        holes = [(2, 2, 4, 5), (-20, 2, -18, 5), (52, 2, 54, 5)]
+        deck = self.deck_part(holes)
+
+        def found(zones, parts=(deck,)):
+            z = {name: self.box(lo, hi) for name, (lo, hi) in zones.items()}
+            return check_frame_clearance(Design(Path("x"), [], {}, list(parts), {}, list(z), [], [], [], z), frame)
+
+        over_open = {"zone/tie/a": ((2, 2, 25.8), (4, 5, 28.8))}
+        over_floor = {"zone/tie/b": ((-20, 2, 25.8), (-18, 5, 28.8))}
+        self.assertEqual(found(over_open), [])
+        self.assertEqual(found(over_floor), [])
+        rim = found({"zone/tie/c": ((52, 2, 25.8), (54, 5, 28.8))})
+        self.assertTrue(any("zone/tie/c: the frame top rises to z 25.75 under it, 0.05 mm under" in f for f in rim), rim)
+        # A rib of deck 0.2 mm wide across a hole, and a frame rib 0.2 mm wide
+        # rising to z 25 under one, both narrower than any sampling grid.
+        webbed = self.deck_part(holes, extra=[((2.9, 2, 25.8), (3.1, 5, 28.8))])
+        self.assertTrue(any("zone/tie/a: does not run clear" in f for f in found(over_open, (webbed,))))
+        ribbed = trimesh.util.concatenate([trimesh.Trimesh(frame.reshape(-1, 3), np.arange(len(frame) * 3).reshape(-1, 3)),
+                                           self.box((3.0, 0, 16), (3.2, 10, 25))]).triangles
+        z = {"zone/tie/a": self.box((2, 2, 25.8), (4, 5, 28.8))}
+        found_rib = check_frame_clearance(Design(Path("x"), [], {}, [deck], {}, list(z), [], [], [], z), ribbed)
+        self.assertTrue(any("zone/tie/a: the frame top rises to z 25.00" in f for f in found_rib), found_rib)
+        # A face exactly TIE_GAP under the deck passes, 0.0005 mm higher fails.
+        for top, ok in ((24.3, True), (24.3005, False), (24.4, False)):
+            flat = self.box((-60, -60, 16), (60, 60, top)).triangles
+            got = check_frame_clearance(Design(Path("x"), [], {}, [deck], {}, list(z), [], [], [], z), flat)
+            self.assertEqual(got == [], ok, (top, got))
+        # The frame through the deck's underside (its top at 26): no gap at all.
+        high = trimesh.util.concatenate([self.box((-60, -60, 16), (60, 60, 26))]).triangles
+        found_high = check_frame_clearance(Design(Path("x"), [], {}, [deck], {}, list(z), [], [], [], z), high)
+        self.assertTrue(any("zone/tie/a: the frame top rises to z" in f for f in found_high), found_high)
+        closed = found({"zone/tie/d": ((-30, 2, 25.8), (-28, 5, 28.8))})
+        self.assertTrue(any("zone/tie/d: does not run clear through the deck" in f for f in closed), closed)
+        self.assertTrue(any("no part 'deck'" in f for f in found(over_open, ())))
+        self.assertEqual(found({}), [])
+
+    def test_sleeves(self):
+        params = {k: {"value": v} for k, v in (("SCHOTTKY_SLEEVE_D", 6.0), ("SCHOTTKY_SLEEVE_LENGTH", 20.0),
+                                                ("SCHOTTKY_BODY_D", 2.7), ("SCHOTTKY_BODY_LENGTH", 5.2))}
+        route = {"zone/route/buck-out-to-j6": self.box((-1, -1, -1), (7, 21, 7))}
+
+        def found(hi, p=params, zones=route):
+            held = {"held/schottky": self.box((0, 0, 0), hi)}
+            return check_sleeves(Design(Path("x"), [], p, [], held, list(zones), [], [], [], zones))
+
+        self.assertEqual(found((6, 20, 6)), [])
+        self.assertTrue(any("smaller than its sleeve" in f for f in found((5, 20, 6))))
+        self.assertTrue(any("smaller than its sleeve" in f for f in found((6, 18, 6))))
+        fat = dict(params, SCHOTTKY_BODY_D={"value": 6.5})
+        self.assertTrue(any("SCHOTTKY_BODY_D (6.5) does not fit" in f for f in found((6, 20, 6), fat)))
+        self.assertTrue(any("is not reserved" in f for f in found((6, 20, 6), params, {})))
+        # Without the sleeve's measurements: not checked, except on the mount.
+        held = {"held/schottky": self.box((0, 0, 0), (1, 1, 1))}
+        bare = Design(Path("x"), [], {}, [], held, list(route), [], [], [], route)
+        self.assertEqual(check_sleeves(bare), [])
+        self.assertTrue(any("has no SCHOTTKY_SLEEVE_D" in f for f in check_sleeves(bare, complete=True)))
+
+    def test_plug_turn_length(self):
+        # Two 10 mm corridors at 45 degrees: 2 * 10 * sqrt(2) - 2 * w.
+        self.assertAlmostEqual(plug_turn_length(10, 10, 4.5), 20 * math.sqrt(2) - 9, places=3)
+        self.assertEqual(plug_turn_length(4, 10, 4.5), 0.0)
+        # A vertical box and a run along y that share only 2 mm across the
+        # turn: the plug cannot lie in the 2 mm the two have in common.
+        p = {"SERVO_PLUG_WIDTH": 8.0, "SERVO_PLUG_THICKNESS": 4.5, "SERVO_PLUG_LENGTH": 15.0}
+        up = np.array([[0, 0, 0], [10, 10, 20.0]])
+        self.assertEqual(servo_turn_failures("r", "a", up, "b", np.array([[0, 0, 20], [10, 40, 30.0]]), p), [])
+        off = servo_turn_failures("r", "a", up, "b", np.array([[8, 0, 20], [18, 40, 30.0]]), p)
+        self.assertTrue(any("cannot turn from a to b" in f for f in off), off)
+
+    def test_servo_entry(self):
+        # The frame's two side openings, the deck open over them, one plug-wide
+        # vertical route from each opening and one along y to the header.
+        windows = [(-40, 5, -20, 25), (20, 5, 40, 25)]
+        frame = self.slab_with_holes((-60, -60, 16), (60, 60, 20), windows).triangles
+        params = {k: {"value": v} for k, v in (("SERVO_PLUG_WIDTH", 8.0), ("SERVO_PLUG_THICKNESS", 4.5),
+                                                ("SERVO_PLUG_LENGTH", 15.0), ("SERVO_LEAD_WIDTH", 3.0),
+                                                ("SERVO_LEAD_THICKNESS", 1.2))}
+
+        def design(left=(-38, 8, -26, 20), right=(26, 8, 38, 20), deck_holes=None, up=12.0, along=(12.0, 12.0),
+                   sides=SERVO_SIDES, rim=1.1, steps=11, extra=(), round_rim=False):
+            ends = {"left": left, "right": right}
+            holes = [ends[s] for s in sides] if deck_holes is None else deck_holes
+            terms, zones = {}, {}
+            for s in sides:
+                x0, y0, x1, y1 = ends[s]
+                terms[f"terminal/servo-lead-entry-{s}"] = self.box((x0, y0, 25.75), (x1, y1, 29.35))
+                cx = (x0 + x1) / 2
+                zones[f"zone/route/servo-leads-{s}/1"] = self.box((cx - up / 2, y0, 28.85), (cx + up / 2, y0 + up, 50))
+                zones[f"zone/route/servo-leads-{s}/2"] = self.box((cx - along[0] / 2, y0, 50),
+                                                                  (cx + along[0] / 2, 60, 50 + along[1]))
+            return Design(Path("x"), [], params, [self.deck_part(holes, rim, steps, extra, round_rim)], {}, list(zones),
+                          list(terms), [], [], zones, terms)
+
+        def found(**kw):
+            return check_servo_entry(design(**kw), frame, complete=True)
+
+        self.assertEqual(found(), [])
+        # A 1 mm radius (a staircase of 0.01 mm steps just inside it) passes.
+        self.assertEqual(found(rim=1.0, steps=100, round_rim=True), [])
+        # A closed deck.
+        self.assertTrue(any("servo-lead-entry-left: closed" in f for f in found(deck_holes=[(26, 8, 38, 20)])))
+        # An opening narrower than the plug (4 mm across).
+        narrow = found(left=(-38, 8, -34, 20), deck_holes=[(-38, 8, -34, 20), (26, 8, 38, 20)])
+        self.assertTrue(any("servo-lead-entry-left: 4.00 x 12.00 mm across, narrower than a servo plug" in f
+                            for f in narrow), narrow)
+        # An opening off the frame's window.
+        off = found(left=(-18, 8, -6, 20), deck_holes=[(-18, 8, -6, 20), (26, 8, 38, 20)])
+        self.assertTrue(any("servo-lead-entry-left: not wholly over a side opening" in f for f in off), off)
+        # A route section a plug cannot pass (12 x 4).
+        thin = found(along=(12.0, 4.0))
+        self.assertTrue(any("zone/route/servo-leads-left/2: 4.00 x 12.00 mm across, narrower" in f for f in thin), thin)
+        # A route too small for its nine leads (8.5 x 5: the plug passes).
+        small = found(along=(8.5, 5.0))
+        self.assertTrue(any("zone/route/servo-leads-left/2: 42.5 mm² across, less than 1.5 times" in f for f in small),
+                        small)
+        # A corner too tight for the plug's length (8.2 mm corridors).
+        tight = found(up=8.2, along=(8.2, 8.2))
+        self.assertTrue(any("cannot turn from zone/route/servo-leads-left/1 to zone/route/servo-leads-left/2" in f
+                            for f in tight), tight)
+        # Rims too small: a 0.5 mm step, 0.55 and 0.85 mm chamfers, and 0.2 mm
+        # of a side left square in an otherwise chamfered rim.
+        self.assertTrue(any("servo-lead-entry-left: its top rim on its -x side" in f for f in found(rim=0.5, steps=1)))
+        self.assertTrue(any("servo-lead-entry-left: its bottom rim on its -y side" in f for f in found(rim=0.55)))
+        self.assertTrue(any("servo-lead-entry-left: its top rim" in f for f in found(rim=0.85, steps=85)))
+        spot = found(extra=[((-39.2, 13.9, 27.6), (-38, 14.1, 28.8))])
+        self.assertEqual([f for f in spot if "rim" in f],
+                         ["terminal/servo-lead-entry-left: its top rim on its -x side is not chamfered or rounded by 1 mm "
+                          "(1 of 9 pieces)"], spot)
+        # A square rim with a slot 2 mm out from it, where the face is first
+        # looked for: every piece still fails.
+        slotted = found(rim=0.0, deck_holes=[(-38, 8, -26, 20), (-40.2, 12.5, -39.8, 15.5), (26, 8, 38, 20)])
+        self.assertTrue(any("servo-lead-entry-left: its top rim on its -x side is not chamfered or rounded by 1 mm "
+                            "(9 of 9 pieces)" in f for f in slotted), slotted)
+        # Square rims (no chamfer).
+        square = found(rim=0.0)
+        self.assertTrue(any("servo-lead-entry-left: its top rim on its -x side is not chamfered" in f for f in square),
+                        square)
+        self.assertTrue(any("servo-lead-entry-right: its bottom rim on its +y side is not chamfered" in f
+                            for f in square), square)
+        # A frame rib 0.2 mm wide under an opening.
+        ribbed = trimesh.util.concatenate([trimesh.Trimesh(frame.reshape(-1, 3), np.arange(len(frame) * 3).reshape(-1, 3)),
+                                           self.box((-32.1, 5, 16), (-31.9, 25, 20))]).triangles
+        rib = check_servo_entry(design(), ribbed, complete=True)
+        self.assertTrue(any("servo-lead-entry-left: not wholly over a side opening" in f for f in rib), rib)
+        # One side missing.
+        one = found(sides=("left",))
+        self.assertTrue(any("servo-lead-entry-right: missing" in f for f in one), one)
+        self.assertTrue(any("zone/route/servo-leads-right: missing" in f for f in one), one)
+        # Nothing at all: required on the mount, not on a test design.
+        bare = Design(Path("x"), [], params, [self.deck_part([])], {}, [], [], [], [])
+        self.assertTrue(any("no servo lead entry" in f for f in check_servo_entry(bare, frame, complete=True)))
+        self.assertEqual(check_servo_entry(bare, frame), [])
 
     def test_runs_through_an_inlay(self):
         # A 0.6 mm inlay flush in a 2.4 mm wall: one 2.4 mm run of material.
