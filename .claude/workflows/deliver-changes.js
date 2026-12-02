@@ -240,7 +240,7 @@ Before you start, note the commit (git rev-parse HEAD) as this group's baseline.
 When the group's checks pass, have Codex review the group:
 ${CODEX}
 The material: git diff <baseline> (including untracked files: git add -N first) and the change's tasks for group ${g.number}. Ask Codex for correctness bugs, behaviour that departs from the spec deltas, missing tests for the group's scenarios, and breaks of the 20 ms tick, protection or protocol rules.
-After the fixes, re-run the checks, tick the group's done tasks in tasks.md and commit as "${change}: ${g.title}". Report the commit, the checks with their results, the hardware tasks left open, the review rounds and every finding with its severity and outcome.`,
+Report status ok only when every task of the group that does not need hardware is done, its check passes and it is ticked; if any such task is left undone or only partly done (for example a check written but not yet enforced on the design), commit what is done and report blocked, naming the task and what is left. After the fixes, re-run the checks, tick the group's done tasks in tasks.md and commit as "${change}: ${g.title}". Report the commit, the checks with their results, the hardware tasks left open, the review rounds and every finding with its severity and outcome.`,
       { label: `apply:${name}#${g.number}`, phase: 'Apply', schema: GROUP_SCHEMA },
     )
     groupResults.push({ group: g, ...r })
