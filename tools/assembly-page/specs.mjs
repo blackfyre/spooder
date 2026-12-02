@@ -54,7 +54,8 @@ const SIDE = ["left front", "left middle", "left rear", "right rear", "right mid
 // Its floor screws lie under the Servo 2040, so the boards go on after it:
 // each holder after the parts it stands over (the junction shelf between the
 // two 221-413s, the + holder over the Servo 2040 and the fuse), the bridge
-// board last.
+// board last, on its holder (screwed to it off the robot, then the two go on
+// together and the holder is screwed to the deck's three columns).
 const DECK = [
   ["mount", "spacer"], ["mount", "deck"],
   ["held", "schottky"], ["held", "servo-converter"], ["mount", "buck-shelf"], ["held", "buck"],
@@ -64,7 +65,7 @@ const BOARDS = [
   ["held", "servo-2040"], ["held", "imu"],
   ["held", "wago-221-420-minus"], ["held", "wago-221-413-minus"], ["mount", "junction-shelf"], ["held", "wago-221-413-plus"],
   ["mount", "plus-holder"], ["held", "wago-221-420-plus"], ["held", "divider"],
-  ["held", "ws35-board"],
+  ["mount", "bridge-holder"], ["held", "ws35-board"],
 ];
 
 /** The body's parts: frame, coxa servos and their mounts, axle mounts, the electronics mount. */

@@ -1537,13 +1537,16 @@ def check_clamp(design: Design) -> list[str]:
 
 def overlap_allowed(body: str, zone: str) -> bool:
     """A body that may share volume with a zone: an insert cavity's zone
-    (the insert check reads it), the switch in its cut-out and its clear
+    (the insert check reads it), a screw's path taken with the bridge's
+    holder off the deck (every body but the holder and the board on it), the switch in its cut-out and its clear
     space, an inline part in a box of its own route (check_routes bounds
     it), the cover with its inlays and bumpers in an access envelope
     (reached with the cover off), and the cover in its grilles' regions of
     its walls."""
     if zone.startswith(INSERT_PREFIX):
         return True
+    if zone.startswith(OFF_DECK_PREFIX):
+        return body not in (HOLDER, WS35)
     if zone in (CUTOUT_ZONE, CLEAR_ZONE):
         return body == SWITCH
     if zone.startswith(ROUTE_PREFIX):
@@ -1618,7 +1621,10 @@ ROUTES = {
     "sense": Route((PLUS, "j6/8", "j6/16"), inline=("held/divider",)),
     "end-stops": Route(("end-stop-entry", "s2040/sensors")),
     "i2c": Route(("imu", "i2c-pass-through", "j6/5", "j6/9", "j6/10", "j6/12", "j6/15")),
-    "servo-leads": Route(("servo-lead-entry", "s2040/servos")),
+    # The 18 servo leads, nine through each of the frame top's side openings
+    # (spec, "Servo lead entry").
+    "servo-leads-left": Route(("servo-lead-entry-left", "s2040/servos")),
+    "servo-leads-right": Route(("servo-lead-entry-right", "s2040/servos")),
 }
 # The - splitter takes only these routes (one ground path). Source: spec,
 # "Power chain with the servos switched off".
@@ -1811,7 +1817,7 @@ def check_routes(design: Design, complete: bool = False) -> list[str]:
 # from the user" (nothing routed in a USB-C port's clearance).
 ROUTE_ZONES = {
     CLEAR_ZONE: ("plus-to-switch", "switch-to-converter"),
-    "zone/servo-plugs": ("servo-leads",),
+    "zone/servo-plugs": ("servo-leads-left", "servo-leads-right"),
     "zone/ws35-jumpers": ("link-tx", "link-rx", "link-gnd", "bridge-5v"),
     "zone/access/bridge-5v-disconnect": ("bridge-5v",),
 }
@@ -1820,7 +1826,8 @@ ROUTE_ZONES = {
 def check_route_space(design: Design) -> list[str]:
     """Each run's reserved route is its own: no box of one run shares volume
     with a box of another, and no route enters a reserved zone other than
-    those ROUTE_ZONES opens to it (check_overlaps covers printed and held
+    those ROUTE_ZONES opens to it, a screw's path taken with the bridge's
+    holder off the deck apart (check_overlaps covers printed and held
     parts)."""
     failures = []
     for pair in design.pairs:
@@ -1834,6 +1841,8 @@ def check_route_space(design: Design) -> list[str]:
                 failures.append(f"{a} and {b}: two runs share space ({pair['volume']:.2f} mm³)")
             continue
         route, zone = (a, b) if a.startswith(ROUTE_PREFIX) else (b, a)
+        if zone.startswith(OFF_DECK_PREFIX):
+            continue   # a screw's path taken with the bridge's holder off the deck
         if route_name(route) not in ROUTE_ZONES.get(zone, ()):
             failures.append(f"{route} enters {zone} ({pair['volume']:.2f} mm³)")
     return failures
@@ -3053,9 +3062,8 @@ def check_servo_entry(design: Design, frame: np.ndarray | None = None, complete:
     (servo_turn_failures). check_routes ends each route at its opening and
     at the servo header, and check_overlaps keeps every printed and held
     part out of the routes. With `complete` (the mount, once it has printed
-    parts) both openings and routes must be there. The routes'
-    names replace the route table's single `servo-leads` when task 5.4
-    draws them."""
+    parts) both openings and routes must be there; the route table names
+    the two routes (servo-leads-left, servo-leads-right)."""
     routes, _ = route_boxes(design)
     entries = {s: design.terminal_meshes.get(f"{SERVO_ENTRY_PREFIX}{s}") for s in SERVO_SIDES}
     present = any(m is not None for m in entries.values()) or any(f"servo-leads-{s}" in routes for s in SERVO_SIDES)
@@ -3121,6 +3129,180 @@ def check_servo_entry(design: Design, frame: np.ndarray | None = None, complete:
                 if bounds_touch(boxes[i][2], boxes[j][2]):
                     failures += servo_turn_failures(f"{ROUTE_PREFIX}{r}", boxes[i][1], boxes[i][2], boxes[j][1],
                                                     boxes[j][2], p)
+    return failures
+
+
+# ----------------------------------------------------------------- the bridge's holder (task 5.2)
+
+HOLDER = "bridge-holder"
+# The board bears on the holder only within this of each M2 hole's axis,
+# beyond the standoff's radius (the cup round its end). Source: spec, "What
+# the mount holds" (screwed through its four M2 holes); task 5.2 (bearing
+# only round the holes); the margin chosen, the cup's wall (0.7) and FIT.
+HOLDER_BEAR_MARGIN = 1.2
+# The board, moved this far along x or y, meets the holder. Source: task 5.2.
+HOLDER_SHIFT = 1.0
+# The standoff's end bears on the holder within this. Source: chosen.
+HOLDER_TOUCH = 0.05
+# The board moved sideways is first lifted this far off its bearing.
+# Source: chosen.
+HOLDER_LIFT = 0.01
+# Samples on the board's downward faces about this far apart. Source: chosen.
+HOLDER_STEP = 1.0
+# The M2 screws' paths, taken with the holder off the deck: zones that may
+# share volume with every part but the holder (overlap_allowed). Source:
+# task 5.2 (the M2 screws' from the holder's underside with the holder off
+# the deck).
+OFF_DECK_PREFIX = "zone/screwdriver-off/"
+M2_PATH_PREFIX = OFF_DECK_PREFIX + "bridge-m2-"
+# The holder's own screws into the deck, from above with the cover off.
+HOLDER_SCREW_PREFIX = "zone/screwdriver/bridge-holder-"
+# A screw's path is at least this across (spec, "Access and service": a
+# 4 mm cylinder) and this long beyond the part it starts on; the holder has
+# at least HOLDER_MIN_SCREWS of its own (one alone would let it turn).
+# Source: the spec; the length and the count chosen.
+SCREW_PATH_D = 4.0
+# A path's mean section fills at least this share of its circle (a faceted
+# mesh of a cylinder falls a little short). Source: chosen.
+SCREW_PATH_FILL = 0.98
+SCREW_PATH_REACH = 10.0
+HOLDER_MIN_SCREWS = 2
+
+
+def holder_holes(board: trimesh.Trimesh, p: dict) -> list[np.ndarray]:
+    """The board's four M2 holes' axes in plan: WS35_HOLE_SPACING_LONG by
+    WS35_HOLE_SPACING_SHORT, centred on the board's outline (its long side
+    the longer of its box's two)."""
+    b = np.asarray(board.bounds)
+    c, ext = b.mean(axis=0), b[1] - b[0]
+    long = 0 if ext[0] >= ext[1] else 1
+    out = []
+    for sl in (-1.0, 1.0):
+        for ss in (-1.0, 1.0):
+            q = c[:2].copy()
+            q[long] += sl * p["WS35_HOLE_SPACING_LONG"] / 2
+            q[1 - long] += ss * p["WS35_HOLE_SPACING_SHORT"] / 2
+            out.append(q)
+    return out
+
+
+def check_bridge_holder(design: Design, complete: bool = False) -> list[str]:
+    """The bridge's holder (spec, "What the mount holds"; task 5.2): each of
+    the board's standoffs bears on it at its end (rays down from the end
+    within the standoff meet the holder within HOLDER_TOUCH); nowhere else
+    does the board bear on it (rays down from the board's downward faces
+    farther than WS35_STANDOFF_D / 2 + HOLDER_BEAR_MARGIN from every hole
+    meet nothing of it nearer than FIT); moved HOLDER_SHIFT along +x, -x, +y
+    or -y the board meets it (it is located); each hole has its M2 screw's
+    path (zone/screwdriver-off/bridge-m2-..., on its axis, SCREW_PATH_D
+    across, from a seat in the holder SCREW_PATH_REACH below it), and the
+    holder at least HOLDER_MIN_SCREWS paths of its own into the deck
+    (zone/screwdriver/bridge-holder-..., from the holder up), which
+    check_overlaps keeps every part out of (the M2 paths: the holder and the
+    board). Required on the mount once the
+    board and printed parts are there."""
+    board, holder = design.held.get(WS35), part_named(design, HOLDER)
+    if board is None or not design.parts:
+        return []
+    if holder is None:
+        return [f"{WS35}: no {HOLDER} holds it"] if complete else []
+    p = params_of(design)
+    keys = ("WS35_HOLE_SPACING_LONG", "WS35_HOLE_SPACING_SHORT", "WS35_STANDOFF_D", "FIT")
+    if any(k not in p for k in keys):
+        return [f"{HOLDER}: the design has no {', '.join(k for k in keys if k not in p)}"]
+    holes = holder_holes(board, p)
+    r = p["WS35_STANDOFF_D"] / 2
+    ht = np.concatenate(placed_meshes(holder))
+    bt = np.asarray(board.triangles)
+    low = float(bt[:, :, 2].min())
+    failures = []
+    az = np.linspace(0, 2 * math.pi, 8, endpoint=False)
+    ring = np.c_[np.cos(az), np.sin(az)] * (0.8 * r)
+    for k, h in enumerate(holes):
+        # The standoff's end: rays up from below the board meet it there.
+        pts = h + ring
+        starts = np.c_[pts, np.full(len(pts), low - 1.0)]
+        up = ray_first(starts, (0.0, 0.0, 1.0), bt)
+        if not np.isfinite(up).all():
+            failures.append(f"{WS35}: no standoff at its hole near {fmt(h)}")
+            continue
+        ends = starts + np.c_[np.zeros((len(pts), 2)), up]
+        down = ray_first(ends + np.array([0.0, 0.0, 1e-3]), (0.0, 0.0, -1.0), ht)
+        if (down > HOLDER_TOUCH + 1e-3).any():
+            failures.append(f"{HOLDER}: the board's standoff at {fmt(h)} does not bear on it (its end "
+                            f"{np.nanmin(np.where(np.isfinite(down), down, np.nan)) if np.isfinite(down).any() else math.inf:.2f} mm "
+                            f"above it at the nearest)")
+    pts, nrm = surface_samples(board, HOLDER_STEP, board.face_normals[:, 2] < -0.5)
+    if len(pts):
+        far = np.min(np.stack([np.linalg.norm(pts[:, :2] - h, axis=1) for h in holes]), axis=0) > r + HOLDER_BEAR_MARGIN
+        q = pts[far]
+        if len(q):
+            gap = ray_first(q + np.array([0.0, 0.0, 1e-3]), (0.0, 0.0, -1.0), ht)
+            bad = gap < p["FIT"] - 1e-3
+            if bad.any():
+                failures.append(f"{HOLDER}: the board bears on it away from its holes: {int(bad.sum())} points less "
+                                f"than FIT ({p['FIT']:g}) above it (one at {fmt(q[np.argmax(bad)])})")
+    for axis, label in ((0, "x"), (1, "y")):
+        for sign in (1.0, -1.0):
+            # Lifted HOLDER_LIFT off its bearing, so that faces lying on
+            # each other do not count as meeting.
+            shift = np.array([0.0, 0.0, HOLDER_LIFT])
+            shift[axis] = sign * HOLDER_SHIFT
+            if not meshes_overlap(bt + shift, ht):
+                failures.append(f"{HOLDER}: does not locate {WS35}: moved {HOLDER_SHIFT:g} mm along "
+                                f"{'+' if sign > 0 else '-'}{label} the board meets nothing of it")
+    hb = np.asarray(holder.copies[0].bbox)
+
+    def path_failures(name: str, b: np.ndarray, down: bool) -> list[str]:
+        across = min(b[1][0] - b[0][0], b[1][1] - b[0][1])
+        # A solid vertical cylinder: every vertex within its bounds' half
+        # width of its axis and its mean section (volume over height) at
+        # least SCREW_PATH_FILL of that circle's, so a path of bars, of
+        # pieces or of a sliver beside it does not pass for its bounds.
+        mesh = design.zone_meshes[name]
+        rad = across / 2
+        v = np.asarray(mesh.vertices)
+        reach = float(np.max(np.linalg.norm(v[:, :2] - b.mean(axis=0)[:2], axis=1)))
+        section = abs(float(mesh.volume)) / max(float(b[1][2] - b[0][2]), 1e-9)
+        out = []
+        if (across < SCREW_PATH_D - 1e-3 or reach > rad + 0.01
+                or section < SCREW_PATH_FILL * math.pi * rad ** 2):
+            out.append(f"{name}: not a solid cylinder at least {SCREW_PATH_D:g} across ({across:.2f} mm across, "
+                       f"{section:.1f} mm² in section, reaching {reach:.2f} from its axis)")
+        if down:
+            # From the screw's seat in the holder down past its underside.
+            if not hb[0][2] < b[1][2] <= hb[1][2] + 1e-3 or b[0][2] > hb[0][2] - SCREW_PATH_REACH + 1e-3:
+                out.append(f"{name}: does not run from a seat in {HOLDER} at least {SCREW_PATH_REACH:g} mm below it")
+        else:
+            # From the screw's head on the holder up.
+            if not hb[0][2] <= b[0][2] <= hb[1][2] + 1e-3 or b[1][2] < hb[1][2] + SCREW_PATH_REACH - 1e-3:
+                out.append(f"{name}: does not run from {HOLDER} at least {SCREW_PATH_REACH:g} mm up")
+        return out
+
+    m2 = {n: np.asarray(m.bounds) for n, m in design.zone_meshes.items() if n.startswith(M2_PATH_PREFIX)}
+    for h in holes:
+        mine = [(n, b) for n, b in m2.items() if np.linalg.norm(b.mean(axis=0)[:2] - h) < 0.1]
+        if not mine:
+            failures.append(f"{HOLDER}: no M2 screw's path ({M2_PATH_PREFIX}...) on the hole at {fmt(h)}")
+        for n, b in mine:
+            failures += path_failures(n, b, True)
+    own = {n: np.asarray(m.bounds) for n, m in design.zone_meshes.items() if n.startswith(HOLDER_SCREW_PREFIX)}
+    if len(own) < HOLDER_MIN_SCREWS:
+        failures.append(f"{HOLDER}: {len(own)} screw paths into the deck ({HOLDER_SCREW_PREFIX}...), fewer than "
+                        f"{HOLDER_MIN_SCREWS}")
+    seen: list[np.ndarray] = []
+    for n, b in sorted(own.items()):
+        failures += path_failures(n, b, False)
+        c = b.mean(axis=0)[:2]
+        # Over a hole through the holder, with the holder round it.
+        through = ray_first(np.array([[c[0], c[1], hb[1][2] + 1.0]]), (0.0, 0.0, -1.0), ht)[0]
+        az8 = np.linspace(0, 2 * math.pi, 8, endpoint=False)
+        rim = np.c_[c + np.c_[np.cos(az8), np.sin(az8)] * (SCREW_PATH_D / 2 + 0.8), np.full(8, b[0][2] - 0.5)]
+        if through < hb[1][2] + 1.0 - hb[0][2] - 1e-3 or not inside_mesh(rim, ht).all():
+            failures.append(f"{n}: not over a screw hole through {HOLDER}")
+        if any(np.linalg.norm(c - s) < SCREW_PATH_D for s in seen):
+            failures.append(f"{n}: on the same screw as another of {HOLDER}'s paths")
+        seen.append(c)
     return failures
 
 
@@ -3858,10 +4040,9 @@ def run_checks(design: Design, measurements: dict, readme: str, complete: bool =
     failures += check_sensor_provisions(design, complete)
     failures += check_frame_clearance(design)
     failures += check_sleeves(design, complete)
-    # Both openings become required on the mount (`complete`) when task 5.4
-    # draws them: until then the mount keeps task 3.3's single entry
-    # (design.md, "Ties, sleeves and the frame (task 5.3)").
-    failures += check_servo_entry(design)
+    # Both openings and their routes are required on the mount (task 5.4).
+    failures += check_servo_entry(design, complete=complete)
+    failures += check_bridge_holder(design, complete)
     return failures
 
 
@@ -4890,6 +5071,108 @@ class TestUnits(unittest.TestCase):
         bare = Design(Path("x"), [], {}, [], held, list(route), [], [], [], route)
         self.assertEqual(check_sleeves(bare), [])
         self.assertTrue(any("has no SCHOTTKY_SLEEVE_D" in f for f in check_sleeves(bare, complete=True)))
+
+    def test_bridge_holder(self):
+        # A board 60 x 90 with four standoffs 4 mm square at its holes (40 x
+        # 60 apart), their ends at z 6; a holder of four cups, each a floor
+        # under a standoff's end and walls FIT round it, joined by a frame
+        # 0.5 under the board's back.
+        params = {k: {"value": v} for k, v in (("WS35_HOLE_SPACING_LONG", 60.0), ("WS35_HOLE_SPACING_SHORT", 40.0),
+                                                ("WS35_STANDOFF_D", 4.0), ("FIT", 0.3))}
+        holes = [(x, y) for x in (-20.0, 20.0) for y in (-30.0, 30.0)]
+        board = trimesh.util.concatenate([self.box((-30, -45, 10), (30, 45, 17))] +
+                                         [self.box((x - 2, y - 2, 6), (x + 2, y + 2, 10.001)) for x, y in holes])
+
+        def holder(drop=0.0, walls=True, extra=(), slot=False):
+            # The rear bar in pieces round two 3.4 mm square holes at x -10 and 10.
+            boxes = [self.box((-23, -33, 4), (-11.7, -27, 5)), self.box((-8.3, -33, 4), (8.3, -27, 5)),
+                     self.box((11.7, -33, 4), (23, -27, 5))]
+            # (pieces that do not overlap, so that inside_mesh's parity holds)
+            # (with `slot`, the hole at x 10 is a slot open along y)
+            boxes += [self.box((x0, y0, 4), (x0 + 3.4, y0 + 1.3, 5)) for x0 in ((-11.7,) if slot else (-11.7, 8.3))
+                      for y0 in (-33, -28.3)]
+            boxes += [self.box((-23, 27, 4), (23, 33, 5))]
+            for k, (x, y) in enumerate(holes):
+                z = 6.0 - (drop if k == 0 else 0.0)
+                boxes.append(self.box((x - 3, y - 3, 4), (x + 3, y + 3, z)))
+                if walls:
+                    boxes += [self.box((x - 3, y - 3, z), (x - 2.3, y + 3, z + 0.5)),
+                              self.box((x + 2.3, y - 3, z), (x + 3, y + 3, z + 0.5)),
+                              self.box((x - 2.3, y - 3, z), (x + 2.3, y - 2.3, z + 0.5)),
+                              self.box((x - 2.3, y + 2.3, z), (x + 2.3, y + 3, z + 0.5))]
+            boxes += [self.box(lo, hi) for lo, hi in extra]
+            mesh = trimesh.util.concatenate(boxes)
+            copy = Copy("", "", np.eye(4), np.asarray(mesh.bounds), float(mesh.volume))
+            return Part(HOLDER, HOLDER, "petg-black", None, [copy], mesh=mesh)
+
+        def rod(x, y, z0, z1):
+            return trimesh.creation.cylinder(radius=2.0, height=z1 - z0, sections=64).apply_translation((x, y, (z0 + z1) / 2))
+
+        paths = {f"{M2_PATH_PREFIX}{k}": rod(x, y, -20, 4.5) for k, (x, y) in enumerate(holes)}
+        # The holder's own screws: through holes in its rear bar at x -10 and 10.
+        paths.update({f"{HOLDER_SCREW_PREFIX}{k}": trimesh.creation.cylinder(radius=2.0, height=15.0, sections=64)
+                      .apply_translation((x, -30, 12.5)) for k, x in enumerate((-10, 10))})
+
+        def found(part=None, zones=None, complete=True):
+            zones = paths if zones is None else zones
+            parts = [holder() if part is None else part]
+            return check_bridge_holder(Design(Path("x"), [], params, parts, {WS35: board}, list(zones), [], [], [],
+                                              zones), complete)
+
+        self.assertEqual(found(), [])
+        # A standoff short of its floor (1 mm above it).
+        short = found(holder(drop=1.0))
+        self.assertTrue(any("standoff at (-20.0, -30.0) does not bear on it" in f for f in short), short)
+        # Bearing under the board's back away from the holes.
+        flat = found(holder(extra=[((-5, -5, 5), (5, 5, 10))]))
+        self.assertTrue(any("bears on it away from its holes" in f for f in flat), flat)
+        # Without the cups' walls the board can slide.
+        loose = found(holder(walls=False))
+        self.assertTrue(any("moved 1 mm along +x the board meets nothing of it" in f for f in loose), loose)
+        self.assertTrue(any("along -y" in f for f in loose), loose)
+        # A hole without its M2 screw's path.
+        some = {k: v for k, v in paths.items() if k != f"{M2_PATH_PREFIX}0"}
+        self.assertTrue(any("no M2 screw's path" in f and "(-20.0, -30.0)" in f for f in found(zones=some)))
+        # A path too thin, or not reaching below the holder.
+        tiny = dict(paths, **{f"{M2_PATH_PREFIX}0": self.box((-20.5, -30.5, -20), (-19.5, -29.5, 4.5))})
+        self.assertTrue(any(f"{M2_PATH_PREFIX}0: not a solid cylinder" in f for f in found(zones=tiny)))
+        short = dict(paths, **{f"{M2_PATH_PREFIX}0": rod(-20, -30, 0, 4.5)})
+        self.assertTrue(any(f"{M2_PATH_PREFIX}0: does not run from a seat" in f for f in found(zones=short)))
+        # The holder's own screws: one path alone, or one that stops short.
+        one = {k: v for k, v in paths.items() if k != f"{HOLDER_SCREW_PREFIX}1"}
+        self.assertTrue(any("1 screw paths into the deck" in f for f in found(zones=one)))
+        low = dict(paths, **{f"{HOLDER_SCREW_PREFIX}1": rod(10, -30, 5, 8)})
+        self.assertTrue(any(f"{HOLDER_SCREW_PREFIX}1: does not run from" in f for f in found(zones=low)))
+        # A path of two thin crossed bars, 4 mm across its bounds.
+        cross = trimesh.util.concatenate([self.box((8, -30.25, 5), (12, -29.75, 20)), self.box((9.75, -32, 5), (10.25, -28, 20))])
+        self.assertTrue(any(f"{HOLDER_SCREW_PREFIX}1: not a solid cylinder" in f
+                            for f in found(zones=dict(paths, **{f"{HOLDER_SCREW_PREFIX}1": cross}))))
+        # Two parallel bars 1.6 x 4, 0.8 apart (12.8 mm² in section), and the
+        # first screw's path with a sliver at x 32 that moves its bounds' centre.
+        bars = trimesh.util.concatenate([self.box((8, -32, 5), (9.6, -28, 20)), self.box((10.4, -32, 5), (12, -28, 20))])
+        self.assertTrue(any(f"{HOLDER_SCREW_PREFIX}1: not a solid cylinder" in f
+                            for f in found(zones=dict(paths, **{f"{HOLDER_SCREW_PREFIX}1": bars}))))
+        sliver = trimesh.util.concatenate([paths[f"{HOLDER_SCREW_PREFIX}0"], self.box((31.9, -30.1, 19.8), (32, -29.9, 20))])
+        self.assertTrue(any(f"{HOLDER_SCREW_PREFIX}1: not a solid cylinder" in f
+                            for f in found(zones=dict(paths, **{f"{HOLDER_SCREW_PREFIX}1": sliver}))))
+        # A slot open along y: the centre ray is clear but the holder is not all round it.
+        open_ = found(holder(slot=True))
+        self.assertTrue(any(f"{HOLDER_SCREW_PREFIX}1: not over a screw hole" in f for f in open_), open_)
+        # Away from the holder, or on the same screw as the other.
+        away = dict(paths, **{f"{HOLDER_SCREW_PREFIX}1": trimesh.creation.cylinder(radius=2.0, height=15.0, sections=64)
+                              .apply_translation((40, 0, 12.5))})
+        self.assertTrue(any(f"{HOLDER_SCREW_PREFIX}1: not over a screw hole" in f for f in found(zones=away)))
+        same = dict(paths, **{f"{HOLDER_SCREW_PREFIX}1": paths[f"{HOLDER_SCREW_PREFIX}0"]})
+        self.assertTrue(any(f"{HOLDER_SCREW_PREFIX}1: on the same screw" in f for f in found(zones=same)))
+        # No holder: required on the mount only.
+        bare = Design(Path("x"), [], params, [self.part("deck", (-1, -1, 0), (1, 1, 1))], {WS35: board}, [], [], [],
+                      [], {})
+        self.assertEqual(check_bridge_holder(bare), [])
+        self.assertEqual(check_bridge_holder(bare, complete=True), [f"{WS35}: no {HOLDER} holds it"])
+        # The M2 paths may pass through any part but the holder.
+        self.assertTrue(overlap_allowed("power-panel", f"{M2_PATH_PREFIX}0"))
+        self.assertFalse(overlap_allowed(HOLDER, f"{M2_PATH_PREFIX}0"))
+        self.assertFalse(overlap_allowed(WS35, f"{M2_PATH_PREFIX}0"))
 
     def test_plug_turn_length(self):
         # Two 10 mm corridors at 45 degrees: 2 * 10 * sqrt(2) - 2 * w.

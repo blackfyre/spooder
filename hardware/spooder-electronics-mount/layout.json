@@ -79,13 +79,13 @@
     {
       "box": [
         [
-          23.0,
-          9.5,
+          5.5,
+          2.2,
           30.0
         ],
         [
-          29.0,
-          29.5,
+          25.5,
+          8.2,
           36.0
         ]
       ],
@@ -241,6 +241,35 @@
       ],
       "print": "print/boot-plunger.stl",
       "step": "step/boot-plunger.step"
+    },
+    {
+      "colour": "black",
+      "inlays": [],
+      "name": "bridge-holder",
+      "placements": [
+        [
+          [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            1.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            1.0,
+            0.0
+          ]
+        ]
+      ],
+      "print": "print/bridge-holder.stl",
+      "step": "step/bridge-holder.step"
     },
     {
       "colour": "black",
