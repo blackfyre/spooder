@@ -46,22 +46,24 @@ const IDENTITY = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0]];
 const SIDE = ["left front", "left middle", "left rear", "right rear", "right middle", "right front"];
 
 // The electronics mount's parts, in the order they go in. The deck is built
-// off the robot first: the buck shelf and the inlet clamp are screwed from
-// under it, so the Schottky diode (tied beside the servo converter, under
-// the shelf), the servo converter (which the shelf stops), the buck, the
-// power panel with the inlet and the rocker, and the fuse (which the clamp
-// holds with the inlet's negative) go on before the deck goes onto the frame.
-// Its floor screws lie under the Servo 2040, so the boards go on after it:
-// each holder after the parts it stands over (the junction shelf between the
-// two 221-413s, the + holder over the Servo 2040 and the fuse), the bridge
-// board last, on its holder (screwed to it off the robot, then the two go on
-// together and the holder is screwed to the deck's three columns).
+// off the robot first as far as its screws from below need: the buck shelf
+// is screwed from under it, so the Schottky diode (tied beside the servo
+// converter, under the shelf), the servo converter (which the shelf stops)
+// and the buck go on before the deck goes onto the frame. The XT60E-M inlet
+// stands over the rear-left floor screw, so the power panel with the inlet
+// and the rocker, the fuse and the inlet clamp (screwed from above, holding
+// the fuse with the inlet's negative) go on once the deck is screwed down,
+// and then the boards: each holder after the parts it stands over (the
+// junction shelf between the two 221-413s, the + holder over the Servo 2040
+// and the fuse), the bridge board last, on its holder (screwed to it off the
+// robot, then the two go on together and the holder is screwed to the deck's
+// three columns).
 const DECK = [
   ["mount", "spacer"], ["mount", "deck"],
   ["held", "schottky"], ["held", "servo-converter"], ["mount", "buck-shelf"], ["held", "buck"],
-  ["mount", "power-panel"], ["held", "xt60e-inlet"], ["held", "kcd4-switch"], ["held", "fuse"], ["mount", "inlet-clamp"],
 ];
 const BOARDS = [
+  ["mount", "power-panel"], ["held", "xt60e-inlet"], ["held", "kcd4-switch"], ["held", "fuse"], ["mount", "inlet-clamp"],
   ["held", "servo-2040"], ["held", "imu"],
   ["held", "wago-221-420-minus"], ["held", "wago-221-413-minus"], ["mount", "junction-shelf"], ["held", "wago-221-413-plus"],
   ["mount", "plus-holder"], ["held", "wago-221-420-plus"], ["held", "divider"],

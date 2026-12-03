@@ -1047,6 +1047,128 @@ def check_deck_inserts(design: Design) -> list[str]:
     return deck_insert_failures("deck", decks[0].mesh, insert_positions(p))
 
 
+# The deck's four floor screws are driven once the deck is on the frame,
+# after the part of its power end that is screwed from under it is built off
+# the robot (README, "Assembly order", steps 5 and 6): these parts are on the
+# deck by then, so each floor screw's head and screwdriver must clear them.
+# The power panel, the fuse and the inlet clamp go on after the deck is
+# screwed down, because the inlet stands over the rear-left floor screw.
+# Source: the README's assembly order; task 11.1's review (the inlet clamp,
+# then screwed from under the deck, over the rear-left floor screw).
+BEFORE_DECK_PARTS = ("buck-shelf",)
+BEFORE_DECK_HELD = ("held/servo-converter", "held/buck", "held/schottky")
+# The floor screws are M3 x 10 (README, "Hardware"): taken out, the head
+# rises this far above its seat before the thread leaves the insert.
+FLOOR_SCREW_LENGTH = 10.0
+
+
+def tris_in_column(tris: np.ndarray, x: float, y: float, r: float, z0: float, z1: float) -> int:
+    """How many triangles enter the vertical cylinder of radius r about
+    (x, y) between z0 and z1, exactly: each triangle is clipped to the slab
+    z0..z1 and its plan compared with the axis (inside it, or nearer than r
+    to one of its edges)."""
+    count = 0
+    for tri in tris_near(tris, np.array([[x - r, y - r, z0], [x + r, y + r, z1]]), pad=0.0):
+        poly = [tuple(v) for v in tri]
+        for bound, keep in ((z0, lambda z: z >= z0), (z1, lambda z: z <= z1)):
+            out = []
+            for i, p in enumerate(poly):
+                q = poly[(i + 1) % len(poly)]
+                if keep(p[2]):
+                    out.append(p)
+                if keep(p[2]) != keep(q[2]):
+                    t = (bound - p[2]) / (q[2] - p[2])
+                    out.append(tuple(p[k] + t * (q[k] - p[k]) for k in range(3)))
+            poly = out
+            if not poly:
+                break
+        if not poly:
+            continue
+        pts = np.array([(p[0] - x, p[1] - y) for p in poly])
+        n = len(pts)
+        edges = [(pts[i], pts[(i + 1) % n]) for i in range(n)]
+        near = min(float(np.linalg.norm(a if (d := b - a) @ d < 1e-18 else a + np.clip(-(a @ d) / (d @ d), 0, 1) * d))
+                   for a, b in edges)
+        cross = [a[0] * b[1] - a[1] * b[0] for a, b in edges]
+        area = sum(cross)
+        inside = abs(area) > 1e-12 and all(c * area >= -1e-12 for c in cross)
+        if inside or near <= r:
+            count += 1
+    return count
+
+
+def inside_closed(tris: np.ndarray, point) -> bool:
+    """Whether a point lies inside the closed mesh `tris` makes: a ray up
+    from it crosses its faces an odd number of times (Möller–Trumbore, every
+    crossing counted, not only the first). Hits at the same distance are one
+    crossing, so a ray through an edge or a vertex that faces share is not
+    counted twice. One mesh at a time: the parity of several overlapping
+    meshes is not their union (`floor_screw_failures` asks each)."""
+    if len(tris) == 0:
+        return False
+    o, d = np.asarray(point, dtype=float), np.array([0.0, 0.0, 1.0])
+    v0, e1, e2 = tris[:, 0], tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0]
+    p = np.cross(d, e2)
+    det = np.einsum("ij,ij->i", e1, p)
+    ok = np.abs(det) > 1e-12
+    inv = np.where(ok, 1.0 / np.where(ok, det, 1.0), 0.0)
+    t0 = o - v0
+    u = np.einsum("ij,ij->i", t0, p) * inv
+    q = np.cross(t0, e1)
+    v = (q @ d) * inv
+    t = np.einsum("ij,ij->i", e2, q) * inv
+    eps = 1e-9
+    hit = ok & (u >= -eps) & (v >= -eps) & (u + v <= 1 + eps) & (t > 0)
+    return bool(len(np.unique(np.round(t[hit], 6))) % 2)
+
+
+def floor_screw_failures(deck: trimesh.Trimesh, blockers: np.ndarray, positions,
+                         solids: list[np.ndarray] | None = None) -> list[str]:
+    """At each floor insert, the screw's head (a BUTTON_HEAD_D cylinder from
+    its seat in the deck, FLOOR_SCREW_LENGTH + BUTTON_HEAD_K tall) and its
+    screwdriver (a SCREW_PATH_D cylinder from the seat up, without end) meet
+    none of `blockers`, tested exactly (`tris_in_column`), not by sampled
+    rays, and inside none of `solids` (the blockers' closed meshes, each on
+    its own; by default `blockers` as one). The seat is where rays down
+    between the hole's and the head's radii first meet the deck."""
+    failures = []
+    solids = [blockers] if solids is None else solids
+    deck_tris = deck.triangles
+    top = float(max(deck.bounds[1][2], blockers[:, :, 2].max() if len(blockers) else 0.0)) + 1.0
+    ring = np.linspace(0, 2 * math.pi, 24, endpoint=False)
+    r_seat = (M3_CLEARANCE_D / 2 + BUTTON_HEAD_D / 2) / 2
+    for x, y in positions:
+        down = np.array([(x + r_seat * math.cos(a), y + r_seat * math.sin(a), top) for a in ring])
+        t = ray_first(down, (0, 0, -1), deck_tris)
+        if not np.isfinite(t).all():
+            failures.append(f"deck: no seat for the floor screw at ({x:.2f}, {y:.2f})")
+            continue
+        seat = top - float(t.max())
+        head = FLOOR_SCREW_LENGTH + BUTTON_HEAD_K
+        for r, reach, what in ((SCREW_PATH_D / 2, top - seat, "screwdriver"), (BUTTON_HEAD_D / 2, head, "head")):
+            n = tris_in_column(blockers, x, y, r, seat + 0.01, seat + reach)
+            # A part enclosing the whole column has no face in it.
+            n += sum(inside_closed(m, (x, y, seat + 0.01)) for m in solids)
+            if n:
+                failures.append(f"deck: the floor screw at ({x:.2f}, {y:.2f}): its {what} meets a part fitted "
+                                f"before the deck is screwed down ({n} triangles)")
+    return failures
+
+
+def check_floor_screws(design: Design) -> list[str]:
+    """The floor screws against what is on the deck when they are driven."""
+    deck = part_named(design, "deck")
+    if deck is None:
+        return []
+    tris = [m for p in design.parts if p.name in BEFORE_DECK_PARTS for m in placed_meshes(p)]
+    tris += [design.held[n].triangles for n in BEFORE_DECK_HELD if n in design.held]
+    if not tris:
+        return []
+    p = params_of(design)
+    floor = [(p["FRAME_FLOOR_INSERT_X"] * sx, p["FRAME_FLOOR_INSERT_Y"] * sy) for sx in (1, -1) for sy in (1, -1)]
+    return floor_screw_failures(deck.mesh, np.concatenate(tris), floor, solids=tris)
+
+
 # --------------------------------------------------------------------------- task group 4: the new checks
 #
 # The names below are the conventions these checks read (design.md, "The new
@@ -1720,6 +1842,64 @@ def bend_failures(route: str, a_name: str, A: np.ndarray, b_name: str, B: np.nda
     pair = f" for {conductors} conductors side by side" if conductors > 1 else ""
     return [f"{ROUTE_PREFIX}{route}: turns from {a_name} to {b_name} without room for a {gauge} AWG bend of inner "
             f"radius WIRE_{gauge}AWG_BEND_R ({r:g}) and the wire's diameter WIRE_{gauge}AWG_OD ({od:g}){pair}"]
+
+
+def run_axis(box: np.ndarray, ends: list[np.ndarray]) -> int:
+    """The axis a heavy wire runs along in `box`: for a route of one box,
+    the axis along which the terminals it ends at lie farthest apart (a
+    short stub between two terminals runs across its own thinnest side);
+    otherwise its longest axis, as `bend_failures` reads it."""
+    if len(ends) >= 2:
+        c = [e.mean(axis=0) for e in ends]
+        spread = [max(abs(a[i] - b[i]) for a in c for b in c) for i in range(3)]
+        return int(np.argmax(spread))
+    return int(np.argmax(box[1] - box[0]))
+
+
+def section_failures(route: str, name: str, box: np.ndarray, axis: int, od: float, gauge: int = 12,
+                     conductors: int = 1, across: int = 1) -> list[str]:
+    """Square to its run, a heavy route's box is at least as large as the
+    wires it carries: its two sides across the run at least od times
+    `conductors` and od times `across` (the smaller side against the smaller
+    of the two). Straight boxes carry no turn, so `bend_failures` never
+    reads them."""
+    sides = sorted(float(box[1][i] - box[0][i]) for i in range(3) if i != axis)
+    need = sorted((od * conductors, od * across))
+    if sides[0] >= need[0] - MESH_TOL and sides[1] >= need[1] - MESH_TOL:
+        return []
+    wires = f"{conductors} × {across} wires of" if conductors * across > 1 else "a wire of"
+    return [f"{ROUTE_PREFIX}{route}: {name} is {sides[0]:.2f} × {sides[1]:.2f} mm across its run along "
+            f"{'xyz'[axis]}, too small for {wires} WIRE_{gauge}AWG_OD ({od:g}): it needs {need[0]:g} × {need[1]:g}"]
+
+
+def check_route_sections(design: Design) -> list[str]:
+    """Each box of a heavy route is at least as large as its wires square
+    to its run (`section_failures`, `run_axis`). Task 11.1's review found
+    `minus-to-converter` 4 x 1 mm across its 21.1 mm rise for a 14 AWG
+    wire. Not yet in `run_checks`: the mount fails it until the servo
+    converter's input end and the - splitter are re-laid (design.md,
+    "Verification (task group 11)"). It reads only the boxes' sections: a
+    route of one box between terminals offset across its run has no turn
+    for `bend_failures` either, so the re-laid route draws its turns as
+    boxes."""
+    routes, _ = route_boxes(design)
+    terms = terminal_boxes(design)
+    p = params_of(design)
+    failures = []
+    for r, boxes in sorted(routes.items()):
+        spec = ROUTES.get(r)
+        if spec is None or not spec.heavy:
+            continue
+        kod = f"WIRE_{spec.gauge}AWG_OD"
+        if kod not in p:
+            failures.append(f"{ROUTE_PREFIX}{r}: the design has no {kod} for its section")
+            continue
+        ends = [tb for t, tb in sorted(terms.items()) if any(bounds_overlap(b[2], tb) for b in boxes)] \
+            if len(boxes) == 1 else []
+        for _, bname, box in boxes:
+            failures += section_failures(r, bname, box, run_axis(box, ends), p[kod], spec.gauge, spec.conductors,
+                                         spec.across)
+    return failures
 
 
 def check_routes(design: Design, complete: bool = False) -> list[str]:
@@ -4276,6 +4456,10 @@ def run_checks(design: Design, measurements: dict, readme: str, complete: bool =
     failures += check_overlaps(design)
     failures += check_overhangs(design)
     failures += check_deck_inserts(design)
+    if complete:
+        # The mount only: the test designs place held boxes anywhere, over
+        # the frame's floor inserts too (`test_floor_screws` tests it).
+        failures += check_floor_screws(design)
     failures += check_power_panel(design)
     failures += check_clamp(design)
     failures += check_routes(design, complete)
@@ -4492,14 +4676,52 @@ def export_parts(mitcad: Mitcad, design: Design, stage: Path, work: Path) -> tup
     return entries, failures
 
 
+AXIS_SIDES = ("x", "y", "z")
+
+
+def wire_side(term: np.ndarray, boxes: list[np.ndarray]) -> str | None:
+    """The side a terminal's wires enter from: the face of its box beyond
+    which the route boxes that share volume with it reach furthest (+x when
+    a route runs on from its +x face), or None when no route reaches it."""
+    best, side = 0.0, None
+    for box in boxes:
+        if not bounds_overlap(box, term):
+            continue
+        for i, axis in enumerate(AXIS_SIDES):
+            for sign, reach in (("+", box[1][i] - term[1][i]), ("-", term[0][i] - box[0][i])):
+                if reach > best + 1e-9:
+                    best, side = reach, f"{sign}{axis}"
+    return side
+
+
 def layout_of(parts: list[dict], design: Design) -> dict:
     """The mount's published description (design.md, "`layout.json`
-    schema"). Held parts, terminals and routes come with the layout's
-    bodies in later task groups; they are empty while the design has none."""
+    schema"): the parts, each held part's box, each terminal's point (its
+    box's centre), the side its wires enter from and its splitter polarity,
+    and each route's boxes in their number order, the terminals it reaches
+    and its inline parts (by held name)."""
     held = [{"name": n.removeprefix("held/"), "box": np.round(m.bounds, 6).tolist()}
             for n, m in sorted(design.held.items())]
+    routes, _ = route_boxes(design)
+    terms = terminal_boxes(design)
+    all_boxes = [b[2] for boxes in routes.values() for b in boxes]
+    terminals = []
+    for t, tb in sorted(terms.items()):
+        block = end_key(t)
+        terminals.append({"name": t, "at": np.round(tb.mean(axis=0), 6).tolist(),
+                          "wire_side": wire_side(tb, all_boxes),
+                          "polarity": {"+": "+", "-": "\u2212"}[SPLITTER_POLARITY[f"held/{block}"]] if block in (PLUS, MINUS) else None})
+    out_routes = []
+    for r, boxes in sorted(routes.items()):
+        spec = ROUTES.get(r)
+        reached = [t for t, tb in sorted(terms.items()) if any(bounds_overlap(b[2], tb) for b in boxes)]
+        if spec is not None:
+            order = {e: i for i, e in enumerate(spec.ends)}
+            reached.sort(key=lambda t: (order.get(end_key(t), len(order)), t))
+        out_routes.append({"name": r, "boxes": [np.round(b[2], 6).tolist() for b in boxes], "ends": reached,
+                           "inline": [i.removeprefix("held/") for i in (spec.inline if spec else ())]})
     return {"schema": 1, "frame": "frame-top", "units": "mm", "parts": parts, "held": held,
-            "terminals": [], "routes": []}
+            "terminals": terminals, "routes": out_routes}
 
 
 def layout_failures(layout: dict) -> list[str]:
@@ -4538,6 +4760,46 @@ def layout_failures(layout: dict) -> list[str]:
     for h in layout.get("held", []):
         if np.array(h.get("box")).shape != (2, 3):
             f.append(f"held {h.get('name')}: box must be two corners")
+    tnames = set()
+    for t in layout.get("terminals", []):
+        n = t.get("name")
+        tnames.add(n)
+        if set(t) != {"name", "at", "wire_side", "polarity"} or np.array(t.get("at")).shape != (3,):
+            f.append(f"terminal {n}: not a name, a point, a wire side and a polarity")
+        elif t["wire_side"] not in [f"{s}{a}" for s in "+-" for a in AXIS_SIDES] + [None]:
+            # None: no route reaches it (the bridge's buttons, which the
+            # BOOT plunger's check reads, take no wire).
+            f.append(f"terminal {n}: wire side {t['wire_side']!r} is not an axis side or null")
+        elif t["polarity"] not in ("+", "\u2212", None):
+            f.append(f"terminal {n}: polarity {t['polarity']!r}")
+    held_names = {h.get("name") for h in layout.get("held", [])}
+    for r in layout.get("routes", []):
+        n = r.get("name")
+        if set(r) != {"name", "boxes", "ends", "inline"} or not r.get("boxes") \
+                or any(np.array(b).shape != (2, 3) for b in r["boxes"]):
+            f.append(f"route {n}: not a name, boxes (two corners each, at least one), ends and inline parts")
+            continue
+        if len(r["ends"]) < 2 or any(e not in tnames for e in r["ends"]):
+            f.append(f"route {n}: ends {r['ends']} are not two or more of the layout's terminals")
+        if any(i not in held_names for i in r["inline"]):
+            f.append(f"route {n}: inline parts {r['inline']} are not all held parts")
+    return f
+
+
+def layout_design_failures(layout: dict, design: Design) -> list[str]:
+    """The layout lists every terminal and route body of the design (a
+    layout that leaves the wiring out fails, naming what is missing)."""
+    f = []
+    want_t = sorted(terminal_boxes(design))
+    have_t = sorted(t.get("name") for t in layout.get("terminals", []))
+    if have_t != want_t:
+        f.append(f"layout: terminals {sorted(set(want_t) - set(have_t))} missing, "
+                 f"{sorted(set(have_t) - set(want_t))} not in the design")
+    want_r = sorted(route_boxes(design)[0])
+    have_r = sorted(r.get("name") for r in layout.get("routes", []))
+    if have_r != want_r:
+        f.append(f"layout: routes {sorted(set(want_r) - set(have_r))} missing, "
+                 f"{sorted(set(have_r) - set(want_r))} not in the design")
     return f
 
 
@@ -4589,7 +4851,7 @@ def build(write: bool, checks: Path = HERE / "checks.json") -> int:
         stage = GATE / "stage"
         parts, failures = export_parts(mitcad, design, stage, GATE / "solids")
         layout = layout_of(parts, design)
-        failures += layout_failures(layout)
+        failures += layout_failures(layout) + layout_design_failures(layout, design)
         if failures:
             return report(failures)
     except CheckError as e:
@@ -4805,6 +5067,44 @@ class TestBadDesigns(unittest.TestCase):
                          "without room for a 12 AWG bend of inner radius WIRE_12AWG_BEND_R (13.5)")
         self.assertFails("routes-inline-elsewhere", "held/divider enters zone/route/buck-out-to-j6",
                          "held/divider: not wholly inside one box of its route zone/route/sense")
+
+    def test_layout_lists_the_wiring(self):
+        """layout.json carries every terminal and route of the design
+        (design.md, "`layout.json` schema"); one that leaves them out, as
+        the build wrote it before task 11.1, fails."""
+        d = Built.get("routes")
+        layout = json.loads(dump_layout(layout_of([], d)))
+        self.assertEqual(layout_failures(layout), [])
+        self.assertEqual(layout_design_failures(layout, d), [])
+        terms = {t["name"]: t for t in layout["terminals"]}
+        self.assertEqual(sorted(terms), sorted(terminal_boxes(d)))
+        self.assertEqual(terms["wago-221-420-plus"]["polarity"], "+")
+        self.assertEqual(terms["wago-221-420-minus/1"]["polarity"], "\u2212")
+        self.assertIsNone(terms["j6/17"]["polarity"])
+        self.assertTrue(all(t["wire_side"] for n, t in terms.items() if any(n in r["ends"] for r in layout["routes"])))
+        odd = [dict(t, wire_side="x") if t["name"] == "j6/17" else t for t in layout["terminals"]]
+        self.assertEqual(layout_failures(dict(layout, terminals=odd)),
+                         ["terminal j6/17: wire side 'x' is not an axis side or null"])
+        routes = {r["name"]: r for r in layout["routes"]}
+        self.assertEqual(routes["buck-out-to-j6"]["ends"], ["buck/out+", "j6/17"])
+        self.assertEqual(routes["buck-out-to-j6"]["inline"], ["schottky"])
+        self.assertEqual(routes["sense"]["inline"], ["divider"])
+        self.assertEqual(len(routes["plus-to-buck"]["boxes"]), 3)
+        empty = dict(layout, terminals=[], routes=[])
+        found = layout_design_failures(empty, d)
+        self.assertEqual(len(found), 2, found)
+        self.assertTrue(found[0].startswith("layout: terminals ['buck/in+'"), found)
+        self.assertTrue(found[1].startswith("layout: routes ['buck-in-neg'"), found)
+        bad = dict(layout, routes=[dict(routes["sense"], ends=["j6/8"]), dict(routes["link-tx"], inline=["nothing"])])
+        self.assertEqual(layout_failures(bad), ["route sense: ends ['j6/8'] are not two or more of the layout's "
+                                                "terminals", "route link-tx: inline parts ['nothing'] are not all "
+                                                "held parts"])
+
+    def test_wire_side(self):
+        term = np.array([[0, 0, 0], [1, 1, 1]], dtype=float)
+        self.assertEqual(wire_side(term, [np.array([[0.2, 0.2, 0.2], [5, 0.8, 0.8]])]), "+x")
+        self.assertEqual(wire_side(term, [np.array([[0.2, -3, 0.2], [0.8, 0.8, 0.8]])]), "-y")
+        self.assertIsNone(wire_side(term, [np.array([[2, 2, 2], [3, 3, 3]])]))
 
     def test_splitters(self):
         self.assertPasses("splitters")
@@ -5799,6 +6099,90 @@ class TestUnits(unittest.TestCase):
         b5 = np.array([[0.0, 8.0, 15.2], [19.0, 19.0, 30.4]])
         self.assertEqual(bend_failures("x", "a", a5, "b", b5, 11.4, 3.8, 14, 2, 4), [
             "zone/route/x: a and b share 0.00 mm across their turn, less than 4 wires' diameters WIRE_14AWG_OD (15.2)"])
+
+    def test_heavy_route_section(self):
+        # The old minus-to-converter: one box rising 21.1 mm between the −
+        # splitter (below) and the converter's input (above), 4 × 1 mm
+        # across its run, too thin for a 14 AWG wire of 3.8 (task 11.1's
+        # review). A 4 × 4 box passes this check only: the route's fix also
+        # needs its turns drawn as boxes of their own, so that bend_failures
+        # reads them (a route of one box has none).
+        lo_end = np.array([[31.0, -40.0, 33.0], [35.0, -39.0, 35.0]])
+        hi_end = np.array([[31.0, -40.0, 52.0], [35.0, -39.0, 54.1]])
+        thin = np.array([[31.0, -40.0, 33.0], [35.0, -39.0, 54.1]])
+        self.assertEqual(run_axis(thin, [lo_end, hi_end]), 2)
+        self.assertEqual(section_failures("minus-to-converter", "zone/route/minus-to-converter/1", thin, 2, 3.8, 14), [
+            "zone/route/minus-to-converter: zone/route/minus-to-converter/1 is 1.00 × 4.00 mm across its run along "
+            "z, too small for a wire of WIRE_14AWG_OD (3.8): it needs 3.8 × 3.8"])
+        wide = np.array([[31.0, -40.0, 33.0], [35.0, -36.0, 54.1]])
+        self.assertEqual(section_failures("m", "b", wide, 2, 3.8, 14), [])
+        # A stub between two terminals runs across its thin side: the old
+        # fuse-to-plus/1 (1 mm long in y between the fuse and the splitter).
+        stub = np.array([[-12.0, 16.7, 46.0], [-7.5, 17.7, 52.75]])
+        fuse_out = np.array([[-12.0, 15.0, 47.0], [-7.5, 16.9, 51.0]])
+        plus = np.array([[-12.0, 17.5, 47.0], [-7.5, 20.0, 51.0]])
+        self.assertEqual(run_axis(stub, [fuse_out, plus]), 1)
+        self.assertEqual(section_failures("f", "b", stub, 1, 4.5), [])
+        # In a route of several boxes each box runs along its longest axis;
+        # the converter's stacked pairs need 2 × 4 wires square to it.
+        self.assertEqual(run_axis(thin, []), 2)
+        pairs = np.array([[0.0, 0.0, 0.0], [20.0, 8.0, 15.2]])
+        self.assertEqual(section_failures("c", "b", pairs, 0, 3.8, 14, 2, 4), [])
+        self.assertEqual(len(section_failures("c", "b", np.array([[0.0, 0.0, 0.0], [20.0, 7.0, 15.2]]), 0, 3.8, 14,
+                                              2, 4)), 1)
+
+    def test_floor_screws(self):
+        # The rear-left floor screw at (-12.86, -19.06), its head seated at
+        # z 27 in the deck's counterbore: the old inlet clamp's bar over it
+        # (y up to -18.2 at z 35.7) meets its head and its screwdriver; the
+        # bar moved clear passes, and a part far above still blocks the
+        # screwdriver (it has no end), not the head.
+        # The seat: the counterbore's floor, which the rays down find first.
+        deck = trimesh.creation.box(bounds=[[-30.0, -30.0, 25.8], [0.0, 0.0, 27.0]])
+        bar = lambda y0: trimesh.creation.box(bounds=[[-17.0, y0, 35.7], [-4.52, y0 + 6.0, 37.7]]).triangles
+        pos = [(-12.86, -19.06)]
+        found = floor_screw_failures(deck, bar(-18.2), pos)
+        self.assertEqual(len(found), 2, found)
+        self.assertTrue(found[0].startswith("deck: the floor screw at (-12.86, -19.06): its screwdriver meets"), found)
+        self.assertTrue(found[1].startswith("deck: the floor screw at (-12.86, -19.06): its head meets"), found)
+        self.assertEqual(floor_screw_failures(deck, bar(-15.9), pos), [])
+        high = trimesh.creation.box(bounds=[[-14.0, -20.0, 80.0], [-12.0, -18.0, 82.0]]).triangles
+        found = floor_screw_failures(deck, high, pos)
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("its screwdriver meets", found[0])
+        # Exact, not sampled: an edge 1.97 mm from the axis enters the 4 mm
+        # screwdriver; at 2.03 mm it does not. A thin sliver between where
+        # rays would sample still counts.
+        edge = lambda d: trimesh.creation.box(bounds=[[-12.86 + d, -25.0, 60.0], [-5.0, -10.0, 62.0]]).triangles
+        self.assertEqual(len(floor_screw_failures(deck, edge(1.97), pos)), 1)
+        self.assertEqual(floor_screw_failures(deck, edge(2.03), pos), [])
+        sliver = trimesh.creation.box(bounds=[[-11.2, -19.11, 60.0], [-11.0, -19.01, 62.0]]).triangles
+        self.assertEqual(len(floor_screw_failures(deck, sliver, pos)), 1)
+        # Tangent counts as meeting; a box enclosing the head's whole column
+        # (no face in it) fails the head; a slanted face that reaches the
+        # axis only below the seat is clipped away; a broad face above the
+        # seat containing the axis, every edge farther than r, fails.
+        self.assertEqual(len(floor_screw_failures(deck, edge(2.0), pos)), 1)
+        around = trimesh.creation.box(bounds=[[-17.86, -24.06, 26.0], [-7.86, -14.06, 40.0]]).triangles
+        found = floor_screw_failures(deck, around, pos)
+        self.assertEqual(len(found), 2, found)   # its top face crosses the screwdriver
+        self.assertIn("its head meets", found[1])
+        # Centred on the axis, the ray up runs through the top face's
+        # diagonal, an edge two faces share: one crossing, not two.
+        self.assertTrue(inside_closed(around, (-12.86, -19.06, 27.01)))
+        # Two overlapping parts round the head's column, as separate solids:
+        # the head fails (their joined parity would be even).
+        other = trimesh.creation.box(bounds=[[-18.86, -25.06, 25.5], [-6.86, -13.06, 40.5]]).triangles
+        both = np.concatenate([around, other])
+        self.assertFalse(inside_closed(both, (-12.86, -19.06, 27.01)))
+        found = floor_screw_failures(deck, both, pos, solids=[around, other])
+        self.assertTrue(any("its head meets" in f for f in found), found)
+        x0, y0 = -12.86, -19.06
+        slant = np.array([[[x0, y0, 20.0], [x0 + 12.0, y0 - 1.0, 40.0], [x0 + 12.0, y0 + 1.0, 40.0]]])
+        self.assertEqual(tris_in_column(slant, x0, y0, 2.0, 27.01, 38.66), 0)
+        self.assertEqual(tris_in_column(slant, x0, y0, 2.0, 20.0, 38.66), 1)
+        broad = np.array([[[x0 - 10.0, y0 - 10.0, 30.0], [x0 + 10.0, y0 - 10.0, 30.0], [x0, y0 + 10.0, 30.0]]])
+        self.assertEqual(tris_in_column(broad, x0, y0, 2.0, 27.01, 38.66), 1)
 
     def test_usb_cable_zones_in_the_study(self):
         # With no printed parts but USB_CABLE_BEND_R named, each USB-C
