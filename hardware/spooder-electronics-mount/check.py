@@ -1724,18 +1724,20 @@ ROUTES = {
     "fuse-to-plus": Route(("fuse/out", PLUS), "+", heavy=True),
     "inlet-neg-to-minus": Route(("inlet/-", MINUS), "-", heavy=True),
     "plus-to-switch": Route((PLUS, "switch/in"), "+", heavy=True),
-    # The servo converter's own flying leads, read as 14 AWG (design.md,
-    # "Freedom to redesign": conservative until task 2.5 measures them).
-    "switch-to-converter": Route(("switch/out", "servo-converter/in+"), "+", heavy=True, gauge=14),
-    "minus-to-converter": Route((MINUS, "servo-converter/in-"), "-", heavy=True, gauge=14),
+    # The servo converter's own flying leads, fitted and ferruled by its
+    # maker, read as 16 AWG until task 2.5 measures them (design.md, "Group
+    # 11 stop settled").
+    "switch-to-converter": Route(("switch/out", "servo-converter/in+"), "+", heavy=True, gauge=16),
+    "minus-to-converter": Route((MINUS, "servo-converter/in-"), "-", heavy=True, gauge=16),
     # Its two twisted output pairs, one over the other, each pair's + and -
     # side by side in a bend's plane and each pair two wires deep across it
     # (design.md, "Layout rerun (task 3.3): built").
     # The two pairs join per polarity in a WAGO 221-413 each before EXT
     # (design.md, "The servo converter is now the JDHMBD 20A SBEC"), drawn
-    # inside the run's junction box.
+    # inside the run's junction box. Read as 16 AWG with the converter's
+    # other leads (design.md, "Group 11 stop settled").
     "converter-to-ext": Route(("servo-converter/out", "s2040/ext"), heavy=True,
-                              inline=("held/wago-221-413-minus", "held/wago-221-413-plus"), gauge=14, conductors=2,
+                              inline=("held/wago-221-413-minus", "held/wago-221-413-plus"), gauge=16, conductors=2,
                               across=4),
     "plus-to-buck": Route((PLUS, "buck/in+"), "+"),
     "buck-in-neg": Route(("buck/in-", "j6/1"), "-"),
@@ -1846,13 +1848,15 @@ def bend_failures(route: str, a_name: str, A: np.ndarray, b_name: str, B: np.nda
 
 def run_axis(box: np.ndarray, ends: list[np.ndarray]) -> int:
     """The axis a heavy wire runs along in `box`: for a route of one box,
-    the axis along which the terminals it ends at lie farthest apart (a
-    short stub between two terminals runs across its own thinnest side);
-    otherwise its longest axis, as `bend_failures` reads it."""
+    the axis along which the terminals it ends at stand apart, the widest
+    gap between their boxes (a short stub between two terminals runs
+    across its own thinnest side, whatever the terminals' offset across
+    it: the old fuse-to-plus/1 is 1 mm along y between terminals 2.45 mm
+    apart in z); otherwise its longest axis, as `bend_failures` reads it."""
     if len(ends) >= 2:
-        c = [e.mean(axis=0) for e in ends]
-        spread = [max(abs(a[i] - b[i]) for a in c for b in c) for i in range(3)]
-        return int(np.argmax(spread))
+        gap = [max(max(a[0][i] - b[1][i], b[0][i] - a[1][i]) for a in ends for b in ends if a is not b)
+               for i in range(3)]
+        return int(np.argmax(gap))
     return int(np.argmax(box[1] - box[0]))
 
 
@@ -1876,12 +1880,11 @@ def check_route_sections(design: Design) -> list[str]:
     """Each box of a heavy route is at least as large as its wires square
     to its run (`section_failures`, `run_axis`). Task 11.1's review found
     `minus-to-converter` 4 x 1 mm across its 21.1 mm rise for a 14 AWG
-    wire. Not yet in `run_checks`: the mount fails it until the servo
-    converter's input end and the - splitter are re-laid (design.md,
-    "Verification (task group 11)"). It reads only the boxes' sections: a
-    route of one box between terminals offset across its run has no turn
-    for `bend_failures` either, so the re-laid route draws its turns as
-    boxes."""
+    wire; the - splitter now stands level with the converter's input
+    (design.md, "Verification (task group 11, second run)"). It reads only
+    the boxes' sections: a route of one box between terminals offset
+    across its run has no turn for `bend_failures` either, so a route that
+    turns draws its turns as boxes."""
     routes, _ = route_boxes(design)
     terms = terminal_boxes(design)
     p = params_of(design)
@@ -1899,6 +1902,114 @@ def check_route_sections(design: Design) -> list[str]:
         for _, bname, box in boxes:
             failures += section_failures(r, bname, box, run_axis(box, ends), p[kod], spec.gauge, spec.conductors,
                                          spec.across)
+    return failures
+
+
+def offset_failures(route: str, name: str, box: np.ndarray, axis: int, ports: list[tuple[str, float, np.ndarray]],
+                    r: float, od: float, gauge: int = 12) -> list[str]:
+    """Inside one straight box a heavy wire may still step across its run
+    between two of its ports (where it enters from a box running the same
+    way, or a terminal it ends at): an S-bend of two arcs of centreline
+    radius R = r + od/2 that steps d across needs sqrt(d (4R - d)) along the
+    run (2R once d reaches 2R). Each port is (label, its place along the
+    run, the box (two corners) the wire's centre may lie in across it); d
+    is the least distance between two ports' boxes across the run.
+    `bend_failures` reads only turns between boxes running different ways,
+    so it never sees this step (task 11.1's review, second run)."""
+    R = r + od / 2
+    cross = [i for i in range(3) if i != axis]
+    failures = []
+    for i in range(len(ports)):
+        for j in range(i + 1, len(ports)):
+            (la, pa, A), (lb, pb, B) = ports[i], ports[j]
+            d = math.hypot(*[max(0.0, A[0][k] - B[1][k], B[0][k] - A[1][k]) for k in cross])
+            if d <= MESH_TOL:
+                continue
+            need = math.sqrt(d * (4 * R - d)) if d < 2 * R else 2 * R
+            run = abs(pa - pb)
+            if run < need - MESH_TOL:
+                failures.append(f"{ROUTE_PREFIX}{route}: in {name} the wire steps {d:.2f} mm across its run between "
+                                f"{la} and {lb} in {run:.2f} mm, less than the {need:.2f} mm a {gauge} AWG S-bend of "
+                                f"inner radius WIRE_{gauge}AWG_BEND_R ({r:g}) needs")
+    return failures
+
+
+def wire_region(box: np.ndarray, ax: int, od: float, conductors: int = 1, across: int = 1) -> np.ndarray:
+    """Where the centre of a heavy route's wires (one wire, or `conductors`
+    by `across` side by side) may lie across the run in `box`: the box's
+    section inset by half the bundle on each side, the bundle's larger side
+    against the box's larger side (as `section_failures` reads it). Along
+    the run the box's own extent. A side too small for the bundle collapses
+    to its middle."""
+    cross = [i for i in range(3) if i != ax]
+    need = sorted((od * conductors, od * across))
+    order = sorted(cross, key=lambda i: box[1][i] - box[0][i])
+    lo, hi = box[0].astype(float).copy(), box[1].astype(float).copy()
+    for i, n in zip(order, need):
+        lo[i], hi[i] = box[0][i] + n / 2, box[1][i] - n / 2
+        if lo[i] > hi[i]:
+            lo[i] = hi[i] = (box[0][i] + box[1][i]) / 2
+    return np.array([lo, hi])
+
+
+def check_route_offsets(design: Design) -> list[str]:
+    """Each heavy route's steps across its run where it runs straight
+    (`offset_failures`). Inside each box, its ports: a terminal it reaches
+    (anywhere in the terminal's section inside the box, at its centre along
+    the run: a terminal is the opening the wire enters) and a touching box
+    of the same route running the same way end to end (the wires' centre in
+    both boxes' `wire_region`s, at their shared face). Between two boxes
+    running the same way that overlap along the run, the wires pass from
+    one's region to the other's within the overlap (task 11.1's review,
+    second run, round 2)."""
+    routes, _ = route_boxes(design)
+    terms = terminal_boxes(design)
+    p = params_of(design)
+    failures = []
+    for r, boxes in sorted(routes.items()):
+        spec = ROUTES.get(r)
+        if spec is None or not spec.heavy:
+            continue
+        kr, kod = f"WIRE_{spec.gauge}AWG_BEND_R", f"WIRE_{spec.gauge}AWG_OD"
+        if kr not in p or kod not in p:
+            continue   # check_routes and check_route_sections name the missing parameter
+        od, n, k = p[kod], spec.conductors, spec.across
+
+        def axis_of(box):
+            if len(boxes) == 1:
+                return run_axis(box, [tb for tb in terms.values() if bounds_overlap(box, tb)])
+            return int(np.argmax(box[1] - box[0]))
+
+        for i, (_, bname, box) in enumerate(boxes):
+            ax = axis_of(box)
+            region = wire_region(box, ax, od, n, k)
+            ports = []
+            for t, tb in sorted(terms.items()):
+                if bounds_overlap(box, tb):
+                    sec = np.array([np.maximum(box[0], tb[0]), np.minimum(box[1], tb[1])])
+                    ports.append((f"terminal/{t}", float(tb.mean(axis=0)[ax]), sec))
+            for j, (_, oname, other) in enumerate(boxes):
+                if j == i or not bounds_touch(box, other) or axis_of(other) != ax:
+                    continue   # apart, or a turn: bend_failures reads it
+                lo, hi = np.maximum(box[0], other[0]), np.minimum(box[1], other[1])
+                theirs = wire_region(other, ax, od, n, k)
+                if hi[ax] - lo[ax] > MESH_TOL:
+                    # Overlapping along the run: from one region to the other
+                    # within the overlap (each pair once).
+                    if j > i:
+                        failures += offset_failures(r, f"{bname} and {oname}", box, ax, [
+                            (bname, float(lo[ax]), region), (oname, float(hi[ax]), theirs)], p[kr], od, spec.gauge)
+                    continue
+                sec = np.array([np.maximum(region[0], theirs[0]), np.minimum(region[1], theirs[1])])
+                bad = sec[0] > sec[1]
+                if bad.any() and j > i:
+                    # No common place at the face: a step with no run at all.
+                    failures += offset_failures(r, f"{bname} and {oname}", box, ax, [
+                        (bname, float(lo[ax]), region), (oname, float(lo[ax]), theirs)], p[kr], od, spec.gauge)
+                    sec[0][bad] = sec[1][bad] = (region[0][bad] + region[1][bad]) / 2
+                sec[:, ax] = lo[ax]
+                ports.append((oname, float(lo[ax]), sec))
+            failures += offset_failures(r, bname, box, ax, ports, p[kr], od, spec.gauge)
     return failures
 
 
@@ -4463,6 +4574,8 @@ def run_checks(design: Design, measurements: dict, readme: str, complete: bool =
     failures += check_power_panel(design)
     failures += check_clamp(design)
     failures += check_routes(design, complete)
+    failures += check_route_sections(design)
+    failures += check_route_offsets(design)
     failures += check_route_space(design)
     failures += check_splitters(design)
     failures += check_bezel(design)
@@ -6123,6 +6236,19 @@ class TestUnits(unittest.TestCase):
         plus = np.array([[-12.0, 17.5, 47.0], [-7.5, 20.0, 51.0]])
         self.assertEqual(run_axis(stub, [fuse_out, plus]), 1)
         self.assertEqual(section_failures("f", "b", stub, 1, 4.5), [])
+        # The mount's own terminals stand 2.45 mm apart in z but only 0.6 mm
+        # in y, apart only along y: the stub still runs along y (the
+        # centres' spread would read z).
+        fuse_out_real = np.array([[-11.5, 16.2, 46.5], [-8.0, 16.9, 49.8]])
+        plus_real = np.array([[-11.5, 17.5, 48.95], [-8.0, 18.2, 52.25]])
+        self.assertEqual(run_axis(stub, [fuse_out_real, plus_real]), 1)
+        # Two terminals touching face to face (the converter's input and
+        # the - splitter's upper row) give the stub its axis too.
+        conv_in = np.array([[31.5, -39.5, 50.6], [34.5, -38.5, 53.6]])
+        minus_up = np.array([[31.5, -40.5, 50.6], [34.5, -39.5, 53.6]])
+        level = np.array([[31.0, -40.0, 50.1], [35.0, -39.0, 54.1]])
+        self.assertEqual(run_axis(level, [conv_in, minus_up]), 1)
+        self.assertEqual(section_failures("m", "b", level, 1, 2.9, 16), [])
         # In a route of several boxes each box runs along its longest axis;
         # the converter's stacked pairs need 2 × 4 wires square to it.
         self.assertEqual(run_axis(thin, []), 2)
@@ -6130,6 +6256,55 @@ class TestUnits(unittest.TestCase):
         self.assertEqual(section_failures("c", "b", pairs, 0, 3.8, 14, 2, 4), [])
         self.assertEqual(len(section_failures("c", "b", np.array([[0.0, 0.0, 0.0], [20.0, 7.0, 15.2]]), 0, 3.8, 14,
                                               2, 4)), 1)
+
+    def test_heavy_route_offset(self):
+        # The inlet's negative into the - splitter's lower row: box 3 along
+        # y (z 38.7 to 44.7) then box 4 along y (z 38.7 to 49.8), the
+        # terminal at box 4's far end. As built (the terminal at z 44.6 to
+        # 47.5, a 2.15 mm step up from 42.45, od/2 under box 3's top) 19.5
+        # mm passes. A terminal at z 47 to 49.8 is a 4.55 mm step, which a
+        # 12 AWG S-bend (R 15.75) makes in 16.3 mm: 19.5 mm passes, 12.5
+        # does not, naming the route and the box.
+        p = {"WIRE_12AWG_BEND_R": {"value": 13.5}, "WIRE_12AWG_OD": {"value": 4.5}}
+        def design(length, z0=44.6, z1=47.5):
+            term = {"terminal/wago-221-420-minus/1": self.box((13, -40.5, z0), (19, -39.5, z1)),
+                    "terminal/inlet/-": self.box((13, 0, 39.5), (19, 1, 42.4))}
+            zone = {"zone/route/inlet-neg-to-minus/3": self.box((12, -40 + length, 38.7), (20.46, 0.5, 44.7)),
+                    "zone/route/inlet-neg-to-minus/4": self.box((12, -40, 38.7), (20.46, -40 + length, 49.8))}
+            return Design(Path("x"), [], p, [], {}, [], [], [], [], zone, term)
+
+        self.assertEqual(check_route_offsets(design(19.5)), [])
+        self.assertEqual(check_route_offsets(design(19.5, 47.0, 49.8)), [])
+        self.assertEqual(check_route_offsets(design(12.5, 47.0, 49.8)), [
+            "zone/route/inlet-neg-to-minus: in zone/route/inlet-neg-to-minus/4 the wire steps 4.55 mm across its run "
+            "between terminal/wago-221-420-minus/1 and zone/route/inlet-neg-to-minus/3 in 12.50 mm, less than the "
+            "16.31 mm a 12 AWG S-bend of inner radius WIRE_12AWG_BEND_R (13.5) needs"])
+        # Two collinear 4.5 mm boxes overlapping 5 mm along y, 4.5 mm apart
+        # across x: the wire steps 4.5 mm within the overlap, which needs
+        # 16.22 mm (the round-2 review's case).
+        zone = {"zone/route/fuse-to-plus/1": self.box((0, 0, 0), (4.5, 30, 4.5)),
+                "zone/route/fuse-to-plus/2": self.box((4.5, 25, 0), (9, 55, 4.5))}
+        found = check_route_offsets(Design(Path("x"), [], p, [], {}, [], [], [], [], zone, {}))
+        self.assertEqual(found, ["zone/route/fuse-to-plus: in zone/route/fuse-to-plus/1 and zone/route/fuse-to-plus/2 "
+                                 "the wire steps 4.50 mm across its run between zone/route/fuse-to-plus/1 and "
+                                 "zone/route/fuse-to-plus/2 in 5.00 mm, less than the 16.22 mm a 12 AWG S-bend of "
+                                 "inner radius WIRE_12AWG_BEND_R (13.5) needs"])
+        # The converter's output run carries 2 x 4 wires: two collinear boxes
+        # each 5.8 x 11.6 mm (at 16 AWG) and offset 1 mm across share no
+        # place for the bundle's centre, though single wires' centres would
+        # overlap; end to end they fail, with the step at the face.
+        p16 = {"WIRE_16AWG_BEND_R": {"value": 8.7}, "WIRE_16AWG_OD": {"value": 2.9}}
+        zone = {"zone/route/converter-to-ext/1": self.box((0, 0, 0), (5.8, 30, 11.6)),
+                "zone/route/converter-to-ext/2": self.box((1, 30, 0), (6.8, 60, 11.6))}
+        found = check_route_offsets(Design(Path("x"), [], p16, [], {}, [], [], [], [], zone, {}))
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("the wire steps 1.00 mm across its run", found[0])
+        zone["zone/route/converter-to-ext/2"] = self.box((0, 30, 0), (5.8, 60, 11.6))
+        self.assertEqual(check_route_offsets(Design(Path("x"), [], p16, [], {}, [], [], [], [], zone, {})), [])
+        # A step of 2R or more needs at least 2R along the run.
+        self.assertEqual(len(offset_failures("x", "b", np.zeros((2, 3)), 1, [
+            ("a", 0.0, np.array([[0, 0, 0], [1, 0, 1]], dtype=float)),
+            ("c", 20.0, np.array([[0, 20, 40], [1, 20, 41]], dtype=float))], 13.5, 4.5)), 1)
 
     def test_floor_screws(self):
         # The rear-left floor screw at (-12.86, -19.06), its head seated at
@@ -6216,15 +6391,17 @@ class TestUnits(unittest.TestCase):
         self.assertEqual(check_access(Design(Path("x"), [], no_bend, [], held, [], [], [], [], {})), [])
 
     def test_converter_leads_read_their_gauge(self):
-        # The servo converter's runs read the 14 AWG parameters, not the 12.
+        # The servo converter's runs read its own leads' gauge (16 AWG), not
+        # the 12's.
         zone = {"zone/route/converter-to-ext/1": self.box((0, 0, 0), (11, 30, 8)),
                 "zone/route/converter-to-ext/2": self.box((0, 19, 0), (40, 30, 8))}
         d = Design(Path("x"), [], {"WIRE_12AWG_BEND_R": {"value": 13.5}, "WIRE_12AWG_OD": {"value": 4.5}}, [], {},
                    [], [], [], [], zone, {})
-        self.assertIn("zone/route/converter-to-ext: the design has no WIRE_14AWG_BEND_R or WIRE_14AWG_OD for its "
+        self.assertIn("zone/route/converter-to-ext: the design has no WIRE_16AWG_BEND_R or WIRE_16AWG_OD for its "
                       "bends", check_routes(d))
-        self.assertEqual(ROUTES["switch-to-converter"].gauge, 14)
-        self.assertEqual(ROUTES["minus-to-converter"].gauge, 14)
+        self.assertEqual(ROUTES["switch-to-converter"].gauge, 16)
+        self.assertEqual(ROUTES["minus-to-converter"].gauge, 16)
+        self.assertEqual(ROUTES["converter-to-ext"].gauge, 16)
         self.assertEqual(ROUTES["inlet-pos-to-fuse"].gauge, 12)
 
     def test_cover_budget_holds_routes(self):

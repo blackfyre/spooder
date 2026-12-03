@@ -565,14 +565,25 @@
   "cmd": "add_feature",
   "def": {
    "type": "box",
-   "plane": "F26",
+   "plane": {
+    "normal": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "origin": [
+     0.0,
+     0.0,
+     47.5
+    ]
+   },
    "corner": [
     33.0,
     10.0
    ],
-   "length": 4.0,
+   "length": 4.5,
    "width": 29.0,
-   "height": 4.0,
+   "height": 4.5,
    "operation": "new_body"
   }
  },
@@ -625,14 +636,25 @@
   "cmd": "add_feature",
   "def": {
    "type": "box",
-   "plane": "F26",
+   "plane": {
+    "normal": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "origin": [
+     0.0,
+     0.0,
+     47.5
+    ]
+   },
    "corner": [
     43.0,
     10.0
    ],
-   "length": 4.0,
+   "length": 4.5,
    "width": 29.0,
-   "height": 4.0,
+   "height": 4.5,
    "operation": "new_body"
   }
  },

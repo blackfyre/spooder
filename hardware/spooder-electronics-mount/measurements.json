@@ -508,14 +508,14 @@
     "unit": "mm",
     "status": "nominal",
     "source": "a rule of thumb: 3 × the outer diameter of silicone 12 AWG (about 4.5); confirmed when the switch's pigtail is measured (design.md, \"Power panel\")",
-    "read_by": "mount.json: zone/xt60-plug; check.py: check_plug and the heavy routes' bend radius (check_routes)"
+    "read_by": "mount.json: zone/xt60-plug; check.py: check_plug and the heavy routes' bend radius and steps (check_routes, check_route_offsets)"
   },
   "WIRE_12AWG_OD": {
     "value": 4.5,
     "unit": "mm",
     "status": "nominal",
     "source": "silicone 12 AWG's outer diameter, about 4.5 (design.md, \"Power panel\"); confirmed when the switch's pigtail is measured",
-    "read_by": "mount.json: zone/xt60-plug (the bend's outer side); check.py: check_plug"
+    "read_by": "mount.json: zone/xt60-plug (the bend's outer side); check.py: check_plug and the heavy routes' bends, sections and steps (check_routes, check_route_sections, check_route_offsets)"
   },
   "BEZEL_DEPTH": {
     "value": 4.0,
@@ -781,14 +781,28 @@
     "unit": "mm",
     "status": "nominal",
     "source": "design.md, \"Freedom to redesign (user, 2026-12-01)\": silicone 14 AWG's outer diameter, the conservative reading of the servo converter's leads (16–18 AWG from the photos); measured in task 2.5",
-    "read_by": "check.py: the servo converter's leads' bends (check_routes)"
+    "read_by": "reference-only: the converter's leads' conservative reading before task 11.1's second run, which reads them at 16 AWG (`WIRE_16AWG_*`); kept for task 2.5 to compare"
   },
   "WIRE_14AWG_BEND_R": {
     "value": 11.4,
     "unit": "mm",
     "status": "nominal",
     "source": "3 × `WIRE_14AWG_OD`, the rule of thumb of `WIRE_12AWG_BEND_R` (design.md, \"Freedom to redesign (user, 2026-12-01)\")",
-    "read_by": "check.py: the servo converter's leads' bends (check_routes)"
+    "read_by": "reference-only: the converter's leads' conservative reading before task 11.1's second run, which reads them at 16 AWG (`WIRE_16AWG_*`); kept for task 2.5 to compare"
+  },
+  "WIRE_16AWG_OD": {
+    "value": 2.9,
+    "unit": "mm",
+    "status": "nominal",
+    "source": "design.md, \"Group 11 stop settled\": silicone 16 AWG's outer diameter, the servo converter's own fitted leads (its input pair and its two output pairs) read at their photos' gauge; measured in task 2.5",
+    "read_by": "check.py: the servo converter's leads' bends, sections and steps (check_routes, check_route_sections, check_route_offsets)"
+  },
+  "WIRE_16AWG_BEND_R": {
+    "value": 8.7,
+    "unit": "mm",
+    "status": "nominal",
+    "source": "3 × `WIRE_16AWG_OD`, the rule of thumb of `WIRE_12AWG_BEND_R` (design.md, \"Group 11 stop settled\")",
+    "read_by": "check.py: the servo converter's leads' bends and steps (check_routes, check_route_offsets)"
   },
   "USB_CABLE_BEND_R": {
     "value": 20.0,
