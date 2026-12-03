@@ -6,12 +6,12 @@
         [
           28.5,
           -30.0,
-          59.549999
+          76.650002
         ],
         [
           51.5,
           24.0,
-          77.550003
+          94.650002
         ]
       ],
       "name": "buck"
@@ -111,12 +111,12 @@
         [
           29.5,
           -39.0,
-          28.85
+          45.950001
         ],
         [
           51.0,
           34.0,
-          56.849998
+          73.949997
         ]
       ],
       "name": "servo-converter"
@@ -186,12 +186,12 @@
         [
           -49.0,
           -51.0,
-          66.0
+          83.099998
         ],
         [
           12.0,
           41.439999,
-          77.5
+          94.599998
         ]
       ],
       "name": "ws35-board"
@@ -574,6 +574,64 @@
       ],
       "print": "print/power-panel.3mf",
       "step": "step/power-panel.step"
+    },
+    {
+      "colour": "black",
+      "inlays": [],
+      "name": "servo-retainer-left",
+      "placements": [
+        [
+          [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            1.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            1.0,
+            0.0
+          ]
+        ]
+      ],
+      "print": "print/servo-retainer-left.stl",
+      "step": "step/servo-retainer-left.step"
+    },
+    {
+      "colour": "black",
+      "inlays": [],
+      "name": "servo-retainer-right",
+      "placements": [
+        [
+          [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            1.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            1.0,
+            0.0
+          ]
+        ]
+      ],
+      "print": "print/servo-retainer-right.stl",
+      "step": "step/servo-retainer-right.step"
     },
     {
       "colour": "black",

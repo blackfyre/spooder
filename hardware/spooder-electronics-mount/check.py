@@ -4295,10 +4295,10 @@ def run_checks(design: Design, measurements: dict, readme: str, complete: bool =
     failures += check_sleeves(design, complete)
     # Both openings and their routes are required on the mount (task 5.4).
     failures += check_servo_entry(design, complete=complete)
-    # Task 5.5: runs once the design declares a slot; required on the mount
-    # (complete) once both entries are laid in (design.md, "Servo lead entry:
-    # lay-in slots, task 5.5: stopped").
-    failures += check_servo_slots(design)
+    # Task 5.5: both entries are laid in, so both slots and their retainers
+    # are required on the mount (complete); a test design is checked once it
+    # declares a slot.
+    failures += check_servo_slots(design, complete)
     failures += check_bridge_holder(design, complete)
     return failures
 
