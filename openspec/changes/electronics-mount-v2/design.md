@@ -939,3 +939,8 @@ Run unattended (baseline `6eafe2d`). Nothing was built: the re-lay as chosen ("n
 - **Relax the right side:** a threaded opening there, the left laid in.
 
 The left side needs no decision (the bridge holder's left-front column moves off (−56, 20), a slot along −x to the deck's edge, a retainer on an insert beside it), but on its own it would leave `check_servo_slots` failing on the right, so it waits for the right.
+
+#### Right-hand slots: a taller cover (user, 2026-12-03)
+
+The flat re-lay was searched exhaustively and has no solution inside the current cover. The user chose to stack the power side upwards: the servo converter stands on a raised printed bridge over the right-hand frame windows and their lay-in slots (the bridge's feet outside the slots, the leads laid in beneath it), the buck goes above the converter (or wherever the raised level allows), and the 221-413 junctions and routes follow. **The lid's height is not a constraint:** the cover, the bezel, the lid posts, the bumpers and the power panel's opening rise as much as needed. Record the cover's new height and the increase over the previous design in this section, and keep it as low as the stack allows. The air channel, vents and fan provision follow the converter. The left-side slot is built as the stopped run found it. Both slots get their retainers.
+
