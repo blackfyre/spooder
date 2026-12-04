@@ -1026,4 +1026,4 @@ The user decided to merge this change with the open findings of task group 11 re
 
 **Why they are accepted for now.** Every size behind these findings is nominal until the group 2 measurements (tasks 2.4a and 2.5: the splitters' entries and levers, the converter's leads and their gauge, the wires' outer diameters). The 3 × OD bend radius is a conservative rule for stranded silicone wire, so a U-turn a few millimetres tighter may still lie as drawn. The next steps are the test prints (task 11.2) and the fit check on the robot (task 11.3), which show how the real wires lie and whether the fan is needed; re-laying routes on nominal sizes before then would likely be redone.
 
-**Follow-up.** A later change fixes what the measured parts and the test prints show (task 11.4), including each item above that they confirm.
+**Follow-up.** A later change fixes what the measured parts, the test prints and the fit check show (task 11.4, after tasks 11.2 and 11.3), including each item above that they confirm.
