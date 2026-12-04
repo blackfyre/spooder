@@ -183,6 +183,14 @@ Every check runs on the bodies the design declares (`held/…`, `zone/…`, `ter
 - **Sensor provisions, frame clearance and servo lead entry:** the IMU's pad on printed bosses within 60 mm of the centre; each tie hole, slot and entry clear through the deck with at least 1.5 mm of free space above the frame top's model; each servo lead opening wholly over a side window, its rims chamfered, and each opening and route passing a servo plug and nine leads; each opening's lay-in slot running to the deck's edge at least a plug's thickness wide, its rims chamfered, nothing but its retainer, the cover and the bumpers in its space up to a plug's length above the deck, and its retainer closing it without entering the opening, its edges towards the leads chamfered.
 - **Export:** each distinct part once, re-read: STL and 3MF meshes against the built part, each STEP file by `compare-step` and its solids named and ordered (the part's first, then each inlay entry's), each copy's placement reproducing it in the design, and `layout.json` against its schema.
 
+## Known issues
+
+v2 was merged with these open findings recorded rather than fixed (the user's decision of 2026-12-04; details in the OpenSpec change's design.md, "Known issues at merge"). Every size behind them is nominal until the measurements of tasks 2.4a and 2.5, and the test prints and the fit check on the robot come first; a later change fixes what they show.
+- **`converter-to-ext` is drawn as one route**, although the converter's output pairs end in the two 221-413 junctions and each junction's lead runs on to EXT; the offset check cannot follow a wire through it until the route is redrawn.
+- **Two plan U-turns are tighter than the 3 × OD bend rule:** `inlet-neg-to-minus` (12 AWG) 26 mm between its turns against the 31.5 mm needed, and `switch-to-converter` 15.7 mm against 20.3 mm. The checks read each turn on its own and pass them.
+- **No lever envelope for the WAGO 221-420s:** nothing yet reserves their open levers or a finger's way to them (after task 2.4a).
+- **The optional fan's rear screw heads** reach r 79.1, past the legs' keep-clear radius of 78.8. The fan is fitted only if the converter runs too hot.
+
 ## Output
 
 In the frame top's coordinates, each distinct part once (the four bumpers and the four spacers are one file each):

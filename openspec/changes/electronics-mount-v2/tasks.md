@@ -169,3 +169,4 @@
   - the bridge's 5 V feed is disconnected at its inline connector with the cover off, no tools and no reaching under the board, a computer flashes the bridge over USB-C, and the feed is reconnected;
   - upside down, the robot rests on its bumpers with the screen, the BOOT plunger and the rocker clear, and a flat plate pressed on the panel does not switch the rocker;
   - after a 10-minute walk at full speed with the cover on at 20–25 °C, the servo converter's heatsink reads at most 70 °C (the provision's fan fitted if it reads more without).
+- [ ] 11.4 (follow-up) Resolve the known issues at merge (design.md, "Known issues at merge (user decision, 2026-12-04)") after the group 2 measurements and the test prints.
