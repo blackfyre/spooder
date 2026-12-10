@@ -39,11 +39,11 @@ A **part** is a component that a group script creates (`create_component`), name
 
 Each group script must have its finish and its check script, and each of those its group script. Before MitCad runs anything, `discovery.py` scans every script and fails, naming the script and the step index, on:
 
-- a command in a group script that is not one `export-script` writes (`GROUP_COMMANDS`: parameters and their groups, units, components, `add_feature`, renames, timeline groups, visibility and suppression);
-- a command or feature type, in any letter case, at any depth and also after a `<namespace>.` prefix (`sketch.import_points`), that reads a file, inserts or links a design, pastes, converts a mesh or makes a base feature (`import_file`, `insert_component`, `mesh_convert`, every `import_*`, `mesh_*`, `insert_*`, `paste_*` and `link_*`, `paste`, `base`, `derived_part`);
-- a command that writes a file, or a file named, in a group or a check script;
-- a fixed reference: a sketch plane, feature placement or frame written as coordinates (`{"origin", "normal"}`, `{"point"}`, a `fixed` definition) rather than on the model's geometry, and a `frame_override` with an `origin` (frames take their origins from geometry);
-- a command in a finish script other than `create_appearance`, `create_material` and `set_body_material`;
+- a command in a group script that is not one `export-script` writes (`GROUP_COMMANDS`: parameters and their groups, units, components and `copy_occurrence`, `add_feature`, renames, timeline groups and `set_marker`, visibility and suppression).
+- a command or feature type, in any letter case, at any depth and also after a `<namespace>.` prefix (`sketch.import_points`), that reads a file, inserts or links a design, pastes, converts a mesh or makes a base feature (`import_file`, `insert_component`, `mesh_convert`, every `import_*`, `mesh_*`, `insert_*`, `paste_*` and `link_*`, `paste`, `base`, `derived_part`).
+- a command that writes a file, or a file named, in a group or a check script.
+- a fixed reference: a sketch plane, feature placement or frame written as coordinates (`{"origin", "normal"}`, `{"point"}`, a `fixed` definition) rather than on the model's geometry, and a `frame_override` with an `origin` (frames take their origins from geometry).
+- a command in a finish script other than `create_appearance`, `create_material` and `set_body_material`.
 - a JSON file that no group would build, so no script is passed over.
 
 So a part cannot be made from its mesh by mistake or habit: it is modelled from features (sketches, extrusions, holes, chamfers, fillets). Deliberately obfuscated scripts are left to review.
@@ -99,7 +99,7 @@ uv run --locked --quiet --script build.py          # build and check every group
 
 There is no separate check mode: the build publishes nothing, so every run is a check. At the start it clears its own folders under `build/cad/` and, in `build/cad/parts/`, the stamp and every design named after a reference STL (other files there stay). It writes nothing outside `build/` and no committed file, and it exits non-zero naming every failure. A run leaves `git status` clean.
 
-The build's Python has no third-party dependency; Python is pinned inline in `build.py` and locked in `build.py.lock` (`uv lock --script build.py` after a reviewed change).
+The build's Python has no third-party dependency. Python is pinned inline in `build.py` and locked in `build.py.lock` (`uv lock --script build.py` after a reviewed change).
 
 CI does not run `mise run cad-reference`, as it does not run `mise run cad`.
 
@@ -109,4 +109,4 @@ CI does not run `mise run cad-reference`, as it does not run `mise run cad`.
 
 ## Retired: the build123d models and the STL gates
 
-Until the change `mitcad-reference-parts`, each part was a build123d model, checked against its STL by gates (volume, two-way surface deviation, bounding box), exported as STEP and import-checked in FreeCAD and solidcraft. The port to MitCad compared each part once with its build123d model's STEP file (volume within 0.1 %, maximum deviation within 0.01 mm). The build123d models, the gates, the chord-error measurement and the import checks were then removed. They remain in the version history before that change, and at `v1.0.0`.
+Until the change `mitcad-reference-parts`, each part was a build123d model, checked against its STL by gates (volume, two-way surface deviation, bounding box), exported as STEP and import-checked in FreeCAD and solidcraft. The port to MitCad compared each part once with its build123d model's STEP file (volume within 0.1 %, maximum deviation within 0.01 mm). The build123d models, the gates, the chord-error measurement and the import checks were then removed. They remain in the version history before that change. The tag `v1.0.0` holds the frame, coxa, femur and feet models with the gates of that time, but not the tibia models or the later gate fix.

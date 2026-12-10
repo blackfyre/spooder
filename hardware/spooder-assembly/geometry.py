@@ -155,7 +155,7 @@ def neg(v: Vec) -> Vec:
 
 # --------------------------------------------------------------------------- the servo and its cradle
 
-# Servo Mount (hardware/parametric-reference-parts/aecert-hexapod-v1/parts/servo_mount.py):
+# Servo Mount (hardware/parametric-reference-parts/aecert-hexapod-v1/frame.json):
 # the ring's centre, its 15 mm walls from z 6 to 21, the ear pads' top at
 # z 26; the 28.5 mm screw pair runs along y through the centre.
 MOUNT_CENTRE = (219.605, 139.404)

@@ -65,7 +65,7 @@ During the port, each MitCad part is compared once with its build123d model's co
 - **Why this is consistent with dropping the STL checks:** it runs once per part, while the build123d model still exists, so that the port does not lose geometry the old model had. It reads the frozen STEP files, which stay committed for the assembly guide anyway, and nothing is kept as a gate.
 - **Why retire:** two parametric models of one part would drift, and a later edit would have to be made twice. The constants and their measurement comments move into the scripts' parameter comments, so nothing measured is lost.
 - **Alternative: keep build123d as the source and import its STEP into MitCad.** Rejected by the user's decision: imported bodies have no history, no parameters and no frames that follow the model.
-- **What stays recoverable:** the build123d models at the last commit before their deletion, and at `v1.0.0`.
+- **What stays recoverable:** the build123d models at the last commit before their deletion. `v1.0.0` holds the frame, coxa, femur and feet models, not the tibia models (added after it by `parametric-tibia-group`).
 
 ### Named mount frames
 
@@ -201,10 +201,10 @@ Made without the user while porting the groups:
 
 Made without the user while changing the build command and the documents:
 
-- **`cad-reference` resolves MitCad as its first step** (`{{config_root}}/tools/mitcad.sh > /dev/null`), so a missing or wrong AppImage stops the task before the tests; `build.py` still checks the pin itself, so a direct run of it is guarded too.
+- **`cad-reference` resolves MitCad as its first step** (`{{config_root}}/tools/mitcad.sh > /dev/null`), so a missing or wrong AppImage stops the task before the tests. `build.py` still checks the pin itself, so a direct run of it is guarded too.
 - **The parts tables' columns are Part, STL, Group script, Material**, the material by the accent set (`part_checks.expected_material`). `test_build.py`'s `Documentation` cases check that every part a group script declares has its row and a frame table, and that a parts table with another header (a STEP or exception column) fails.
-- **The folder README's grep checks.** "build123d" and "FreeCAD" appear only in the frozen-STEP section and the retirement section; "gates", "chord error" and "solidcraft" only in the retirement section. The Aecert source README's coxa note on the seats keeps its modelling choice without its solidcraft reason, which concerned the STEP export.
-- **The CHANGELOG entries of task groups 2 to 4 are brought up to date** (all five groups ported, every build123d file deleted, no failing frames left), since Unreleased describes the state that ships; the group 5 entry is added beside them.
+- **The folder README's grep checks.** "build123d" and "FreeCAD" appear only in the frozen-STEP section and the retirement section, and "gates", "chord error" and "solidcraft" only in the retirement section. The Aecert source README's coxa note on the seats keeps its modelling choice without its solidcraft reason, which concerned the STEP export.
+- **The CHANGELOG entries of task groups 2 to 4 are brought up to date** (all five groups ported, every build123d file deleted, no failing frames left), since Unreleased describes the state that ships. The group 5 entry is added beside them.
 - **The `spooder-printed-parts` skill's frame-top note** names its STEP file as frozen and no longer checked, as a removed check still described in a file that steers agents (`REVIEW.md`'s bug class).
 - **The main spec's Purpose line** is left for the archive, as task 5.3 says.
 

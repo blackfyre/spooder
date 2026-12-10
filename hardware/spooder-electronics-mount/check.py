@@ -3104,8 +3104,9 @@ def check_sensor_provisions(design: Design, complete: bool = False) -> list[str]
 # ----------------------------------------------------------------- ties, sleeves and the frame (task 5.3)
 
 # The frame top's model the deck stands on, in the mount's coordinates
-# (z 16 to 25.75, centred; the parametric part `frame_top.py` is checked
-# against it by `mise run cad-reference`). Source: v1's FRAME_STL.
+# (z 16 to 25.75, centred; the parametric Frame Top in
+# hardware/parametric-reference-parts/aecert-hexapod-v1/frame.json is
+# modelled from it). Source: v1's FRAME_STL.
 FRAME_TOP_STL = ROOT / "hardware" / "aecert-hexapod-v1" / "stl" / "Frame Top.stl"
 # A cable-tie hole or wire slot through the deck: zone/tie/<name>, a box
 # over the hole's footprint through the deck's thickness. Source: design.md,

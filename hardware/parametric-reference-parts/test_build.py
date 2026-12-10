@@ -1635,14 +1635,20 @@ class FrameComparison(unittest.TestCase):
 # --- 5.2 the source READMEs ---------------------------------------------------
 
 PARTS_TABLE_HEADER = "| Part | STL | Group script | Material |"
+# The parts the one-time porting acceptance found beyond its limits (volume
+# 0.1 %, maximum deviation 0.01 mm; design.md's "Porting record"), with the
+# amount the source README must state (spec "An exception is documented").
+PORTING_EXCEPTIONS = {SOURCE: {"Frame Bottom": "0.016 mm"}}
 
 
 def parts_table_failures(readme: str, source, repo: Path) -> list[str]:
-    """What the source README is missing for the parts its group scripts
-    declare (spec "Documentation of the parametric parts", "A part is
-    listed"): each part's row in a parts table (`PARTS_TABLE_HEADER`) with its
-    STL, its group script and its material, and a frame table with at least
-    one frame. A parts table with a STEP or an exception column fails too."""
+    """What is wrong with the source README's parts for the parts its group
+    scripts declare (spec "Documentation of the parametric parts", "A part is
+    listed"): each part's one row in a parts table (`PARTS_TABLE_HEADER`)
+    with its STL, its group script and its material, and a frame table with
+    at least one frame. A row for no declared part, a second row for a part,
+    and a parts table with other columns (a STEP or an exception column)
+    fail too."""
     failures = []
     rows: dict[str, list[str]] = {}
     in_table = False
@@ -1656,12 +1662,16 @@ def parts_table_failures(readme: str, source, repo: Path) -> list[str]:
             in_table = False
         elif in_table and not line.startswith("|---"):
             cells = [c.strip() for c in line.strip().strip("|").split("|")]
-            rows[cells[0]] = cells
+            if cells[0] in rows:
+                failures.append(f"{cells[0]}: more than one row in the parts tables")
+            rows.setdefault(cells[0], cells)
     frames, frame_failures = part_checks.parse_frame_table(readme, "README.md")
     failures += frame_failures
     framed = {part for part, _ in frames}
+    declared = set()
     for group in source.groups:
         for part in group.parts:
+            declared.add(part)
             want = [part, f"`{(source.reference / (part + '.stl')).relative_to(repo)}`", f"`{group.name}.json`",
                     part_checks.expected_material(part)]
             if part not in rows:
@@ -1670,22 +1680,44 @@ def parts_table_failures(readme: str, source, repo: Path) -> list[str]:
                 failures.append(f"{part}: row {rows[part]}, expected {want}")
             if part not in framed:
                 failures.append(f"{part}: no frame table")
+    failures += [f"{part}: a parts table row for a part no group script declares" for part in rows
+                 if part not in declared]
+    return failures
+
+
+def porting_exception_failures(readme: str, exceptions: dict[str, str]) -> list[str]:
+    """Each part beyond the porting acceptance's limits has its explanation in
+    the source README: a `- **<part> against its frozen STEP file:**` entry
+    stating the amount."""
+    failures = []
+    for part, amount in exceptions.items():
+        entry = next((ln for ln in readme.splitlines()
+                      if ln.startswith(f"- **{part} against its frozen STEP file:**")), None)
+        if entry is None:
+            failures.append(f"{part}: no explanation of its porting difference")
+        elif amount not in entry:
+            failures.append(f"{part}: the explanation does not state {amount}")
     return failures
 
 
 class Documentation(unittest.TestCase):
     """Each source README lists every part its group scripts declare, with its
-    STL, group script, material and frames."""
+    STL, group script, material and frames, and explains each porting
+    difference beyond the acceptance's limits."""
 
     def setUp(self):
-        sources, failures = discover(HERE, build.REPO)
+        self.sources, failures = discover(HERE, build.REPO)
         self.assertEqual(failures, [])
-        self.source = next(s for s in sources if s.name == SOURCE)
+        self.source = next(s for s in self.sources if s.name == SOURCE)
         self.readme = README.read_text()
 
-    def test_the_source_readme_lists_every_part_with_its_frames(self):
+    def test_every_source_readme_lists_every_part_with_its_frames(self):
         self.assertEqual(len(self.source.parts), 19)
-        self.assertEqual(parts_table_failures(self.readme, self.source, build.REPO), [])
+        for source in self.sources:
+            with self.subTest(source=source.name):
+                readme = (source.path / "README.md").read_text()
+                self.assertEqual(parts_table_failures(readme, source, build.REPO), [])
+                self.assertEqual(porting_exception_failures(readme, PORTING_EXCEPTIONS.get(source.name, {})), [])
 
     def test_a_missing_or_wrong_row_fails_naming_the_part(self):
         row = "| Hubcap | `hardware/aecert-hexapod-v1/stl/Hubcap.stl` | `frame.json` | PETG Orange |"
@@ -1700,6 +1732,17 @@ class Documentation(unittest.TestCase):
                                         self.source, build.REPO)
         self.assertTrue(failures and failures[0].startswith("Hubcap: row "), failures)
 
+    def test_an_extra_or_a_second_row_fails(self):
+        row = "| Hubcap | `hardware/aecert-hexapod-v1/stl/Hubcap.stl` | `frame.json` | PETG Orange |"
+        wrong = row.replace("PETG Orange", "PETG Black")
+        self.assertEqual(parts_table_failures(self.readme.replace(row, wrong + "\n" + row), self.source, build.REPO),
+                         ["Hubcap: more than one row in the parts tables",
+                          f"Hubcap: row {[c.strip() for c in wrong.strip('|').split('|')]}, expected "
+                          f"{[c.strip() for c in row.strip('|').split('|')]}"])
+        extra = "| Hubcap Spare | `hardware/aecert-hexapod-v1/stl/Hubcap Spare.stl` | `frame.json` | PETG Orange |"
+        self.assertEqual(parts_table_failures(self.readme.replace(row, row + "\n" + extra), self.source, build.REPO),
+                         ["Hubcap Spare: a parts table row for a part no group script declares"])
+
     def test_a_part_without_a_frame_table_fails(self):
         start = self.readme.index("### Hubcap\n")
         end = self.readme.index("### ", start + 4)
@@ -1711,6 +1754,15 @@ class Documentation(unittest.TestCase):
         self.assertTrue(any(f.startswith("parts table with columns") for f in
                             parts_table_failures(old, self.source, build.REPO)))
 
+    def test_a_porting_difference_without_its_explanation_fails(self):
+        entry = next(ln for ln in self.readme.splitlines()
+                     if ln.startswith("- **Frame Bottom against its frozen STEP file:**"))
+        exceptions = PORTING_EXCEPTIONS[SOURCE]
+        self.assertEqual(porting_exception_failures(self.readme.replace(entry + "\n", ""), exceptions),
+                         ["Frame Bottom: no explanation of its porting difference"])
+        self.assertEqual(porting_exception_failures(self.readme.replace(entry, entry.replace("0.016 mm", "0.02 mm")),
+                                                    exceptions),
+                         ["Frame Bottom: the explanation does not state 0.016 mm"])
 
 if __name__ == "__main__":
     unittest.main()
