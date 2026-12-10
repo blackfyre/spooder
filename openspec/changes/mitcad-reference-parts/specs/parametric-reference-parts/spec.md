@@ -63,7 +63,7 @@ The tolerances SHALL be stated in the documentation with their justification aga
 - **THEN** that part is checked against the exception's limit, the build prints the exception, and every other part keeps the global limits
 
 ### Requirement: STEP export written only after re-reading
-When every part passes, the build SHALL export each part's body from its MitCad design as STEP into a staging folder, re-read each file there as one solid whose volume and bounding box match the body MitCad reports, and only then replace the committed STEP folder as a whole, so that the folder never holds a mixture of old and new files; a run interrupted during the replacement SHALL leave the old files complete, and the next build SHALL restore them before anything else. STEP files of parts that no longer exist SHALL be removed. A STEP file SHALL keep its name (the STL's name with `.step`) and the STL's coordinates. An unchanged part SHALL write a file with unchanged geometry.
+When every part passes, the build SHALL export each part's body from its MitCad design as STEP into a staging folder, re-read each file there as one solid whose volume and bounding box match the body MitCad reports, and only then replace the committed STEP folder as a whole, so that the folder never holds a mixture of old and new files; a run interrupted during the replacement SHALL leave the old files complete, and the next build SHALL restore them before anything else. STEP files of parts that no longer exist SHALL be removed. A STEP file SHALL keep its name (the STL's name with `.step`) and the STL's coordinates. An unchanged part SHALL leave its committed file unchanged byte for byte: where MitCad's export of an unchanged body is not byte-identical, the build SHALL keep the committed file of each part whose staged solid matches it, volume within 0.001 % and maximum surface deviation within 0.001 mm.
 
 #### Scenario: Export succeeds
 - **WHEN** all gates pass and every staged STEP re-reads correctly
@@ -76,6 +76,10 @@ When every part passes, the build SHALL export each part's body from its MitCad 
 #### Scenario: Replacement fails
 - **WHEN** replacing the committed STEP folder with the staged one fails part way
 - **THEN** the committed STEP folder holds either all the old files or all the new ones, or is restored with all the old files by the next build
+
+#### Scenario: An unchanged part
+- **WHEN** the build is run twice with no change to any script
+- **THEN** the second run leaves every committed STEP file byte-identical, whether or not MitCad's two exports of a body are byte-identical
 
 ### Requirement: Import checks in build123d and solidcraft
 The build SHALL check that each committed STEP imports as one closed solid, with volume within the stated tolerance of the part's body in MitCad, in build123d (the reader the assembly guide uses) and in solidcraft-cli. Each import check SHALL report its result per part, with the tool's version. When solidcraft-cli is not installed, its check SHALL report `SKIPPED` with the reason, and the build's summary SHALL say which checks were skipped; it SHALL NOT report a pass. A failed import check SHALL fail the build. The tool versions last checked SHALL be recorded in the documentation.
@@ -224,11 +228,19 @@ The build SHALL use MitCad 0.77.0 from its release AppImage, identified by its S
 - **THEN** the build fails naming the group and the first difference
 
 ### Requirement: Named mount frames for mating
-Every part SHALL carry MitCad mount frames, each named after what mates there and placed on the part's parametric geometry (faces, edges, sketch points or construction geometry), so that a frame follows its part when a parameter changes. Each mate that places a part in the robot SHALL be expressible as a joint between two named frames, one on each mating part, with no offset or angle of its own (turned over where the two faces meet). Each part SHALL also be written as a MitCad design of its own that keeps its frames and its material, for the assembly to link. Until the assembly no longer uses `hardware/spooder-assembly/geometry.py`, each frame SHALL match the source frame of the mate that module defines for it, its origin within 10⁻⁶ mm and its axes within 10⁻⁹ in each component.
+Every part SHALL carry MitCad mount frames, each named after what mates there and placed on the part's parametric geometry (faces, edges, sketch points or construction geometry), so that a frame follows its part when a parameter changes. The frames SHALL include both sides of every mate the assembly makes with a reference part: the part being placed and the part, servo or mount it is placed on, Foot Right included. Each rigid mate SHALL be expressible as a joint between two named frames, one on each mating part, with no offset or angle of its own (turned over where the two faces meet). Each revolute mate (a leg joint) SHALL be a joint between two named frames whose z axes lie on the joint's axis; its zero angle and sign are the assembly's to choose. Each part SHALL also be written as a MitCad design of its own that keeps its frames and its material, for the assembly to link, and the frame and material checks SHALL pass on that design as on the group's. Until the assembly no longer uses `hardware/spooder-assembly/geometry.py`, each frame SHALL match, its origin within 10⁻⁶ mm and its axes within 10⁻⁹ in each component, the frame that module gives for it in the part's own coordinates: the source frame of its `frames(...)` mate for a part being placed, or the composition of that module's placements for a frame on the receiving side (such as Frame Top's `leg_N` and `coxa_cradle_N`). The source README's frame table SHALL name, for each frame, the `geometry.py` expression the check compares it with.
 
 #### Scenario: Frames on a part
 - **WHEN** a part's design is built
 - **THEN** it lists every frame the source README's frame table names for that part, and no frame of a part is placed on a fixed plane or point written as numbers
+
+#### Scenario: A receiving-side frame is wrong
+- **WHEN** a frame on the receiving side of a mate, such as Frame Top's `coxa_cradle_2`, has an axis turned the wrong way
+- **THEN** the build fails naming the part, the frame and the deviation from the composed `geometry.py` frame
+
+#### Scenario: A per-part design loses a frame or material
+- **WHEN** a part's own design in `build/cad/parts/` lacks a frame of its frame table, or its material
+- **THEN** the build fails naming the part and the missing frame or material
 
 #### Scenario: A frame follows its part
 - **WHEN** a parameter that moves a mating feature (such as the femur's axis-to-axis length) is changed on the built design
@@ -239,11 +251,15 @@ Every part SHALL carry MitCad mount frames, each named after what mates there an
 - **THEN** the build fails naming the part, the frame and the deviation
 
 ### Requirement: Materials of the parts
-Every part's body SHALL be made of one of two materials, PETG Black and PETG Orange, each with the density of solid PETG (1.27 g/cm³) and its filament colour, the orange being Spooder's accent `#e2551d`. The Servo Mount, the Femur Support, the Tibia Support, Foot Left, Foot Right and the Hubcap SHALL be PETG Orange; every other part SHALL be PETG Black. A part without one of the two materials SHALL fail the build.
+Every part's body SHALL be made of one of two materials, PETG Black and PETG Orange, each with the density of solid PETG (1.27 g/cm³) and its filament colour, the orange being Spooder's accent `#e2551d`. The Servo Mount, the Femur Support, the Tibia Support, Foot Left, Foot Right and the Hubcap SHALL be PETG Orange; every other part SHALL be PETG Black. A part without one of the two materials, or with a material whose density or colour differs from these, SHALL fail the build.
 
 #### Scenario: Material check
 - **WHEN** the build is run
-- **THEN** every part reports PETG Black or PETG Orange as its material, the accent parts PETG Orange
+- **THEN** every part reports PETG Black or PETG Orange as its material, the accent parts PETG Orange, each with density 1.27 g/cm³ and its colour
+
+#### Scenario: Wrong material properties
+- **WHEN** a material named PETG Orange has another density or a colour other than `#e2551d`
+- **THEN** the build fails naming the part and the property
 
 #### Scenario: Missing material
 - **WHEN** a part's body has no material, or another material

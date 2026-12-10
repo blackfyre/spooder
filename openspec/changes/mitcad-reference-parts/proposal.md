@@ -32,12 +32,12 @@ None.
 
 ## Impact
 
-- **New:** `hardware/parametric-reference-parts/aecert-hexapod-v1/` group scripts (`frame.json`, `coxa.json`, `femur.json`, `feet.json`, `tibia.json`) and their checks (`checks/<group>.json`); the regenerated `step/` files, now MitCad exports; the frame table in the source README.
+- **New:** `hardware/parametric-reference-parts/aecert-hexapod-v1/` group scripts (`frame.json`, `coxa.json`, `femur.json`, `feet.json`, `tibia.json`) and their checks (`checks/<group>.json`); `aecert-hexapod-v1/exceptions.json` (the gate exceptions, empty for now); the regenerated `step/` files, now MitCad exports; the frame table in the source README.
 - **Rewritten:** `build.py` (run MitCad, export, gate, publish), `discovery.py` (the script contract), `export.py`, `import_check.py` (build123d and solidcraft), `test_build.py`, both READMEs.
 - **Removed:** `aecert-hexapod-v1/parts/` (every build123d part file and helper), `test_coxa.py`, `test_femur.py`, `test_feet.py`, `freecad_import.py`, and on landing the tibia group's build123d files.
 - **Kept:** `gates.py` (with the absolute-deflection mesh), `chord_error.py`, the reference STLs, build123d and trimesh as the gates' reader and measurer.
-- **Changed:** `mise.toml` (`cad-reference` resolves MitCad first), `CLAUDE.md` (layout entry and the `cad-reference` gate), `.claude/skills/spooder-printed-parts` (where reference parts are modelled), `CHANGELOG.md`.
-- **Consumers:** the STEP file names and their coordinates are unchanged, so `tools/assembly-page/` keeps working; `mitcad-assembly` links the per-part designs this build writes to `build/cad/parts/`.
+- **Changed:** `mise.toml` (`cad-reference` resolves MitCad first), `CLAUDE.md` (layout entry and the `cad-reference` gate), `.claude/skills/spooder-printed-parts` (where reference parts are modelled), `REVIEW.md` (the `discovery.py` bug class), `CHANGELOG.md`; `docs/assembly/index.html` regenerated (outline coordinates move by at most 0.012 mm).
+- **Consumers:** the STEP file names and their coordinates are unchanged, so `tools/assembly-page/` keeps working (its page's outlines may move by the port's sub-0.01 mm differences); `mitcad-assembly` links the per-part designs this build writes to `build/cad/parts/`.
 - **Dependencies:** MitCad 0.77.0 (shared pin, from `electronics-mount-v2`); FreeCAD dropped from this folder.
 - **Sequencing:** after `parametric-tibia-group` and `electronics-mount-v2` (which adds `tools/mitcad.sh`); before `mitcad-assembly`.
 - **Risk: low.** Nothing runs on the robot. A wrong port shows as a failed gate against the STL or a failed check.
