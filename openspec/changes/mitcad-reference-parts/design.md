@@ -93,15 +93,17 @@ flowchart LR
     R --> D[build/cad/groups/*.mitcad]
     D -->|export-script --check| RT[round trip]
     D -->|run checks/*.json --open| C[parametric checks]
-    D -->|mount_frames via headless MCP| F[frame check vs geometry.py]
+    D -->|save_component_as_design| PD[build/cad/parts/*.mitcad]
+    D -->|mount_frames, materials via headless MCP| F[frame and material checks]
+    PD -->|mount_frames, materials via headless MCP| F
     D -->|export --bodies| ST[staging/*.step]
     ST -->|build123d re-read| G[gates vs STL]
+    F -->|all pass| P
     G -->|all pass| P[step/ replaced]
     P --> I[import checks: build123d, solidcraft]
-    D -->|save_component_as_design| PD[build/cad/parts/*.mitcad]
 ```
 
-`mise run cad-reference` runs `build.py --test` (the wrapper's unit tests, no MitCad), then `build.py`: resolve MitCad through `tools/mitcad.sh` and check the version, scan, run, round trip, checks, frames, export, gates, publish, import checks, per-part designs. `--check` stops before publishing.
+`mise run cad-reference` runs `build.py --test` (the wrapper's unit tests, no MitCad), then `build.py`: resolve MitCad through `tools/mitcad.sh` and check the version, scan, run, round trip, checks, per-part designs, frames and materials (on the group designs and the per-part designs), export, gates, publish, import checks. `--check` runs everything before the publish, the per-part designs and their checks included, and publishes nothing in `step/`.
 
 ### MitCad capabilities
 
@@ -137,9 +139,13 @@ Left to the spike (task 1.2): Foot Right by `derive`, `mirror` and `move` in the
 
 The plan review (the code-review skill, as Codex could not authenticate) found these gaps. The answers are assumptions made without the user, recorded here:
 
-- **The assembly guide changes with the port.** The oracle lets a part differ from its old STEP by up to 0.01 mm, and `tools/assembly-page/extract.py` rounds outline points to 0.001 mm, so `docs/assembly/index.html` cannot be required unchanged. Task 5.3 regenerates and commits it, and a comparison of the old and new page's numbers bounds each change at 0.012 mm (the oracle plus the page's rounding). `mitcad-assembly` task 6.2 then compares against the page this change commits.
+- **The assembly guide changes with the port.** The oracle lets a part differ from its old STEP by up to 0.01 mm, and `tools/assembly-page/extract.py` rounds outline points to 0.001 mm, so `docs/assembly/index.html` cannot be required unchanged. Task 5.3 regenerates and commits it, and a comparison of the old and new page bounds each change (see "The page check compares what the page can support" below). `mitcad-assembly` task 6.2 then compares against the page this change commits.
 - **README checks outlive the deleted tests.** `test_coxa.py` and `test_feet.py` check the source README (the coxa comparison's recorded column and disagreement marks, the author's-awareness line, each foot exception against `chord_error.measure` and its amount). A MitCad check script cannot read a README, so these checks move into `test_build.py`, taking the model's values from recorded answers of the built design.
-- **Unchanged STEP files.** If the spike finds MitCad's export not byte-repeatable, the publish keeps the committed file of a part whose staged solid matches it (volume within 0.001 %, maximum deviation within 0.001 mm by `compare-step`), so a second run leaves `git status` clean.
+- **Unchanged STEP files.** If the spike finds MitCad's export not byte-repeatable, the publish keeps the committed file of a part whose staged solid matches it (volume within 0.001 %, maximum deviation within 0.001 mm by `compare-step`) and whose STEP header names the same MitCad version as the originating system, so a second run leaves `git status` clean and the port's first run replaces every build123d export. The spike confirms what the header holds; if it names no version, the publish compares the header's originating system and the pin's version is checked by the build itself.
+- **The page check compares what the page can support.** MitCad and build123d split edges and place seams differently, so the page's outline points do not pair up between the two exports. The comparison is per part and per layer: the layer bounds (`s0`, `s1`) within the part's oracle deviation plus 0.002 mm, the layer area within 0.5 %, and the Hausdorff distance between the old and new outlines within the part's oracle deviation plus 0.1 mm (twice `extract.py`'s 0.05 mm simplification). The part's oracle deviation is 0.01 mm, or the larger difference its README row records under task 4.
+- **The frame table's completeness is checked against `geometry.py`.** The wrapper derives the required frames from `geometry.py`: the placing frame of every part its placement tree places, Frame Top's `leg_N` and `coxa_cradle_N` for each of its `PIVOTS`, and the receiving frames of `coxa_cradle_in_leg`, `hip_cradle_in_leg` and `knee_cradle_in_knee`. A required frame missing from the table or from the part fails the build. When `mitcad-assembly` deletes `geometry.py`, it must also remove this check, the frame check and the table's `geometry.py` column (its own task 6.3 does not yet say so; reported to that change).
+- **Exceptions in `exceptions.json`** keep `discovery.py`'s rules: a known gate (`gates.EXCEPTION_GATES`), exactly the keys `limit`, `feature` and `reason`, a positive limit, and a discovered part.
+- **PETG Black's colour** is MitCad's `filament_black` base colour unchanged; the material check compares it with the value MitCad reports for that appearance (recorded by the spike). Densities are compared in g/cm³ to 0.001.
 - **REVIEW.md.** Its bug class about `discovery.py` describes the Python source scan; task 5.3 rewrites it for the script contract (refused commands in any nesting or spelling, fixed references).
 
 ## Decisions with the user (2026-11-30)
