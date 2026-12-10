@@ -52,7 +52,7 @@ The STLs' own chord error (`build.py --chord-error`), far below the 0.15 mm abov
 
 ### Coxa link geometry against the record
 
-The coxa link geometry that `hardware/aecert-hexapod-v1/README.md` records, measured on the built solids (`test_coxa.py` finds each value from the solid's faces and checks it against this table to 0.01 mm). A difference above 0.05 mm is marked `disagrees`; none is.
+The coxa link geometry that `hardware/aecert-hexapod-v1/README.md` records, measured on the built design (`build.py` finds each value from the coxa parts' faces in the group design it has just built and checks it against this table to 0.01 mm, `comparisons.py`; `checks/coxa.json` measures the same values with MitCad's `measure` query). A difference above 0.05 mm is marked `disagrees`; none is.
 
 | Value | Part | Recorded (mm) | Model (mm) | Disagreement |
 |---|---|---|---|---|

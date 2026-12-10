@@ -1,6 +1,7 @@
 """Tests of the parametric reference parts' build: the script contract
-(discovery.py, task 2.1), the MitCad wrapper (build.py, task 2.2) and the
-frame and material checks (part_checks.py, tasks 3.1 and 3.2).
+(discovery.py, task 2.1), the MitCad wrapper (build.py, task 2.2), the
+frame and material checks (part_checks.py, tasks 3.1 and 3.2) and the
+README comparisons (comparisons.py, task 4.2).
 
     uv run --locked --quiet --script hardware/parametric-reference-parts/build.py --test
 
@@ -20,6 +21,13 @@ design with its root active and of its two per-part designs, recorded with
 MitCad 0.77.0; the materials trimmed to the design's own and the
 appearances to the three the check reads), and on answers made from
 `geometry.py` for Frame Top, which no group builds yet.
+
+The coxa comparison runs on recorded `faces` answers (`geometry: true`) of
+the four coxa parts in the coxa group design (`testdata/mcp-coxa-faces.json`,
+recorded with MitCad 0.77.0 from `aecert-hexapod-v1/coxa.json`, each face
+trimmed to the fields the comparison reads and its first name), against the
+committed source README and record, each mutated where a test needs a
+failure.
 """
 
 from __future__ import annotations
@@ -40,6 +48,7 @@ from pathlib import Path
 from unittest import mock
 
 import build
+import comparisons
 import part_checks
 from discovery import discover
 
@@ -1310,6 +1319,131 @@ class Paths(Temp):
             build.clear(paths, ["../../../outside"])
         self.assertTrue(self.root.is_dir())
 
+
+
+class CoxaComparison(unittest.TestCase):
+    """The coxa comparison (comparisons.py) on recorded answers."""
+
+    def setUp(self):
+        self.answers = recorded("mcp-coxa-faces.json")
+        self.readme = (HERE / SOURCE / "README.md").read_text()
+        self.record = (build.REPO / "hardware" / SOURCE / "README.md").read_text()
+
+    def measured(self, answers=None):
+        answers = answers or self.answers
+        return {p: comparisons.coxa_values(p, answers[p]["faces"]) for p in comparisons.COXA_PARTS}
+
+    def failures(self, readme=None, record=None, measured=None):
+        return comparisons.coxa_failures(readme if readme is not None else self.readme,
+                                         record if record is not None else self.record,
+                                         measured if measured is not None else self.measured(),
+                                         "README.md", "record README.md")
+
+    def faces(self, answers, part):
+        return answers[part]["faces"]["faces"]
+
+    def test_the_built_design_matches_the_table_the_record_and_the_licence_line(self):
+        measured = self.measured()
+        self.assertAlmostEqual(measured["Coxa Bearing Connector"]["Insert hole from the coxa axis"][0], 21.5, 9)
+        self.assertAlmostEqual(measured["Coxa Bearing Side"]["Side plate width"][0], 48.025, 9)
+        self.assertEqual(self.failures(), [])
+
+    def test_a_model_figure_off_the_built_design_fails(self):
+        row = "| Ring height | Coxa Horn Connector | 8.05 | 8.050 |  |"
+        self.assertIn(row, self.readme)
+        failures = self.failures(readme=self.readme.replace(row, row.replace("8.050", "8.070")))
+        self.assertTrue(any("Coxa Horn Connector: Ring height is 8.050 mm on the built design, 8.07 in the table"
+                            in f for f in failures), failures)
+
+    def test_a_face_moved_on_the_built_design_fails(self):
+        answers = copy.deepcopy(self.answers)
+        end = max((f for f in self.faces(answers, "Coxa Bearing Side")
+                   if f["surface"] == "plane" and f["normal"] == [1.0, 0.0, 0.0]), key=lambda f: f["origin"][0])
+        end["origin"][0] += 0.02
+        failures = self.failures(measured=self.measured(answers))
+        self.assertTrue(any("Coxa Bearing Side: Side plate length is 68.270 mm on the built design" in f
+                            for f in failures), failures)
+
+    def test_a_moved_insert_hole_fails(self):
+        answers = copy.deepcopy(self.answers)
+        for f in self.faces(answers, "Coxa Horn Connector"):
+            if f["surface"] == "cylinder" and abs(f["axis"][2]) < 1e-9 and f["origin"][0] == 118.0:
+                f["origin"][2] += 0.1
+        failures = self.failures(measured=self.measured(answers))
+        self.assertTrue(any("Coxa Horn Connector: Insert hole above the underside is 4.125 mm" in f
+                            for f in failures), failures)
+
+    def test_a_recorded_figure_other_than_the_record_fails(self):
+        row = "| Insert hole from the coxa axis | Coxa Bearing Connector | 21.5 | 21.500 |  |"
+        self.assertIn(row, self.readme)
+        failures = self.failures(readme=self.readme.replace(row, row.replace("| 21.5 |", "| 21.6 |")))
+        self.assertTrue(any("Coxa Bearing Connector: Insert hole from the coxa axis: recorded 21.6, the record "
+                            "says 21.5" in f for f in failures), failures)
+
+    def test_a_reworded_record_fails(self):
+        self.assertIn("8.05 mm ring", self.record)
+        failures = self.failures(record=self.record.replace("8.05 mm ring", "8.1 mm ring"))
+        self.assertTrue(any("no longer says '8.05 mm ring'" in f for f in failures), failures)
+
+    def test_the_disagreement_mark_follows_the_difference(self):
+        row = "| Side plate width | Coxa Horn Side | 48 | 48.025 |  |"
+        self.assertIn(row, self.readme)
+        marked = self.readme.replace(row, row[:-3] + " `disagrees` |")
+        failures = self.failures(readme=marked)
+        self.assertTrue(any("Coxa Horn Side: Side plate width is 48.025 against 48.0 recorded; the mark is "
+                            "'`disagrees`'" in f for f in failures), failures)
+        # A built value more than 0.05 mm off the record needs the mark too.
+        answers = copy.deepcopy(self.answers)
+        bottom = min((f for f in self.faces(answers, "Coxa Horn Side")
+                      if f["surface"] == "plane" and f["normal"] == [0.0, -1.0, 0.0]), key=lambda f: f["origin"][1])
+        bottom["origin"][1] -= 0.04
+        failures = self.failures(measured=self.measured(answers))
+        self.assertTrue(any("Coxa Horn Side: Side plate width is 48.065 mm on the built design against 48.0 "
+                            "recorded; the mark is ''" in f for f in failures), failures)
+
+    def test_a_missing_or_extra_row_fails(self):
+        row = "| Hole pair spacing | Coxa Bearing Side | 28.5 | 28.500 |  |\n"
+        self.assertIn(row, self.readme)
+        failures = self.failures(readme=self.readme.replace(row, ""))
+        self.assertIn("README.md: the coxa comparison has no row 'Hole pair spacing' for Coxa Bearing Side", failures)
+        extra = self.readme.replace(row, row + "| Ring height | Coxa Bearing Side | 8.05 | 8.050 |  |\n")
+        self.assertIn("README.md: the coxa comparison's row 'Ring height' for Coxa Bearing Side is not a compared "
+                      "value", self.failures(readme=extra))
+
+    def test_the_licence_line_states_the_authors_awareness(self):
+        line = next(ln for ln in self.readme.splitlines() if ln.startswith("- Licence: "))
+        failures = self.failures(readme=self.readme.replace(line, line.replace("informal", "formal-ish")))
+        self.assertTrue(any("the licence line does not say 'informal'" in f for f in failures), failures)
+
+    def test_a_side_plate_without_its_four_holes_cannot_be_measured(self):
+        answers = copy.deepcopy(self.answers)
+        faces = self.faces(answers, "Coxa Horn Side")
+        hole = next(f for f in faces if f["surface"] == "cylinder" and abs(f["radius"] - 1.6) < 1e-9)
+        faces.remove(hole)
+        with self.assertRaises(comparisons.Unmeasurable):
+            comparisons.coxa_values("Coxa Horn Side", answers["Coxa Horn Side"]["faces"])
+
+    def test_the_build_measures_the_coxa_parts_of_the_group_design(self):
+        comps = {f"C{i}": p for i, p in enumerate(comparisons.COXA_PARTS, 1)}
+        bodies = [{"uid": self.answers[p]["body"], "name": p, "component": c} for c, p in comps.items()]
+        answers = {json.dumps({"query": "bodies"}): bodies}
+        for p in comparisons.COXA_PARTS:
+            q = {"query": "faces", "body": self.answers[p]["body"], "geometry": True}
+            answers[json.dumps(q, sort_keys=True)] = self.answers[p]["faces"]
+        group = build.Group("coxa", SOURCE, HERE / SOURCE / "coxa.json", HERE / SOURCE / "finish" / "coxa.json",
+                            HERE / SOURCE / "checks" / "coxa.json", list(comparisons.COXA_PARTS))
+        paths = build.Paths(build.REPO)
+        self.assertEqual(build.comparison_failures(paths, group, FakeDocument(answers), comps), [])
+        # A part whose body is gone is named, and its rows are not measured.
+        answers[json.dumps({"query": "bodies"})] = [b for b in bodies if b["name"] != "Coxa Bearing Side"]
+        failures = build.comparison_failures(paths, group, FakeDocument(answers), comps)
+        self.assertIn("groups/coxa.mitcad: Coxa Bearing Side: no body named 'Coxa Bearing Side' to measure", failures)
+        self.assertIn("aecert-hexapod-v1/README.md: Coxa Bearing Side: Hole pair spacing: not measured on the built "
+                      "design", failures)
+        # A group without a coxa part is not compared.
+        other = build.Group("feet", SOURCE, HERE / SOURCE / "feet.json", HERE / SOURCE / "finish" / "feet.json",
+                            HERE / SOURCE / "checks" / "feet.json", ["Foot Left"])
+        self.assertEqual(build.comparison_failures(paths, other, FakeDocument({}), {}), [])
 
 if __name__ == "__main__":
     unittest.main()

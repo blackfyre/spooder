@@ -37,7 +37,9 @@
    the group design with the root component active (`build/cad/frames/`, so
    `mount_frames` lists every part's frames) and on each per-part design:
    each part's frames against the source README's frame table and its
-   `geometry.py` expressions, and each part's material.
+   `geometry.py` expressions, and each part's material; and on the group
+   design, the source README's comparisons (comparisons.py: the coxa
+   comparison), measured from the compared parts' faces.
 5. The frames `geometry.py` requires that no table or no built part has.
 6. Only when every check has passed, the source stamp
    `build/cad/parts/sources.json`: the SHA-256 of each committed group and
@@ -69,6 +71,7 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 sys.path.insert(0, str(HERE))
 
+import comparisons  # noqa: E402
 import part_checks  # noqa: E402
 from discovery import Group, Source, discover, find_sources, reference_folder, stl_names  # noqa: E402
 
@@ -652,8 +655,9 @@ def frame_and_material_failures(mitcad: Mitcad, paths: Paths, group: Group, info
     try:
         server = mitcad.mcp(paths.cad)
         occs, comps = part_maps(info, group.parts)
-        failures += design_failures(f"groups/{g}.mitcad", server.open(paths.frames_copy(g)), group.parts, ctx,
-                                    occs, comps)
+        doc = server.open(paths.frames_copy(g))
+        failures += design_failures(f"groups/{g}.mitcad", doc, group.parts, ctx, occs, comps)
+        failures += comparison_failures(paths, group, doc, comps)
         for part in part_designs:
             failures += design_failures(f"parts/{part}.mitcad", server.open(paths.part(part)), [part], ctx,
                                         single_part=part)
@@ -663,6 +667,36 @@ def frame_and_material_failures(mitcad: Mitcad, paths: Paths, group: Group, info
         if server is not None:
             server.close()
     return failures
+
+
+def comparison_failures(paths: Paths, group: Group, doc, comps: dict[str, str]) -> list[str]:
+    """The source README's comparisons of the group's parts (comparisons.py),
+    measured on the built group design `doc` (an open MCP document, or
+    recorded answers with the same `query`): for now the coxa comparison."""
+    parts = [p for p in group.parts if p in comparisons.COXA_PARTS]
+    if not parts:
+        return []
+    source = group.script.parent
+    readme = source / SOURCE_README
+    record = paths.repo / "hardware" / source.name / SOURCE_README
+    label, record_label = f"{source.name}/{SOURCE_README}", str(record.relative_to(paths.repo))
+    failures, measured = [], {}
+    bodies = part_checks.bodies_by_part(doc.query({"query": "bodies"}), comps)
+    for part in parts:
+        body = next((b for b in bodies.get(part, []) if b.get("name") == part), None)
+        if body is None:
+            failures.append(f"groups/{group.name}.mitcad: {part}: no body named {part!r} to measure")
+            continue
+        try:
+            measured[part] = comparisons.coxa_values(
+                part, doc.query({"query": "faces", "body": body.get("uid"), "geometry": True}))
+        except comparisons.Unmeasurable as e:
+            failures.append(f"groups/{group.name}.mitcad: {part}: the coxa comparison cannot be measured: {e}")
+    try:
+        texts = readme.read_text(), record.read_text()
+    except OSError as e:
+        return failures + [f"{group.name}: the coxa comparison: {e}"]
+    return failures + comparisons.coxa_failures(*texts, measured, label, record_label)
 
 
 def frame_context(sources: list[Source], names: set[str], geometry) -> tuple[FrameContext, list[str]]:
