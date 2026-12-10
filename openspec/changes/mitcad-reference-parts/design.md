@@ -242,7 +242,7 @@ Filled in by task group 4: one row per part, with the `compare-step` volume diff
 - **[The frozen STEP files lag a later edit]** → They are read only by the assembly guide, which `mitcad-assembly` moves to temporary exports before deleting them; the folder README says they are frozen.
 - **[Freeform features at dof 0]** The feet's serpentine flexure and any spline outline must be fully constrained. → The spike tries the hardest one first (Foot Left); a spline is constrained through its fit points, each dimensioned from named parameters.
 - **[Build run time]** The surface deviation gates, about twenty minutes, go; MitCad's runs, round trips and queries remain (the spike's feet design built in seconds).
-- **[Losing the build123d history]** → The constants move with their comments; the old files stay in history and at `v1.0.0`.
+- **[Losing the build123d history]** → The constants move with their comments; the old files stay in history (the frame, coxa, femur and feet models also at `v1.0.0`; the tibia models and the absolute-deflection gate fix only in history).
 - **[A precondition missing on `main`]** This change depends on `parametric-tibia-group`'s gate fix and tibia constants, and on `tools/mitcad.sh`. Both are on `main` now. → Task 1.1 confirms them before any work.
 - **[Young release]** 0.77.0 was published on 2026-11-29. The user waived the seven-day wait for this pin (2026-11-30). The checksum is verified against GitHub's published digest.
 

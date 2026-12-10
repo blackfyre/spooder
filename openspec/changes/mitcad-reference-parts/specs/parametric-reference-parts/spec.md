@@ -2,7 +2,7 @@
 
 ### Requirement: Gates against the reference STL
 **Reason**: User decision (2026-12-10): "Drop the STL checks". The MitCad models are trusted, and no part is compared with Aecert's STLs on any build. Porting safety comes from a one-time acceptance during the port: each MitCad part is compared with its build123d model's committed STEP file (volume within 0.1 %, maximum deviation within 0.01 mm), recorded in the change's design and tasks, not a lasting gate.
-**Migration**: `gates.py`, `chord_error.py`, the gate exceptions and their tests are deleted. The tolerances, their justification and the chord-error table stay in version history and at `v1.0.0`. The reference STLs stay unchanged as the print files and as the names the build discovers parts by.
+**Migration**: `gates.py`, `chord_error.py`, the gate exceptions and their tests are deleted. The tolerances, their justification and the chord-error table stay in version history (at `v1.0.0` as they stood before the tibia group and its gate fix). The reference STLs stay unchanged as the print files and as the names the build discovers parts by.
 
 ### Requirement: STEP export written only after re-reading
 **Reason**: User decision (2026-12-10): "If there's a MitCad source file, I don't care about the individual STEP files" and "no STEP export required from MitCad". The MitCad scripts are the only committed source of the parts, and the build commits no exported geometry.

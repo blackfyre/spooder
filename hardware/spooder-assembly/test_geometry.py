@@ -35,7 +35,7 @@ class CoxaLink(unittest.TestCase):
     def test_connector_insert_holes_lie_on_the_side_plates_ears(self):
         parts = g.coxa_link_in_leg()
         # The insert hole: 21.5 mm along the tongue from the axis, at the
-        # ring's mid-height (_coxa.py), in each connector's STL.
+        # ring's mid-height (coxa.json), in each connector's STL.
         (hx, hy), hz = g.HORN_CONNECTOR
         horn_insert = g.apply(parts["Coxa Horn Connector"], (hx + 21.5, hy, hz + g.RING_HEIGHT / 2))
         (bx, by), bz = g.BEARING_CONNECTOR

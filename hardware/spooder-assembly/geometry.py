@@ -210,12 +210,12 @@ EXPECTED_OVERLAPS = {
     ("MG996R", "Frame Top"): 100.0,
 }
 
-# Bearing Axle Mount (bearing_axle_mount.py): the axle, its 9.4 mm base
+# Bearing Axle Mount (frame.json): the axle, its 9.4 mm base
 # from z 0, the key's top at 19.1.
 BAM_AXLE = (362.366, 134.888)
 BAM_KEY_TOP = 19.1
 
-# Hubcap (hubcap.py): its centre, the underside at z 45.225, the square
+# Hubcap (frame.json): its centre, the underside at z 45.225, the square
 # pocket in it.
 HUBCAP_CENTRE = (159.037, 194.727)
 HUBCAP_BASE_Z = 45.225
@@ -283,9 +283,9 @@ def coxa_cradle_in_leg() -> Mat:
 # middle: hardware/aecert-hexapod-v1/README.md), at the pivots' height, 9.9 mm
 # below the middle of the side plates' hole pair.
 HIP_X = 47.0
-COXA_PLATE = 8.3  # _coxa.THICKNESS
+COXA_PLATE = 8.3  # coxa.json's THICKNESS
 COXA_PLATE_MIDDLES = {"Coxa Horn Side": (510.685, 131.269), "Coxa Bearing Side": (509.947, 180.627)}
-# The connectors (coxa_horn_connector.py, coxa_bearing_connector.py): the
+# The connectors (coxa.json): the
 # axis, the ring's underside, its height 8.05 with the insert hole at
 # mid-height under the plates' ears, 9.9 + 30.10 = 40.0 mm above and
 # 30.10 - 9.9 = 20.2 mm below the pivots.
@@ -331,7 +331,7 @@ def hip_cradle_in_leg() -> Mat:
 
 # --------------------------------------------------------------------------- the femur
 
-# Femur Horn Side and Femur Bearing Side (_femur.py, femur_*_side.py): each
+# Femur Horn Side and Femur Bearing Side (femur.json): each
 # 8.35 mm thick, its first bore's axis, the second AXIS_TO_AXIS (110) along
 # +x; a horn recess from z 2.1 (horn side) or a bearing pocket from z 1.35
 # (bearing side) open at the upper face, which faces the servos; the recess
@@ -344,7 +344,7 @@ HORN_FLOOR_Z = 2.1
 BEARING_FLOOR_Z = 1.35
 RECESS_FLOOR_Z = {"Femur Horn Side": 5.3, "Femur Bearing Side": 5.35}
 MIDDLE_HOLE_OFFSET = 63.5
-# Femur Support (femur_support.py): along y from 51.765, 56.7 mm long; its
+# Femur Support (femur.json): along y from 51.765, 56.7 mm long; its
 # section's centre (x 278.446, mid-height of z -0.675 to 6.096), 33.2 mm
 # across in x and 6.77 mm in z.
 SUPPORT_START_Y = 51.765
@@ -481,7 +481,7 @@ def support_in_knee() -> Mat:
                   (b1[0], b1[1], -SUPPORT_HEIGHT / 2), sub(b2, b1), Z)
 
 
-# The foot. Foot Left (_feet.py): the boss's top at z 7.45 against Tibia
+# The foot. Foot Left (feet.json): the boss's top at z 7.45 against Tibia
 # Right's inner face, its post (r 2) in the plate's post hole and its screw
 # hole on the plate's insert; Foot Right is its mirror image, against Tibia
 # Left. The post fixes the hand: this way round the block lies towards the
@@ -492,7 +492,7 @@ FOOT_HOLE = (110.064, 97.811)
 FOOT_POST = (116.041, 97.811)
 FOOT_BOSS_TOP = 7.45
 # Foot Right's STL is Foot Left's reflected across x = MIRROR_X and moved by
-# RIGHT_OFFSET_Y (foot_right.py).
+# RIGHT_OFFSET_Y (feet.json).
 FOOT_MIRROR_X = 124.4452
 FOOT_RIGHT_OFFSET_Y = -1.0691
 # The shaft lies in the halves' tented channel (along y, its axis at x
@@ -500,13 +500,13 @@ FOOT_RIGHT_OFFSET_Y = -1.0691
 # (centred at y 59.893); its long end runs out past the boss to the tip.
 CHANNEL_X = 114.552
 POCKET_Y = 59.893
-# Foot Shaft (foot_shaft.py): along x, its axis at y 328.699, z 11.788; the
+# Foot Shaft (feet.json): along x, its axis at y 328.699, z 11.788; the
 # collar from x 961.484 to 965.484, standing up (+z) from the shaft; the
 # tongue's end at x 1018.402.
 SHAFT_AXIS = (328.699, 11.788)
 COLLAR_MID_X = (961.484 + 965.484) / 2
 TONGUE_END_X = 1018.402
-# Foot Tip (foot_tip.py): upright, on (564.063, 128.0); the socket's roof at
+# Foot Tip (feet.json): upright, on (564.063, 128.0); the socket's roof at
 # z -47.036, on the tongue's end; the top at -42.685; the socket 4.4 mm in
 # x (the tongue's 4 mm height) by 6.6 in y (its 5 mm width).
 TIP_CENTRE = (564.063, 128.0)
