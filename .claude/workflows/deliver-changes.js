@@ -21,12 +21,12 @@ const PUSH = input.push !== false
 const items = (input.items || []).map(it => (typeof it === 'string' ? { brief: it } : it))
 if (!items.length) {
   return {
-    usage: 'args: {items: ["<brief>" | {brief: "<brief>", name?: "<change-name>"} | {change: "<existing OpenSpec change>"} | {merge: "<name>", approve: "<commit>"}], push?: true}',
+    usage: 'args: {items: ["<brief>" | {brief: "<brief>", name?: "<change-name>"} | {change: "<existing OpenSpec change>"} | {merge: "<name>", approve: "<commit>"} | {resume: "<change with an existing worktree>", base: "<commit the branch started from>"}], push?: true}',
     note: 'Each change is delivered in .claude/worktrees/<name> on deliver/<name>; merges to main run one at a time. A high-risk change (tools/risk-tier.sh) stops before its merge until you approve its commit with a {merge, approve} item.',
   }
 }
 for (const it of items) {
-  if (!it.brief && !it.change && !it.merge) throw new Error('every item needs a brief, a change or a merge: ' + JSON.stringify(it))
+  if (!it.brief && !it.change && !it.merge && !it.resume) throw new Error('every item needs a brief, a change or a merge: ' + JSON.stringify(it))
   if (it.merge && !it.approve) throw new Error('a merge item needs the approved commit: ' + JSON.stringify(it))
 }
 
@@ -171,6 +171,10 @@ const stop = ctx => !ctx || ctx.status !== 'ok' || ctx.mergeOnly
 // --- Stages -------------------------------------------------------------------
 
 const prepare = (item, _orig, i) => {
+  if (item.resume) {
+    // Continue an existing change in its existing delivery worktree; its proposal was already reviewed.
+    return Promise.resolve({ status: 'ok', name: item.resume, worktree: `${ROOT}/.claude/worktrees/${item.resume}`, base: item.base, resumed: true, item: { change: item.resume } })
+  }
   if (item.merge) {
     // A high-risk change approved by its commit: only the merge stage runs.
     return Promise.resolve({ status: 'ok', name: item.merge, worktree: `${ROOT}/.claude/worktrees/${item.merge}`, mergeOnly: true, item })
@@ -208,6 +212,7 @@ Then report: the change name; the areas of Spooder it touches, from ${AREAS.join
 
 const reviewProposal = ctx => {
   if (stop(ctx)) return ctx
+  if (ctx.resumed) return ctx
   const { name, worktree, change } = ctx
   return agent(
     `${AUTHORITY(name, worktree)}
