@@ -52,7 +52,7 @@ The STLs' own chord error (`build.py --chord-error`), far below the 0.15 mm abov
 
 ### Coxa link geometry against the record
 
-The coxa link geometry that `hardware/aecert-hexapod-v1/README.md` records, measured on the built design (`build.py` finds each value from the coxa parts' faces in the group design it has just built and checks it against this table to 0.01 mm, `comparisons.py`). `checks/coxa.json` measures related figures with MitCad's `measure` query: the ring's height, the insert hole's distances from the coxa axis and the underside, the hole pair's spacing, the ears' spacing (60.2 mm), the plate's length, and the ears' centres from its lower edge (44 mm) with their half discs' r 4.025. A difference above 0.05 mm is marked `disagrees`; none is.
+The coxa link geometry that `hardware/aecert-hexapod-v1/README.md` records, measured on the built design (`build.py` finds each value from the coxa parts' faces in the group design it has just built and checks it against this table to 0.01 mm, `comparisons.py`). `checks/coxa.json` measures related figures with MitCad's `measure` query: the ring's height, the insert hole's distances from the coxa axis and the underside, the hole pair's spacing, the ears' spacing (60.2 mm) and each ear's distance from the pair's nearer hole (32.134 mm), the plate's length, and the ears' centres from its lower edge (44 mm) with their half discs' r 4.025. A difference above 0.05 mm is marked `disagrees`; none is.
 
 | Value | Part | Recorded (mm) | Model (mm) | Disagreement |
 |---|---|---|---|---|
@@ -103,7 +103,7 @@ Every part passes the global gates (`../README.md`, "Gates and tolerances"); non
 Limits: volume 0.5 %, maximum deviation 0.20 mm, 95th percentile 0.05 mm, bounding box 0.15 mm (every part within 0.003 mm).
 
 - Foot Left: the foot half in `feet.json`, a plate with a block at the low-y end, the serpentine flexure, and a raised boss with a screw hole and a round post at the high-y end; a tented channel runs along y under the plate, crossed by a tented pocket in the block. Its sides that look straight are arcs (r 194.42 and r 296.47), and its chamfers are cut as the sides' tapered outline, not as OpenCascade chamfers.
-- The flexure is a path along x, not a set of slots, so retuning the spring is a change of these parameters of `feet.json`, which rebuild both feet (Foot Right is Foot Left's body mirrored and moved):
+- The flexure is a meander along x whose cuts are written out in one sketch of `feet.json`, one cut per turn, placed by these parameters; a change of them rebuilds both feet (Foot Right is Foot Left's body mirrored and moved), but a change of `FLEXURE_TURNS` also needs that sketch edited:
 
   | Parameter | Value | Meaning |
   |---|---|---|
