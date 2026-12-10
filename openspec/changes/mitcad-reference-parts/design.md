@@ -187,6 +187,8 @@ Made without the user while porting the groups:
 - **Frame axes are numbers.** A frame's `frame_override` axes are written as numbers taken from `geometry.py`'s expected frame (axes are not fixed references under the script contract); its origin is a sketch point held by dimensions from the group's parameters. Each frame's height or offset that no face gives is a parameter whose comment names the `geometry.py` constant it comes from.
 - **The coxa comparison is measured on the live design through the MCP server, not read from `run --json`.** MitCad 0.77.0's `run --json` reports the bodies, components, instances and timeline, but no query or expectation answers. So `build.py` asks the group design it has just built (the root-active copy it opens for the frame checks) for each coxa part's faces (`faces` with `geometry: true`) and measures the comparison's values from them as `test_coxa.py` measured them on the build123d solids (`comparisons.py`); the coxa check script measures each compared value, or the figures it is made of, with MitCad's `measure` query (the ring's height, the insert hole's distances from the coxa axis and the underside, the hole pair's spacing, the plate's length; each ear's offset as the ears' 60.2 mm spacing and each ear's 32.134 mm from the pair's nearer hole, so the ears moved together also fail, and the plate's width as the ears' centres 44 mm from its lower edge and their half discs' r 4.025), so a change of the design that moves them fails both. A `measure` answer gives no single figure for those two values, so the check script measures their parts. `test_build.py` runs the comparison on recorded `faces` answers.
 - **A hole is told from a rounded corner by its sweep.** On a side plate the screw holes are the vertical cylindrical faces of the smallest radius among those whose area exceeds half a turn over the plate's thickness: Coxa Bearing Side's slot corners are r 1, smaller than its holes' r 1.6, and turn a quarter.
+- **The tibia frames' origins are geometry.py's numbers.** geometry.py places the tibia by its own circle fits of the plates' holes (`TIBIA_HOLES`, `SUPPORT_HOLES`, `TIBIA_INNER_Z` -7.82), which lie up to 0.03 mm from this model's holes and faces (the plates' top at z -7.8213). The frame check allows 10⁻⁶ mm, so each tibia frame's origin is a sketch point held by three parameters (`RIGHT_KNEE_X` and so on) holding geometry.py's value at full precision, each commented with the geometry.py expression it comes from; they do not follow the plate's parameters. `mitcad-assembly`, which retires geometry.py, may move them onto the plates' own geometry.
+- **Tibia Support's tunnel** is cut from a sketch on a construction plane square to a construction line along the tunnel's direction (`along_path`, at its start): the plane's x axis is the width direction and its y axis +z, which the generator checked on the staged design before writing the section's points.
 
 #### Porting record
 
@@ -206,6 +208,9 @@ Filled in by task group 4: one row per part, with the `compare-step` volume diff
 | Coxa Horn Side | 0 % | 0.000000 mm | 2026-12-10 |
 | Coxa Bearing Connector | 0 % | 0.000000 mm | 2026-12-10 |
 | Coxa Bearing Side | 0 % | 0.000000 mm | 2026-12-10 |
+| Tibia Right | 0 % | 0.000000 mm | 2026-12-10 |
+| Tibia Left | 0 % | 0.000000 mm | 2026-12-10 |
+| Tibia Support | 0 % | 0.000000 mm | 2026-12-10 |
 
 ## Risks / Trade-offs
 

@@ -1,0 +1,9 @@
+[
+{"comment": "PETG Black (filament_black as it is) and PETG Orange (filament_orange, base colour #e2551d), 1.27 g/cm³; the accents (hardware/spooder-assembly/finish.py) in orange."},
+{"cmd": "create_appearance", "id": "petg_orange", "name": "PETG Orange", "based_on": "filament_orange", "class": "fdm_plastic", "base_color": [0.8862745098039215, 0.3333333333333333, 0.11372549019607843]},
+{"cmd": "create_material", "id": "petg_black", "name": "PETG Black", "density": 1.27, "class": "fdm_plastic", "appearance": "filament_black", "filament": {"filament_type": "PETG"}},
+{"cmd": "create_material", "id": "petg_orange", "name": "PETG Orange", "density": 1.27, "class": "fdm_plastic", "appearance": "petg_orange", "filament": {"filament_type": "PETG"}},
+{"cmd": "set_body_material", "uid": "F3.b0", "material": "petg_black"},
+{"cmd": "set_body_material", "uid": "F47.b0", "material": "petg_black"},
+{"cmd": "set_body_material", "uid": "F83.b0", "material": "petg_orange"}
+]
