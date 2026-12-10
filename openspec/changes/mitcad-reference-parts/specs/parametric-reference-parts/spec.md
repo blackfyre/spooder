@@ -25,7 +25,7 @@ Each converted part SHALL be a component of a MitCad design built by replaying a
 - **THEN** both are compared in the STL's coordinates, without any alignment or transform
 
 ### Requirement: Parts discovered without a registry
-The build SHALL find every part from the source's own scripts, with no shared list of parts: each group script in a source builds one design, and each component of that design whose name is a reference STL's name without `.stl` is a part. A group's shared dimensions SHALL be parameters of its design, used by every part that has that dimension. A part that is the mirror image of another part of its group SHALL be made from that part's body by the design's own features (a mirror, with any move), not modelled again, and SHALL be checked against its own STL. The build SHALL fail on a group script whose design holds no part, on a component whose name matches no STL in the source's reference folder, and on a part name declared twice. Adding a part SHALL need only its component in its group's script, its committed STEP output, its source README's rows and a changelog entry.
+The build SHALL find every part from the source's own scripts, with no shared list of parts: each group script in a source builds one design, and each component of that design whose name is a reference STL's name without `.stl` is a part. A group's shared dimensions SHALL be parameters of its design, used by every part that has that dimension. A part whose STL is the mirror image of another part's STL, possibly moved (such as Foot Right), SHALL be made from that part's body by the design's own features (a mirror, with any move), not modelled again, and SHALL be checked against its own STL. Parts that share geometry but differ in their own features (the tibia plates, which differ in their own holes) SHALL NOT be made from each other's bodies; they SHALL share that geometry through the group's parameters. The build SHALL fail on a group script whose design holds no part, on a component whose name matches no STL in the source's reference folder, and on a part name declared twice. Adding a part SHALL need only its component in its group's script, its committed STEP output, its source README's rows and a changelog entry.
 
 #### Scenario: A part file is added
 - **WHEN** a new part component is added to a group's script
@@ -44,7 +44,7 @@ In check mode the build SHALL check each part, as read back from its STEP export
 
 The part's mesh for the surface deviation SHALL lie within the stated absolute chordal tolerance of the part's exact surface on every face, whatever the face's radius, so that the gate measures the part and not its mesh.
 
-The tolerances SHALL be stated in the documentation with their justification against the STL's tessellation chord error, and SHALL be those in force before the port: volume 0.5 %, deviation maximum 0.20 mm and 95th percentile 0.05 mm, bounding box 0.15 mm. A part that cannot meet a gate with feature-based modelling SHALL have a documented, per-part exception naming the feature and the amount; the global tolerances SHALL NOT be loosened for it.
+The tolerances SHALL be stated in the documentation with their justification against the STL's tessellation chord error, and SHALL be those in force before the port: volume 0.5 %, deviation maximum 0.20 mm and 95th percentile 0.05 mm, bounding box 0.15 mm. A part that cannot meet a gate with feature-based modelling SHALL have a documented, per-part exception naming the feature and the amount; the global tolerances SHALL NOT be loosened for it. Exceptions SHALL be declared in the source's exceptions file, each for a discovered part and a known gate, with exactly a limit (a positive number), a feature and a reason (each non-empty text); the build SHALL fail on any other entry, naming its part, and its gate where it has one.
 
 #### Scenario: A part fails a gate
 - **WHEN** any part fails any gate
@@ -63,11 +63,11 @@ The tolerances SHALL be stated in the documentation with their justification aga
 - **THEN** that part is checked against the exception's limit, the build prints the exception, and every other part keeps the global limits
 
 #### Scenario: An exception for no part
-- **WHEN** an exception is declared for a name that is not a discovered part, for an unknown gate, with keys other than its limit, feature and reason, or with a limit that is not a positive number
-- **THEN** the build fails naming the entry, and writes no files
+- **WHEN** an exception is declared for a name that is not a discovered part, for an unknown gate, with keys other than its limit, feature and reason, with a limit that is not a positive number, or with an empty feature or reason
+- **THEN** the build fails naming the entry's part, and its gate where it has one, and writes no files
 
 ### Requirement: STEP export written only after re-reading
-When every part passes, the build SHALL export each part's body from its MitCad design as STEP into a staging folder, re-read each file there as one solid whose volume and bounding box match the body MitCad reports, and only then replace the committed STEP folder as a whole, so that the folder never holds a mixture of old and new files; a run interrupted during the replacement SHALL leave the old files complete, and the next build SHALL restore them before anything else. STEP files of parts that no longer exist SHALL be removed. A STEP file SHALL keep its name (the STL's name with `.step`) and the STL's coordinates. An unchanged part SHALL leave its committed file unchanged byte for byte: where MitCad's export of an unchanged body is not byte-identical, the build SHALL keep the committed file of each part whose staged solid matches it, volume within 0.001 % and maximum surface deviation within 0.001 mm, and only when the committed file was exported by the same MitCad version; a file another producer wrote SHALL be replaced.
+When every part passes, the build SHALL export each part's body from its MitCad design as STEP into a staging folder, re-read each file there as one solid whose volume and bounding box match the body MitCad reports, and only then replace the committed STEP folder as a whole, so that the folder never holds a mixture of old and new files; a run interrupted during the replacement SHALL leave the old files complete, and the next build SHALL restore them before anything else. STEP files of parts that no longer exist SHALL be removed. A STEP file SHALL keep its name (the STL's name with `.step`) and the STL's coordinates. An unchanged part SHALL leave its committed file unchanged byte for byte: where MitCad's export of an unchanged body is not byte-identical, the build SHALL keep the committed file of each part whose staged solid matches it, volume within 0.001 % and maximum surface deviation within 0.001 mm, and only when the committed file was exported by the same MitCad version and, where the export carries colour or material data, those data match; a file another producer or another MitCad version wrote SHALL be replaced.
 
 #### Scenario: Export succeeds
 - **WHEN** all gates pass and every staged STEP re-reads correctly
@@ -243,11 +243,11 @@ Every part SHALL carry MitCad mount frames, each named after what mates there an
 - **THEN** it lists every frame the source README's frame table names for that part, and no frame of a part is placed on a fixed plane or point written as numbers
 
 #### Scenario: A required frame is missing
-- **WHEN** Frame Top's `coxa_cradle_3` is removed from both the frame group's script and the frame table
+- **WHEN** the assembly still uses `geometry.py` and Frame Top's `coxa_cradle_3` is removed from both the frame group's script and the frame table
 - **THEN** the build fails naming Frame Top and `coxa_cradle_3`
 
 #### Scenario: A receiving-side frame is wrong
-- **WHEN** a frame on the receiving side of a mate, such as Frame Top's `coxa_cradle_2`, has an axis turned the wrong way
+- **WHEN** the assembly still uses `geometry.py` and a frame on the receiving side of a mate, such as Frame Top's `coxa_cradle_2`, has an axis turned the wrong way
 - **THEN** the build fails naming the part, the frame and the deviation from the composed `geometry.py` frame
 
 #### Scenario: A per-part design loses a frame or material
@@ -259,7 +259,7 @@ Every part SHALL carry MitCad mount frames, each named after what mates there an
 - **THEN** the frame on that feature moves with it
 
 #### Scenario: A frame disagrees with the placement module
-- **WHEN** a frame's origin or an axis differs from the source frame of its mate in `geometry.py` by more than the tolerance
+- **WHEN** the assembly still uses `geometry.py` and a frame's origin or an axis differs from the source frame of its mate in `geometry.py` by more than the tolerance
 - **THEN** the build fails naming the part, the frame and the deviation
 
 ### Requirement: Materials of the parts
