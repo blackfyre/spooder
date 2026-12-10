@@ -33,6 +33,7 @@ import os
 import stat
 import subprocess
 import tempfile
+import time
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
@@ -801,6 +802,60 @@ class Flow(Temp):
                       "Orange", out)
 
 
+class McpClient(unittest.TestCase):
+    def fake(self, tmp: str, body: str) -> Path:
+        fake = Path(tmp) / "mitcad"
+        fake.write_text("#!/usr/bin/env python3\nimport json, os, sys, time\n" + body)
+        fake.chmod(0o755)
+        return fake
+
+    def test_a_full_queue_does_not_extend_a_request_s_deadline(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            # Floods non-object JSON lines and notifications, never answering.
+            # A JSON true id is no answer to request 1. The flood is finite
+            # (10 s), so a regression fails the test instead of hanging it.
+            fake = self.fake(tmp, "end = time.monotonic() + 10\nwhile time.monotonic() < end:\n"
+                                  "    print('0'); print('null'); print('[]'); print('{\"id\": true, \"result\": {}}'); "
+                                  "print(json.dumps({'jsonrpc': '2.0', 'method': 'notifications/message'}))\n")
+            start = time.monotonic()
+            with self.assertRaisesRegex(build.McpError, "no answer to initialize in 0.3 s"):
+                build.McpServer(str(fake), Path(tmp), timeout=0.3)
+            self.assertLess(time.monotonic() - start, 5)
+
+    def test_an_answer_that_is_not_an_object_is_an_mcp_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            # Answers every request (by its id) with a list as its result.
+            fake = self.fake(tmp, "for line in sys.stdin:\n    m = json.loads(line)\n    if 'id' in m:\n"
+                                  "        print(json.dumps({'jsonrpc': '2.0', 'id': m['id'], "
+                                  "'result': {} if m['method'] == 'initialize' else [1]}), flush=True)\n")
+            server = build.McpServer(str(fake), Path(tmp), timeout=5)
+            try:
+                with self.assertRaisesRegex(build.McpError, "model_query: the answer is not an object"):
+                    server.tool("model_query", {})
+            finally:
+                server.close()
+
+    def test_notifications_do_not_extend_a_request_s_deadline_and_the_server_is_stopped(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fake, pids = Path(tmp) / "mitcad", Path(tmp) / "pid"
+            # A server that never answers but sends a notification every 50 ms.
+            fake.write_text(f"""#!/usr/bin/env python3
+import json, os, sys, time
+open({str(pids)!r}, "w").write(str(os.getpid()))
+while True:
+    print(json.dumps({{"jsonrpc": "2.0", "method": "notifications/message"}}), flush=True)
+    time.sleep(0.05)
+""")
+            fake.chmod(0o755)
+            start = time.monotonic()
+            with self.assertRaisesRegex(build.McpError, "no answer to initialize in 0.3 s"):
+                build.McpServer(str(fake), Path(tmp), timeout=0.3)
+            self.assertLess(time.monotonic() - start, 5)
+            pid = int(pids.read_text())
+            with self.assertRaises(ProcessLookupError):  # stopped and reaped
+                os.kill(pid, 0)
+
+
 # --- 3.1 the frame table and the frame checks ---------------------------------
 
 GEOMETRY = part_checks.load_geometry(build.GEOMETRY)
@@ -819,9 +874,10 @@ def feet_context(required=None, geometry=True) -> build.FrameContext:
     the spike's design carries), with their geometry.py frames and the
     frames geometry.py requires of them."""
     rows = {k: r for k, r in committed_rows().items() if k in (("Foot Left", "foot"), ("Foot Right", "foot"))}
+    geometry = geometry and GEOMETRY is not None
     expected = part_checks.expected_frames(rows, GEOMETRY)[0] if geometry else {}
     if required is None:
-        required = {k for k in part_checks.required_frames(GEOMETRY, {"Foot Left", "Foot Right"})[0]}
+        required = part_checks.required_frames(GEOMETRY, {"Foot Left", "Foot Right"})[0] if geometry else set()
     return build.FrameContext(rows, expected, required)
 
 
@@ -850,12 +906,13 @@ def frame_top_answers(rows: dict, expected: dict) -> FakeDocument:
     frames, answers = [], {}
     for i, ((part, name), m) in enumerate(sorted((k, v) for k, v in expected.items() if k[0] == "Frame Top")):
         uid, sketch = f"F{2 * i + 10}", f"F{2 * i + 11}"
-        frames.append({"feature": uid, "name": name, "occurrence": "", "path": "",
+        frames.append({"feature": uid, "name": name, "occurrence": "", "path": "", "joint": rows[(part, name)].kind,
                        "frame": {"origin": [m[r][3] for r in range(3)], "x_axis": [m[r][0] for r in range(3)],
                                  "y_axis": [m[r][1] for r in range(3)], "z_axis": [m[r][2] for r in range(3)]}})
         answers[json.dumps({"query": "feature", "uid": uid}, sort_keys=True)] = {
             "type": "joint_origin", "def": {"type": "joint_origin", "geometry": {"sketch": sketch, "curve": "c1"},
-                                            "mount": {"name": name, "kind": "face"}}}
+                                            "mount": {"name": name, "kind": "face",
+                                                      "joint": rows[(part, name)].kind}}}
         answers[json.dumps({"query": "feature", "uid": sketch}, sort_keys=True)] = {
             "type": "sketch", "def": {"type": "sketch", "plane": "xy", "entities": [], "constraints": [],
                                       "dimensions": []}}
@@ -943,6 +1000,15 @@ class Frames(unittest.TestCase):
                       failures[0])
         self.assertIn("origin 1e-05 mm (limit 1e-06)", failures[0])
 
+    def test_a_frame_of_another_joint_kind_than_its_row_fails(self):
+        answers = recorded_mcp()
+        frame = frame_of(answers, "groups/feet", "Foot Left:1")
+        del frame["joint"]  # MitCad's default, rigid, as the row says
+        self.assertEqual(check_feet(answers), [])
+        frame["joint"] = "revolute"
+        self.assertEqual(check_feet(answers), ["groups/feet.mitcad: part 'Foot Left': frame 'foot' is a revolute "
+                                               "mount, but the frame table makes it rigid"])
+
     def test_a_missing_frame_fails(self):
         answers = recorded_mcp()
         frames = answers["groups/feet"][MOUNT_FRAMES]["frames"]
@@ -979,6 +1045,22 @@ class Frames(unittest.TestCase):
                 for f in failures:
                     self.assertIn("groups/feet.mitcad: part 'Foot Left': frame 'foot' is placed on a fixed "
                                   "reference", f)
+
+    def test_a_feature_on_a_frame_s_placement_that_cannot_be_read_fails(self):
+        answers = recorded_mcp()
+        del answers["groups/feet"][json.dumps({"query": "feature", "uid": "F26"}, sort_keys=True)]
+        self.assertEqual(check_feet(answers), ["groups/feet.mitcad: part 'Foot Left': frame 'foot': feature F26 (on "
+                                               "its placement) could not be read"])
+
+    def test_a_feature_answer_without_its_type_or_definition_is_unread(self):
+        for uid, answer in (("F31", {}), ("F31", {"error": "unknown feature"}), ("F26", {"type": "sketch"})):
+            with self.subTest(uid=uid, answer=answer):
+                answers = recorded_mcp()
+                answers["groups/feet"][json.dumps({"query": "feature", "uid": uid}, sort_keys=True)] = answer
+                failures = check_feet(answers)
+                self.assertEqual(len(failures), 1, failures)
+                self.assertIn(f"part 'Foot Left': frame 'foot': feature {uid} (", failures[0])
+                self.assertIn("could not be read", failures[0])
 
     def test_a_frame_on_a_body_face_is_not_followed_into_the_body(self):
         answers = recorded_mcp()
@@ -1072,15 +1154,19 @@ class Frames(unittest.TestCase):
         ctx = feet_context(geometry=False)
         answers = recorded_mcp()
         frame = frame_of(answers, "parts/Foot Right", "")["frame"]
-        frame["z_axis"] = [0.0, 0.0, -1.0]
+        frame["z_axis"] = [0.0, 0.0, -1.0]  # turned over about y: right-handed, z against the edge's axis
+        frame["x_axis"] = [-1.0, 0.0, 0.0]
         frame["y_axis"] = [0.0, 1.0, 0.0]
         self.assertEqual(check_feet(answers, ctx), [])
-        a = 1e-4  # 1 - cos(a) = 5e-9
+        frame["x_axis"] = [1.0, 0.0, 0.0]
+        a = 4e-5  # 1 - cos(a) = 8e-10, under 1e-9: the sideways part is what is limited
         frame["z_axis"] = [math.sin(a), 0.0, math.cos(a)]
         failures = check_feet(answers, ctx)
         self.assertEqual(len(failures), 1, failures)
         self.assertIn("parts/Foot Right.mitcad: part 'Foot Right': frame 'foot' is off its hole's axis", failures[0])
-        self.assertIn("z axis 1 - |z.a| = 5e-09", failures[0])
+        self.assertIn("z axis |z x a| = 4e-05", failures[0])
+        frame["z_axis"] = [5e-10, 0.0, 1.0]
+        self.assertEqual(check_feet(answers, ctx), [])
 
     def test_foot_right_without_its_hole_fails(self):
         answers = recorded_mcp()
@@ -1140,6 +1226,18 @@ class Materials(unittest.TestCase):
         self.assertEqual(self.check("Foot Tip", {"name": "Foot Tip", "uid": "F1.b0", "material": "petg_black"}),
                          ["groups/g.mitcad: part 'Foot Tip': body 'Foot Tip' (F1.b0): PETG Black has density 1.24 "
                           "g/cm³, not 1.27"])
+
+    def test_petg_orange_at_1_24_g_cm3_fails(self):
+        self.material("petg_orange")["density"] = 1.24
+        self.assertEqual(self.check("Foot Left", {"name": "Foot Left", "uid": "F2.b0", "material": "petg_orange"}),
+                         ["groups/g.mitcad: part 'Foot Left': body 'Foot Left' (F2.b0): PETG Orange has density 1.24 "
+                          "g/cm³, not 1.27"])
+
+    def test_a_design_that_changes_filament_black_itself_fails(self):
+        self.appearance("filament_black")["base_color"] = [0.4, 0.4, 0.4]
+        self.assertEqual(self.check("Foot Tip", {"name": "Foot Tip", "uid": "F1.b0", "material": "petg_black"}),
+                         ["groups/g.mitcad: part 'Foot Tip': body 'Foot Tip' (F1.b0): PETG Black has colour "
+                          "#666666, not #1f2022 (filament_black's)"])
 
     def test_petg_black_in_another_colour_than_filament_black_s_fails(self):
         self.material("petg_black")["appearance"] = "filament_orange"

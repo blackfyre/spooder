@@ -60,6 +60,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
 import unittest
 from dataclasses import dataclass
 from pathlib import Path
@@ -240,9 +241,14 @@ class McpServer:
             raise McpError(f"mitcad cli mcp: {e}") from e
         self.lines: queue.Queue = queue.Queue()
         threading.Thread(target=self._read, daemon=True).start()
-        self.call("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
-                                 "clientInfo": {"name": "spooder-reference-parts", "version": "1"}})
-        self._send({"jsonrpc": "2.0", "method": "notifications/initialized"})
+        try:
+            self.call("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
+                                     "clientInfo": {"name": "spooder-reference-parts", "version": "1"}})
+            self._send({"jsonrpc": "2.0", "method": "notifications/initialized"})
+        except BaseException:
+            self.proc.kill()  # the caller holds no server to close; it did not answer, so do not wait
+            self.proc.wait()
+            raise
 
     def _read(self) -> None:
         for line in self.proc.stdout:
@@ -259,9 +265,15 @@ class McpServer:
     def call(self, method: str, params: dict):
         self.n += 1
         self._send({"jsonrpc": "2.0", "id": self.n, "method": method, "params": params})
+        # One deadline for the request: other messages (notifications, stale
+        # answers) do not extend it.
+        deadline = time.monotonic() + self.timeout
         while True:
+            left = deadline - time.monotonic()
             try:
-                line = self.lines.get(timeout=self.timeout)
+                if left <= 0:
+                    raise queue.Empty  # a queue that stays full never raises Empty itself
+                line = self.lines.get(timeout=left)
             except queue.Empty:
                 raise McpError(f"mitcad cli mcp: no answer to {method} in {self.timeout:g} s") from None
             if line is None:
@@ -270,16 +282,22 @@ class McpServer:
                 message = json.loads(line)
             except json.JSONDecodeError:
                 continue
-            if message.get("id") == self.n:
+            if not isinstance(message, dict):
+                continue
+            if type(message.get("id")) is int and message["id"] == self.n:  # not a JSON true
                 if "error" in message:
                     raise McpError(f"mitcad cli mcp: {method}: {message['error']}")
                 return message.get("result")
 
     def tool(self, name: str, arguments: dict):
         answer = self.call("tools/call", {"name": name, "arguments": arguments}) or {}
+        if not isinstance(answer, dict):
+            raise McpError(f"mitcad cli mcp: {name}: the answer is not an object: {answer!r:.200}")
         out = answer.get("structuredContent")
         if out is None:
-            text = "".join(c.get("text", "") for c in answer.get("content") or [] if isinstance(c, dict))
+            content = answer.get("content")
+            text = "".join(c["text"] for c in (content if isinstance(content, list) else [])
+                           if isinstance(c, dict) and isinstance(c.get("text"), str))
             try:
                 out = json.loads(text)
             except json.JSONDecodeError:
@@ -301,6 +319,7 @@ class McpServer:
             self.proc.wait(timeout=30)
         except (OSError, subprocess.TimeoutExpired):
             self.proc.kill()
+            self.proc.wait()
 
 
 class McpDocument:

@@ -20,7 +20,8 @@ circular edge (a check that does not need `geometry.py`).
 
 Materials. Every visible body of a part is PETG Black or PETG Orange
 (`ACCENT_PARTS`), with the density of solid PETG and its colour: PETG Black
-the base colour MitCad gives `filament_black`, PETG Orange `ORANGE`. Hidden
+the base colour MitCad 0.77.0 gives `filament_black` (`BLACK_COLOUR`), PETG
+Orange `ORANGE`. Hidden
 bodies (a per-part design's frozen references) are not checked; a body
 without a `visible` key is visible.
 """
@@ -89,6 +90,10 @@ BLACK, ORANGE_NAME = "PETG Black", "PETG Orange"
 PETG_DENSITY = 1.27  # g/cm³, solid PETG
 DENSITY_TOLERANCE = 1e-9
 BLACK_APPEARANCE = "filament_black"  # PETG Black takes its base colour unchanged
+# filament_black's base colour as MitCad 0.77.0 gives it (design.md, "Spike
+# findings"), pinned so that a design that changes filament_black itself
+# fails; a MitCad pin change that changes it is a reviewed edit here.
+BLACK_COLOUR = "#1f2022"
 ORANGE = "#e2551d"  # Spooder's accent (electronics-mount-v2)
 COLOUR_TOLERANCE = 1e-9
 
@@ -412,14 +417,17 @@ def fixed_frame_failures(design: str, part: str, name: str, uid: str, feature) -
             continue
         seen.add(f)
         answer = result(feature(f))
-        if not isinstance(answer, dict):
-            if f == uid:
-                failures.append(f"{design}: part {part!r}: frame {name!r}: its feature {uid} could not be read")
+        kind = normalise(answer["type"]) if isinstance(answer, dict) and isinstance(answer.get("type"), str) else ""
+        placement = f == uid or kind in PLACEMENT_TYPES
+        if not kind or (placement and not isinstance(answer.get("def"), dict)):
+            # Unread (no answer, no type, or a placement without its
+            # definition), a feature's fixed reference would go unseen.
+            failures.append(f"{design}: part {part!r}: frame {name!r}: feature {f} "
+                            + ("(the frame's own) " if f == uid else "(on its placement) ") + "could not be read")
             continue
-        kind = normalise(str(answer.get("type", "")))
-        if f != uid and kind not in PLACEMENT_TYPES:
+        if not placement:
             continue  # a body's face follows the model
-        definition = answer.get("def")
+        definition = answer["def"]
         for why in fixed_reference_failures(definition, f):
             failures.append(f"{design}: part {part!r}: frame {name!r} is placed on a fixed reference: {why}")
         todo += sorted(referenced_features(definition) - seen)
@@ -450,7 +458,11 @@ def hole_axis_failure(design: str, part: str, name: str, f: dict, edges_answer, 
         d = tuple(o - p for o, p in zip(axes["origin"], c))
         along = sum(p * q for p, q in zip(d, a))
         off = math.hypot(*(p - along * q for p, q in zip(d, a)))
-        tilt = 1.0 - abs(sum(p * q for p, q in zip(axes["z_axis"], a)))
+        # How far z leans off the axis's line, either sign: |z x a|, the
+        # sideways part, which grows with the angle (1 - |z.a| grows with its
+        # square, so 10^-9 on it would admit 4.5e-5 rad).
+        z = axes["z_axis"]
+        tilt = math.hypot(z[1] * a[2] - z[2] * a[1], z[2] * a[0] - z[0] * a[2], z[0] * a[1] - z[1] * a[0])
         if best is None or off < best[0]:
             best = (off, tilt, e.get("name"))
     if best is None:
@@ -458,7 +470,7 @@ def hole_axis_failure(design: str, part: str, name: str, f: dict, edges_answer, 
     off, tilt, _ = best
     if off > ORIGIN_TOLERANCE or tilt > AXIS_TOLERANCE:
         return (f"{design}: part {part!r}: frame {name!r} is off its hole's axis (r {radius:g} mm): origin "
-                f"{off:.3g} mm from the axis (limit {ORIGIN_TOLERANCE:g}), z axis 1 - |z.a| = {tilt:.3g} "
+                f"{off:.3g} mm from the axis (limit {ORIGIN_TOLERANCE:g}), z axis |z x a| = {tilt:.3g} "
                 f"(limit {AXIS_TOLERANCE:g})")
     return None
 
@@ -466,7 +478,8 @@ def hole_axis_failure(design: str, part: str, name: str, f: dict, edges_answer, 
 def part_frame_failures(design: str, part: str, found: dict[str, dict], rows: dict[tuple[str, str], FrameRow],
                         expected: dict, required, feature, edges) -> list[str]:
     """One part's frames against its table rows: every row's frame present,
-    none on a fixed reference, each matching its expression, and no frame
+    of the row's kind (the mount's `joint`), none on a fixed reference, each
+    matching its expression, and no frame
     the table does not name; every frame geometry.py requires present.
     `feature(uid)` and `edges(radius)` read the design."""
     failures = []
@@ -481,6 +494,10 @@ def part_frame_failures(design: str, part: str, found: dict[str, dict], rows: di
         failures.append(f"{design}: part {part!r}: frame {frame!r} is not in the source README's frame table")
     for frame in sorted(names & set(found)):
         f = found[frame]
+        kind, joint = rows[(part, frame)].kind, f.get("joint") or "rigid"  # MitCad's default is rigid
+        if joint != kind:
+            failures.append(f"{design}: part {part!r}: frame {frame!r} is a {joint} mount, but the frame table "
+                            f"makes it {kind}")
         failures += fixed_frame_failures(design, part, frame, str(f.get("feature")), feature)
         if (part, frame) in expected:
             why = deviation_failure(design, part, rows[(part, frame)], f, expected[(part, frame)])
@@ -522,13 +539,7 @@ def material_failures(design: str, part: str, bodies: list[dict], materials, app
     apps = {a.get("id"): a for a in result(appearances) or [] if isinstance(a, dict)}
     if not bodies:
         return [f"{design}: part {part!r} has no visible body"]
-    if want == BLACK:
-        black = vector(apps.get(BLACK_APPEARANCE, {}).get("base_color"))
-        if black is None:
-            return [f"{design}: part {part!r}: no base colour for {BLACK_APPEARANCE!r}, which PETG Black takes"]
-        colour = black
-    else:
-        colour = hex_colour(ORANGE)
+    colour = hex_colour(BLACK_COLOUR if want == BLACK else ORANGE)
     failures = []
     for b in bodies:
         what = f"{design}: part {part!r}: body {b.get('name')!r} ({b.get('uid')})"
