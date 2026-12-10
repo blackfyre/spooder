@@ -1,0 +1,2 @@
+Exported 38 features (137 steps) to build/cad/replay/r.json
+Round trip: 38 features, 385 parameters, 2 bodies and 506 faces the same

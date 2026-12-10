@@ -1,0 +1,21 @@
+[
+  {"comment":"The timeline of a design as a script, made by MitCad's export_script: 3 features. Run it on an empty design (mitcad-cli run, or Run Script in the application)."},
+  {"cmd":"set_units","length":"in"},
+  {"activate":false,"cmd":"create_component","name":"Foot Left"},
+  {"cmd":"add_parameter","expression":"10 mm","group":"g","name":"W","unit":"in"},
+  {"comment":"Plane"},
+  {"cmd":"add_feature","component":"C1","def":{"definition":{"distance":"W","plane":"xy","type":"offset"},"type":"construction_plane"},"name":"Plane","uid":"F1"},
+  {"comment":"Block"},
+  {"cmd":"add_feature","component":"C1","def":{"corner":["d1 = 0 mm","d2 = 0 mm"],"height":"W","length":"W","operation":"new_body","plane":"xy","type":"box","width":"W"},"name":"Block","uid":"F2"},
+  {"cmd":"rename_body","name":"Foot Left","uid":"F2.b0"},
+  {"comment":"Block2 (suppressed)"},
+  {"cmd":"add_feature","component":"C1","def":{"corner":["d3 = 0 mm","d4 = 0 mm"],"height":"W","length":"W","operation":"new_body","plane":"F1","type":"box","width":"W"},"name":"Block2","uid":"F3"},
+  {"cmd":"suppress_feature","uid":"F3"},
+  {"cmd":"rename_body","name":"Body2","uid":"F3.b0"},
+  {"cmd":"copy_occurrence","occurrence":"O1","transform":[[1.0,0.0,0.0,0.0],[0.0,1.0,0.0,0.0],[0.0,0.0,1.0,0.0]]},
+  {"cmd":"group_features","features":["F2","F3"],"name":"Blocks"},
+  {"cmd":"set_feature_visible","uid":"F1","visible":false},
+  {"cmd":"set_marker","position":2},
+  {"expect":{"bodies":1}},
+  {"expect":{"body":"F2.b0","faces":6,"volume":999.9999999999999}}
+]

@@ -1,0 +1,427 @@
+{
+ "components": {
+  "components": [
+   {
+    "uid": "C0",
+    "name": "Root",
+    "bodies": []
+   },
+   {
+    "uid": "C1",
+    "name": "Foot Left",
+    "bodies": [
+     "F2.b0"
+    ]
+   },
+   {
+    "uid": "C2",
+    "name": "Foot Right",
+    "bodies": [
+     "F34.b0"
+    ]
+   }
+  ],
+  "occurrences": [
+   {
+    "uid": "O1",
+    "name": "Foot Left:1",
+    "component": "C1",
+    "children": [],
+    "world": [
+     [
+      1.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    ]
+   },
+   {
+    "uid": "O2",
+    "name": "Foot Right:1",
+    "component": "C2",
+    "children": [],
+    "world": [
+     [
+      1.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    ]
+   }
+  ]
+ },
+ "timeline": {
+  "features": [
+   {
+    "uid": "F1",
+    "name": "Plate outline",
+    "type": "sketch",
+    "component": "C1",
+    "dof": 0,
+    "status": "ok",
+    "error": null
+   },
+   {
+    "uid": "F2",
+    "name": "Boss",
+    "type": "extrude",
+    "component": "C1",
+    "status": "ok",
+    "error": null
+   },
+   {
+    "uid": "F3",
+    "name": "Plate",
+    "type": "extrude",
+    "component": "C1",
+    "status": "ok",
+    "error": null
+   },
+   {
+    "uid": "F4",
+    "name": "Flexure cuts",
+    "type": "sketch",
+    "component": "C1",
+    "dof": 0,
+    "status": "ok",
+    "error": null
+   },
+   {
+    "uid": "F5",
+    "name": "Flexure",
+    "type": "extrude",
+    "component": "C1",
+    "status": "ok",
+    "error": null
+   },
+   {
+    "uid": "F6",
+    "name": "Block chamfer plane",
+    "type": "construction_plane",
+    "component": "C1",
+    "status": "ok",
+    "error": null
+   },
+   {
+    "uid": "F7",
+    "name": "Block chamfer outline",
+    "type": "sketch",
+    "component": "C1",
+    "dof": 0,
+    "status": "ok",
+    "error": null
+   },
+   {
+    "uid": "F8",
+    "name": "Block chamfer keep",
+    "type": "extrude",
+    "component": "C1",
+    "status": "ok",
+    "error": null
+   },
+   {
+    "uid": "F9",
+    "name": "Block chamfer left",
+    "type": "box",
+    "component": "C1",
+    "status": "ok",
+    "error": null
+   },
+   {
+    "uid": "F10",
+    "name": "Block chamfer right",
+    "type": "box",
+    "component": "C1",
+    "status": "ok",
+    "error": null
+   },
+   {
+    "uid": "F11",
+    "name": "Block chamfer left cut",
+    "type": "combine",
+    "component": "C1",
+    "status": "ok",
+    "error": null
+   },
+   {
+    "uid": "F12",
+    "name": "Block chamfer right cut",
+    "type": "combine",
+    "component": "C1",
+    "status": "ok",
+    "error": null
+   },
+   {
+    "uid": "F13",
+    "name": "Block chamfer",
+    "type": "combine",
+    "component": "C1",
+    "status": "ok",
+    "error": null
+   },
+   {
+    "uid": "F14",
+    "name": "Boss chamfer plane",
+    "type": "construction_plane",
+    "component": "C1",
+    "status": "ok",
+    "error": null
+   },
+   {
+    "uid": "F15",
+    "name": "Boss chamfer outline",
+    "type": "sketch",
+    "component": "C1",
+    "dof": 0,
+    "status": "ok",
+    "error": null
+   },
+   {
+    "uid": "F16",
+    "name": "Boss chamfer keep",
+    "type": "extrude",
+    "component": "C1",
+    "status": "ok",
+    "error": null
+   },
+   {
+    "uid": "F17",
+    "name": "Boss chamfer box",
+    "type": "box",
+    "component": "C1",
+    "status": "ok",
+    "error": null
+   },
+   {
+    "uid": "F18",
+    "name": "Boss chamfer cut",
+    "type": "combine",
+    "component": "C1",
+    "status": "ok",
+    "error": null
+   },
+   {
+    "uid": "F19",
+    "name": "Boss chamfer",
+    "type": "combine",
+    "component": "C1",
+    "status": "ok",
+    "error": null
+   },
+   {
+    "uid": "F20",
+    "name": "Channel section",
+    "type": "sketch",
+    "component": "C1",
+    "dof": 0,
+    "status": "ok",
+    "error": null
+   },
+   {
+    "uid": "F21",
+    "name": "Channel",
+    "type": "extrude",
+    "component": "C1",
+    "status": "ok",
+    "error": null
+   },
+   {
+    "uid": "F22",
+    "name": "Channel half section",
+    "type": "sketch",
+    "component": "C1",
+    "dof": 0,
+    "status": "ok",
+    "error": null
+   },
+   {
+    "uid": "F23",
+    "name": "Channel half",
+    "type": "extrude",
+    "component": "C1",
+    "status": "ok",
+    "error": null
+   },
+   {
+    "uid": "F24",
+    "name": "Pocket section",
+    "type": "sketch",
+    "component": "C1",
+    "dof": 0,
+    "status": "ok",
+    "error": null
+   },
+   {
+    "uid": "F25",
+    "name": "Pocket",
+    "type": "extrude",
+    "component": "C1",
+    "status": "ok",
+    "error": null
+   },
+   {
+    "uid": "F26",
+    "name": "Screw hole",
+    "type": "sketch",
+    "component": "C1",
+    "dof": 0,
+    "status": "ok",
+    "error": null
+   },
+   {
+    "uid": "F27",
+    "name": "Screw hole",
+    "type": "extrude",
+    "component": "C1",
+    "status": "ok",
+    "error": null
+   },
+   {
+    "uid": "F28",
+    "name": "Post plane",
+    "type": "construction_plane",
+    "component": "C1",
+    "status": "ok",
+    "error": null
+   },
+   {
+    "uid": "F29",
+    "name": "Post section",
+    "type": "sketch",
+    "component": "C1",
+    "dof": 0,
+    "status": "ok",
+    "error": null
+   },
+   {
+    "uid": "F30",
+    "name": "Post",
+    "type": "revolve",
+    "component": "C1",
+    "status": "ok",
+    "error": null
+   },
+   {
+    "uid": "F31",
+    "name": "foot",
+    "type": "joint_origin",
+    "component": "C1",
+    "status": "ok",
+    "error": null
+   },
+   {
+    "uid": "F32",
+    "name": "Foot Left copy",
+    "type": "derive",
+    "component": "C2",
+    "status": "ok",
+    "error": null
+   },
+   {
+    "uid": "F33",
+    "name": "Mirror plane",
+    "type": "construction_plane",
+    "component": "C2",
+    "status": "ok",
+    "error": null
+   },
+   {
+    "uid": "F34",
+    "name": "Mirrored",
+    "type": "mirror",
+    "component": "C2",
+    "status": "ok",
+    "error": null
+   },
+   {
+    "uid": "F35",
+    "name": "Copy removed",
+    "type": "remove_body",
+    "component": "C2",
+    "status": "ok",
+    "error": null
+   },
+   {
+    "uid": "F36",
+    "name": "Offset",
+    "type": "move",
+    "component": "C2",
+    "status": "ok",
+    "error": null
+   },
+   {
+    "uid": "F37",
+    "name": "Foot Right screw hole",
+    "type": "sketch",
+    "component": "C2",
+    "dof": 0,
+    "status": "ok",
+    "error": null
+   },
+   {
+    "uid": "F38",
+    "name": "foot",
+    "type": "joint_origin",
+    "component": "C2",
+    "status": "ok",
+    "error": null
+   }
+  ]
+ },
+ "bodies": [
+  {
+   "uid": "F2.b0",
+   "name": "Foot Left",
+   "component": "C1",
+   "material": "petg_orange",
+   "appearance": "petg_orange",
+   "volume": 3314.562234597407
+  },
+  {
+   "uid": "F34.b0",
+   "name": "Foot Right",
+   "component": "C2",
+   "material": "petg_orange",
+   "appearance": "petg_orange",
+   "volume": 3314.5622345974107
+  }
+ ]
+}

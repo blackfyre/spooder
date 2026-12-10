@@ -1,0 +1,80 @@
+{
+ "timeline": {
+  "features": [
+   {
+    "uid": "F1",
+    "name": "Base1",
+    "type": "base",
+    "status": "ok",
+    "error": null
+   },
+   {
+    "uid": "F2",
+    "name": "Foot Left copy",
+    "type": "derive",
+    "status": "ok",
+    "error": null
+   },
+   {
+    "uid": "F3",
+    "name": "Mirror plane",
+    "type": "construction_plane",
+    "status": "ok",
+    "error": null
+   },
+   {
+    "uid": "F4",
+    "name": "Mirrored",
+    "type": "mirror",
+    "status": "ok",
+    "error": null
+   },
+   {
+    "uid": "F5",
+    "name": "Copy removed",
+    "type": "remove_body",
+    "status": "ok",
+    "error": null
+   },
+   {
+    "uid": "F6",
+    "name": "Offset",
+    "type": "move",
+    "status": "ok",
+    "error": null
+   },
+   {
+    "uid": "F7",
+    "name": "Foot Right screw hole",
+    "type": "sketch",
+    "dof": 0,
+    "status": "ok",
+    "error": null
+   },
+   {
+    "uid": "F8",
+    "name": "foot",
+    "type": "joint_origin",
+    "status": "ok",
+    "error": null
+   }
+  ]
+ },
+ "bodies": [
+  {
+   "uid": "F1.b0",
+   "name": "Foot Left (2)",
+   "material": "petg_orange",
+   "appearance": "petg_orange",
+   "visible": false,
+   "volume": 3314.562234597407
+  },
+  {
+   "uid": "F4.b0",
+   "name": "Foot Right",
+   "material": "petg_orange",
+   "appearance": "petg_orange",
+   "volume": 3314.5622345974107
+  }
+ ]
+}

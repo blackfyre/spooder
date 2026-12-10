@@ -1,300 +1,408 @@
-"""Finding the parts: every `<source>/parts/*.py` not starting with `_`.
+"""Finding the parts: the script contract (design.md, "The script contract").
 
-A source is a folder beside this file that holds a `parts/` folder. Each
-discovered part file defines `PARTS`, a list of declarations, each a dict:
-- `name`: upstream's file name without `.stl`;
-- `stl`: the reference STL, relative to the repository root;
-- `build`: a function returning the solid, in the STL's coordinates; or, for
-  the second side of a mirrored pair only, `mirror_of` (the first side's
-  name) and `plane` (a build123d `Plane`) instead;
-- `exceptions` (optional): per-gate limits, `{gate: {"limit", "feature",
-  "reason"}}`, the gates being those in `gates.EXCEPTION_GATES`.
+A source is a folder beside this file (not a symbolic link) named after a
+reference folder, `hardware/<source>/stl/` in the repository, or holding a
+`finish/` or a `checks/` folder. Each `<source>/<group>.json` is
+a group script, a JSON array of MitCad commands that builds one design; it
+has a finish script `<source>/finish/<group>.json` (the materials) and a
+check script `<source>/checks/<group>.json` (the parametric checks), and each
+finish or check script has its group script. A part is a component that a
+group script creates (`create_component`) whose name is a reference STL's
+name without `.stl`; every component a group script creates must be one.
 
-A file declares one part, or two for a mirrored pair. Before any file in
-`parts/` is imported (the `_` helpers too), it is parsed and must import only
-the allowlist and call no file-reading or code-loading function (design:
-"Part contract and discovery"); part code therefore cannot read the STL it
-is checked against.
+Before MitCad runs anything, each group script is refused, naming the script
+and the step index, when it holds, at any depth:
+- a command other than `GROUP_COMMANDS` (what `export-script` writes);
+- a command or a feature type, in any letter case, that reads a file,
+  inserts or links a design, pastes, converts a mesh or makes a base feature
+  (`REFUSED` and `REFUSED_PREFIXES`, also after a `<namespace>.` prefix such
+  as `sketch.import_points`);
+- a command that writes a file (every name starting with `save`, `export`
+  or `write`, or holding `as_design`), or any file named (`FILE_KEYS`);
+- a fixed reference: an origin, a point or a line's start or end written as
+  coordinates (numbers or text), an origin with a normal or a direction, a
+  `helix` or `fixed_curves` path, or a reference of type `fixed`, outside a
+  sketch's own entities, constraints and dimensions (in sketch coordinates,
+  held by the sketch's plane), a face sketch's `placed` (which follows its
+  face) and expectations.
+Each finish script is refused, naming the script and the step index, when it
+holds any command other than `FINISH_COMMANDS`, and each check script when it
+holds a command that writes a file or names a file. A JSON file that no group
+would build (beside build.py, in a folder that is not a source, in a source's
+other folders, or named `.JSON`) fails, so no script is passed over. Each script is read
+once: the build runs, and stamps, the bytes the scan read.
 """
 
 from __future__ import annotations
 
-import ast
-import functools
-import importlib
-import importlib.util
-import re
-import sys
-import types
-from collections.abc import Callable
+import json
+import numbers
 from dataclasses import dataclass, field
 from pathlib import Path
 
-PARTS_DIR = "parts"
-# Modules a file in parts/ may import, besides its siblings in parts/.
-# __future__ is a compiler directive, not a module that reads anything.
-ALLOWED_IMPORTS = frozenset({"__future__", "math", "dataclasses", "typing", "build123d"})
-# Built-ins that read files, load code or reach other modules' globals,
-# refused as any reference.
-BANNED_NAMES = frozenset({"open", "exec", "eval", "compile", "__import__", "getattr", "__builtins__",
-                          "globals", "locals", "vars", "breakpoint"})
-# build123d's mesh and file importers, refused as a name, an imported name or
-# an attribute (so `b.import_stl` fails as well as `import_stl`): these, and
-# every name starting with IMPORTER_PREFIX (`import_dxf`, `import_svg`, ...).
-BANNED_BUILD123D = frozenset({"import_stl", "import_3mf", "import_step", "import_brep", "Mesher"})
-IMPORTER_PREFIX = "import_"
-# A helper declares no part; this name in one fails the scan.
-PARTS_NAME = "PARTS"
-
-
-def banned_build123d(name: str) -> bool:
-    return name in BANNED_BUILD123D or name.startswith(IMPORTER_PREFIX)
-
-
-@functools.cache
-def module_attributes() -> frozenset[str]:
-    """Names under which an allowed module holds another module (such as
-    `dataclasses.sys` or `build123d.importers`): refused as attributes, so an
-    allowed module is no route to `sys`, `os` or the importers."""
-    names = set()
-    for mod in sorted(ALLOWED_IMPORTS - {"__future__"}):
-        module = importlib.import_module(mod)
-        names |= {n for n in dir(module) if isinstance(getattr(module, n, None), types.ModuleType)}
-    return frozenset(names)
-
-
-def dunder(name: str) -> bool:
-    return name.startswith("__") and name.endswith("__")
-DECLARATION_KEYS = frozenset({"name", "stl", "build", "mirror_of", "plane", "exceptions"})
-EXCEPTION_KEYS = frozenset({"limit", "feature", "reason"})
+FINISH_DIR = "finish"
+CHECKS_DIR = "checks"
+# Commands and feature types a group script must not hold (normalised: case
+# folded, surrounding blanks and the namespace before the last "." removed).
+REFUSED = frozenset({"insert_component", "paste_new", "paste", "base", "derived_part"})
+REFUSED_PREFIXES = ("import_", "mesh_", "insert_", "paste_", "link_")
+# The only commands a group script may hold, at any depth: what
+# `export-script` writes for a part design. Anything else (MitCad has over
+# 400 commands, some reading or writing files) fails, naming the command.
+GROUP_COMMANDS = frozenset({
+    "add_parameter", "add_parameter_group", "set_parameter_group", "order_parameter_group", "set_parameter",
+    "create_component", "activate_component", "add_feature", "rename_body", "rename_feature", "group_features",
+    "set_marker", "set_body_visible", "suppress_feature", "set_feature_visible", "set_units", "copy_occurrence",
+})
+# Keys whose text names a file to read or write, refused in group and check
+# scripts.
+FILE_KEYS = ("path", "file", "filename", "url")
+# Commands that write a file, refused in group and check scripts (the build
+# writes only under build/, and only through its own steps): every name
+# starting with one of these, or holding "as_design".
+WRITING_PREFIXES = ("save", "export", "write")
+# Folders beside the scripts that are not sources: the wrapper's recorded
+# MitCad output.
+NOT_SOURCES = frozenset({"testdata", "__pycache__"})
+# The keys whose text names a command or a feature type.
+COMMAND_KEYS = ("cmd", "type")
+# The only commands a finish script may hold.
+FINISH_COMMANDS = frozenset({"create_appearance", "create_material", "set_body_material"})
+# Steps that are not commands: expectations and comments.
+NON_COMMAND_KEYS = frozenset({"expect", "comment"})
+# A sketch's own geometry, in sketch coordinates: not a fixed reference.
+SKETCH_INTERNALS = frozenset({"entities", "constraints", "dimensions"})
+# Subtrees where coordinates are not a reference: a face sketch's recorded
+# placement on its face (`placed`, which follows the face) and expectations.
+NOT_REFERENCES = frozenset({"placed", "expect"})
 
 
 @dataclass
-class Declaration:
+class Group:
     name: str
-    stl: Path  # absolute
-    file: Path
-    build: Callable[[], object] | None = None
-    mirror_of: str | None = None
-    plane: object | None = None
-    exceptions: dict[str, dict] = field(default_factory=dict)
+    source: str
+    script: Path
+    finish: Path
+    checks: Path
+    parts: list[str] = field(default_factory=list)
+    # Each script's bytes as scanned: the build runs and stamps these, not
+    # whatever the committed file holds later.
+    texts: dict[str, bytes] = field(default_factory=dict)
 
 
 @dataclass
 class Source:
     name: str
     path: Path
-    parts: list[Declaration]
+    reference: Path  # the folder of reference STLs
+    groups: list[Group] = field(default_factory=list)
+
+    @property
+    def parts(self) -> list[str]:
+        return [p for g in self.groups for p in g.parts]
 
 
-def find_sources(root: Path) -> list[Path]:
-    """The source folders under `root`; a symbolic link is not one (it could
-    lead recovery and publishing outside the checkout), see `linked_sources`."""
-    return sorted(p for p in root.iterdir() if p.is_dir() and not p.is_symlink() and (p / PARTS_DIR).is_dir())
+def normalise(name: str) -> str:
+    return name.strip().casefold().rsplit(".", 1)[-1].strip()
 
 
-def linked_sources(root: Path) -> list[Path]:
+def refused_name(name: str) -> bool:
+    """A command or feature type that brings geometry from outside the
+    script: an import, an insert, a paste, a mesh or a base feature."""
+    whole = name.strip().casefold()
+    return any(n in REFUSED or n.startswith(REFUSED_PREFIXES) for n in (whole, normalise(name)))
+
+
+def writes_file(name: str) -> bool:
+    return any(n.startswith(WRITING_PREFIXES) or "as_design" in n for n in (name.strip().casefold(), normalise(name)))
+
+
+def is_coordinates(value) -> bool:
+    """A position written out: a list of two or three numbers, as JSON
+    numbers or as text ("1 mm", an expression), not tied to any geometry."""
+    return (isinstance(value, list) and len(value) in (2, 3)
+            and all((isinstance(c, numbers.Real) and not isinstance(c, bool)) or isinstance(c, str) for c in value))
+
+
+def walk(node, in_sketch: bool = False, parent_key: str = ""):
+    """Every dict under `node` with its parent key and whether its
+    coordinates are exempt from the fixed-reference rule (a sketch's own
+    geometry, a face sketch's `placed`, an expectation)."""
+    if isinstance(node, dict):
+        yield node, parent_key, in_sketch
+        sketch = isinstance(node.get("type"), str) and normalise(node["type"]) == "sketch"
+        for key, value in node.items():
+            yield from walk(value, in_sketch or (sketch and key in SKETCH_INTERNALS) or key in NOT_REFERENCES, key)
+    elif isinstance(node, list):
+        for value in node:
+            yield from walk(value, in_sketch, parent_key)
+
+
+def commands_and_definitions(node):
+    """Every dict under `node` outside expectations, whose answers name
+    occurrence paths (`"path": "O1/O3"`), not files."""
+    if isinstance(node, dict):
+        yield node
+        for key, value in node.items():
+            if key != "expect":
+                yield from commands_and_definitions(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from commands_and_definitions(value)
+
+
+def writing_failures(step, label: str) -> list[str]:
+    """Commands that write a file, and any file named, at any depth."""
+    failures = []
+    for node in commands_and_definitions(step):
+        if isinstance(node.get("cmd"), str) and writes_file(node["cmd"]):
+            failures.append(f"{label}: command {node['cmd']!r} is refused (it writes a file; the build writes only "
+                            "under build/)")
+        for key in FILE_KEYS:
+            if isinstance(node.get(key), str):
+                failures.append(f"{label}: {key} {node[key]!r} is refused (a script reads or writes no file)")
+    return failures
+
+
+def step_failures(step, label: str) -> list[str]:
+    """The refused commands and fixed references in one step of a group script."""
+    failures = writing_failures(step, label)
+    for node, _, exempt in walk(step):
+        cmd = node.get("cmd")
+        if cmd is not None and not (isinstance(cmd, str) and cmd in GROUP_COMMANDS):
+            failures.append(f"{label}: command {cmd!r} is refused in a group script (only "
+                            f"{', '.join(sorted(GROUP_COMMANDS))})")
+        for key in COMMAND_KEYS:
+            value = node.get(key)
+            if isinstance(value, str) and refused_name(value):
+                failures.append(f"{label}: {key} {value!r} is refused (it imports, inserts, pastes, links, "
+                                "converts a mesh or makes a base feature)")
+        if exempt:
+            continue
+        if is_coordinates(node.get("origin")) or ("origin" in node and ("normal" in node or "direction" in node)):
+            # A frame_override's origin too: frames take their origins from
+            # geometry (design.md, "Named mount frames").
+            failures.append(f"{label}: a fixed plane, axis or frame (an origin written as numbers) is refused; "
+                            "place it on the model's faces, origin planes or construction geometry")
+        if is_coordinates(node.get("point")):
+            failures.append(f"{label}: a fixed point (written as numbers) is refused; place it on the model's "
+                            "geometry")
+        if is_coordinates(node.get("start")) or is_coordinates(node.get("end")):
+            failures.append(f"{label}: a fixed line (start or end written as numbers) is refused; place it on "
+                            "the model's geometry")
+        for key in ("helix", "fixed_curves"):
+            if key in node:
+                failures.append(f"{label}: a fixed path ({key}) is refused; place it on the model's geometry")
+        if isinstance(node.get("type"), str) and normalise(node["type"]) == "fixed":
+            failures.append(f"{label}: a reference of type 'fixed' is refused; place it on the model's geometry")
+    return failures
+
+
+def load_script(path: Path, label: str) -> tuple[list | None, bytes, list[str]]:
+    """A script's steps and the bytes they were read from (read once)."""
+    try:
+        text = path.read_bytes()
+        steps = json.loads(text.decode())
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as e:
+        return None, b"", [f"{label}: does not parse as JSON: {e}"]
+    if not isinstance(steps, list):
+        return None, text, [f"{label}: a script is a JSON array of steps"]
+    return steps, text, []
+
+
+def scan_group(steps: list, label: str) -> tuple[list[str], list[str]]:
+    """The component names a group script creates, and its refused steps."""
+    failures, components = [], []
+    for i, step in enumerate(steps):
+        where = f"{label}: step {i}"
+        if not isinstance(step, dict):
+            failures.append(f"{where}: a step is a JSON object")
+            continue
+        failures += step_failures(step, where)
+        for node, _, _ in walk(step):
+            if isinstance(node.get("cmd"), str) and normalise(node["cmd"]) == "create_component":
+                name = node.get("name")
+                if not isinstance(name, str) or not name.strip():
+                    failures.append(f"{where}: create_component without a name")
+                else:
+                    components.append(name)
+    return components, failures
+
+
+def scan_checks(steps: list, label: str) -> list[str]:
+    """The refused steps of a check script: commands that write a file. (A
+    check script runs on a copy of the group design, so what it changes
+    reaches no output; what it writes would.)"""
+    failures = []
+    for i, step in enumerate(steps):
+        where = f"{label}: step {i}"
+        if not isinstance(step, dict):
+            failures.append(f"{where}: a step is a JSON object")
+            continue
+        failures += writing_failures(step, where)
+    return failures
+
+
+def scan_finish(steps: list, label: str) -> list[str]:
+    """The refused steps of a finish script: any command but FINISH_COMMANDS,
+    at any depth."""
+    allowed = ", ".join(sorted(FINISH_COMMANDS))
+    failures = []
+    for i, step in enumerate(steps):
+        where = f"{label}: step {i}"
+        if not isinstance(step, dict):
+            failures.append(f"{where}: a step is a JSON object")
+            continue
+        if "cmd" not in step and not (set(step) & NON_COMMAND_KEYS):
+            failures.append(f"{where}: neither a command nor an expectation or comment")
+            continue
+        for node, _, _ in walk(step):
+            cmd = node.get("cmd")
+            if cmd is not None and (not isinstance(cmd, str) or cmd not in FINISH_COMMANDS):
+                failures.append(f"{where}: command {cmd!r} is refused in a finish script (only {allowed})")
+    return failures
+
+
+def reference_folder(path: Path, repo_root: Path) -> Path:
+    return repo_root / "hardware" / path.name / "stl"
+
+
+def is_source(path: Path, repo_root: Path) -> bool:
+    """A folder with a `finish/` or a `checks/` folder, or named after a
+    reference folder (so its group scripts are never passed over)."""
+    return ((path / FINISH_DIR).is_dir() or (path / CHECKS_DIR).is_dir()
+            or reference_folder(path, repo_root).is_dir())
+
+
+def find_sources(root: Path, repo_root: Path) -> list[Path]:
+    """The source folders under `root`; a symbolic link is not one (see
+    `linked_sources`)."""
+    return sorted(p for p in root.iterdir() if p.is_dir() and not p.is_symlink() and is_source(p, repo_root))
+
+
+def linked_sources(root: Path, repo_root: Path) -> list[Path]:
     """Symbolic links under `root` that would otherwise be sources."""
-    return sorted(p for p in root.iterdir() if p.is_symlink() and p.is_dir() and (p / PARTS_DIR).is_dir())
+    return sorted(p for p in root.iterdir() if p.is_symlink() and p.is_dir() and is_source(p, repo_root))
 
 
-def scan_file(path: Path, siblings: set[str], label: str) -> list[str]:
-    """The allowlist scan of one file in parts/, before it is imported."""
-    try:
-        tree = ast.parse(path.read_text(), filename=str(path))
-    except SyntaxError as e:
-        return [f"{label}: does not parse: {e.msg} (line {e.lineno})"]
+def stl_names(reference: Path) -> set[str]:
+    return {p.stem for p in reference.iterdir() if p.is_file() and p.suffix.lower() == ".stl"}
+
+
+def load_source(path: Path, root: Path, repo_root: Path) -> tuple[Source, list[str]]:
+    source = Source(path.name, path, reference_folder(path, repo_root))
     failures = []
-    if path.name.startswith("_"):
-        # Any binding of PARTS, at any depth and in any target form (a tuple,
-        # a conditional, a `global` in a function).
-        for node in ast.walk(tree):
-            if ((isinstance(node, ast.Name) and node.id == PARTS_NAME and not isinstance(node.ctx, ast.Load))
-                    or (isinstance(node, (ast.Global, ast.Nonlocal)) and PARTS_NAME in node.names)):
-                failures.append(f"{label}:{node.lineno}: a helper declares no part; move {PARTS_NAME} to a part "
-                                "file not starting with _")
-
-    def allowed(module: str) -> bool:
-        return module in ALLOWED_IMPORTS or module in siblings
-
-    for node in ast.walk(tree):
-        line = getattr(node, "lineno", "?")
-        if isinstance(node, ast.Import):
-            for alias in node.names:
-                if not allowed(alias.name):
-                    failures.append(f"{label}:{line}: imports {alias.name}, outside the allowlist")
-        elif isinstance(node, ast.ImportFrom):
-            if node.level:
-                failures.append(f"{label}:{line}: relative import; import a sibling by its name")
-            elif not allowed(node.module or ""):
-                failures.append(f"{label}:{line}: imports from {node.module}, outside the allowlist")
-            for alias in node.names:
-                if alias.name == "*":
-                    failures.append(f"{label}:{line}: imports *; import each name, so the scan sees it")
-                elif banned_build123d(alias.name):
-                    failures.append(f"{label}:{line}: imports {alias.name}, which reads a file")
-                elif dunder(alias.name) or alias.name in module_attributes():
-                    failures.append(f"{label}:{line}: imports {alias.name}, another module through an allowed one")
-        elif isinstance(node, ast.Name) and (node.id in BANNED_NAMES or banned_build123d(node.id)):
-            failures.append(f"{label}:{line}: uses {node.id}, which reads a file or loads code")
-        elif isinstance(node, ast.Attribute) and (banned_build123d(node.attr) or dunder(node.attr)
-                                                  or node.attr in module_attributes()):
-            failures.append(f"{label}:{line}: uses .{node.attr}, which reads a file, loads code or reaches "
-                            "another module")
-    return failures
-
-
-def valid_name(name: str) -> bool:
-    return (name == name.strip() and not name.startswith(".") and "/" not in name and "\\" not in name
-            and all(ch.isprintable() for ch in name))
-
-
-def module_name(source: str, stem: str) -> str:
-    return "_spooder_reference_part__" + re.sub(r"\W", "_", source) + "__" + stem
-
-
-def load_module(path: Path, name: str):
-    spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-def check_exceptions(label: str, name: str, exceptions, gates: frozenset[str]) -> list[str]:
-    if not isinstance(exceptions, dict):
-        return [f"{label}: {name}: exceptions must be a dict of gate to limit"]
-    failures = []
-    for gate, spec in exceptions.items():
-        if gate not in gates:
-            failures.append(f"{label}: {name}: exception for unknown gate {gate!r} (gates: {', '.join(sorted(gates))})")
-            continue
-        if not isinstance(spec, dict) or set(spec) != EXCEPTION_KEYS:
-            failures.append(f"{label}: {name}: exception {gate} needs exactly {', '.join(sorted(EXCEPTION_KEYS))}")
-            continue
-        limit = spec["limit"]
-        if isinstance(limit, bool) or not isinstance(limit, (int, float)) or not limit > 0:
-            failures.append(f"{label}: {name}: exception {gate}'s limit must be a positive number")
-        for key in ("feature", "reason"):
-            if not isinstance(spec[key], str) or not spec[key].strip():
-                failures.append(f"{label}: {name}: exception {gate} must name its {key}")
-    return failures
-
-
-def declarations(module, path: Path, label: str, repo_root: Path) -> tuple[list[Declaration], list[str]]:
-    """A discovered file's PARTS, checked against the contract."""
-    from build123d import Plane
-
-    from gates import EXCEPTION_GATES
-
-    parts = getattr(module, "PARTS", None)
-    if not isinstance(parts, (list, tuple)) or not parts:
-        return [], [f"{label}: declares no part (PARTS missing or empty)"]
-    if len(parts) > 2:
-        return [], [f"{label}: declares {len(parts)} parts; a file declares one, or two for a mirrored pair"]
-    failures, out = [], []
-    for i, d in enumerate(parts):
-        if not isinstance(d, dict):
-            failures.append(f"{label}: PARTS[{i}] is not a dict")
-            continue
-        unknown = set(d) - DECLARATION_KEYS
-        if unknown:
-            failures.append(f"{label}: PARTS[{i}] has unknown keys {', '.join(sorted(unknown))}")
-        name, stl = d.get("name"), d.get("stl")
-        if not isinstance(name, str) or not name.strip():
-            failures.append(f"{label}: PARTS[{i}] has no name")
-            continue
-        if not valid_name(name):
-            failures.append(f"{label}: {name!r}: a part name is one file name (no path separator, control "
-                            "character or leading dot), as its STEP file is named after it")
-            continue
-        repo = repo_root.resolve()
-        stl_path = (repo / stl).resolve() if isinstance(stl, str) else None
-        if (not isinstance(stl, str) or not stl.lower().endswith(".stl") or Path(stl).is_absolute()
-                or not stl_path.is_relative_to(repo)):
-            failures.append(f"{label}: {name}: stl must be the reference STL's path relative to the repository "
-                            "root, inside it")
-            continue
-        if not stl_path.is_file():
-            failures.append(f"{label}: {name}: STL {stl} not found")
-        build, mirror_of, plane = d.get("build"), d.get("mirror_of"), d.get("plane")
-        if i == 0:
-            if mirror_of is not None or plane is not None:
-                failures.append(f"{label}: {name}: the first declaration is modelled; mirror_of and plane belong to "
-                                "the second side of a pair")
-            if not callable(build):
-                failures.append(f"{label}: {name}: build must be a function returning the solid")
-        else:
-            first = parts[0].get("name") if isinstance(parts[0], dict) else None
-            if build is not None:
-                failures.append(f"{label}: {name}: the second side of a mirrored pair has no build of its own; "
-                                "it is the mirror of the first")
-            if mirror_of != first:
-                failures.append(f"{label}: {name}: a second declaration must be a mirrored pair's second side, "
-                                f"with mirror_of the first side's name ({first!r}), not {mirror_of!r}")
-            if not isinstance(plane, Plane):
-                failures.append(f"{label}: {name}: a mirrored side needs plane, a build123d Plane")
-        exceptions = d.get("exceptions", {})
-        failures += check_exceptions(label, name, exceptions, EXCEPTION_GATES)
-        out.append(Declaration(name, stl_path, path, build=build, mirror_of=mirror_of, plane=plane,
-                               exceptions=dict(exceptions) if isinstance(exceptions, dict) else {}))
-    return out, failures
-
-
-def load_source(source_dir: Path, root: Path, repo_root: Path) -> tuple[Source, list[str]]:
-    parts_dir = source_dir / PARTS_DIR
-    files = sorted(parts_dir.glob("*.py"))
-    siblings = {f.stem for f in files}
-    failures = []
-    for f in files:
-        failures += scan_file(f, siblings, str(f.relative_to(root)))
-    source = Source(source_dir.name, source_dir, [])
-    if failures:
-        return source, failures  # nothing in this source is imported
-    sys.path.insert(0, str(parts_dir))
-    try:
-        for f in files:
-            if f.name.startswith("_"):
-                continue
-            label = str(f.relative_to(root))
-            try:
-                module = load_module(f, module_name(source_dir.name, f.stem))
-            except Exception as e:  # noqa: BLE001 - any error in a part file is its failure
-                failures.append(f"{label}: import failed: {type(e).__name__}: {e}")
-                continue
-            decls, errs = declarations(module, f, label, repo_root)
-            source.parts += decls
+    rel = lambda p: str(p.relative_to(root))  # noqa: E731
+    if not source.reference.is_dir():
+        failures.append(f"{path.name}: no reference folder {source.reference.relative_to(repo_root)} "
+                        "(its STLs name the parts)")
+        stls = set()
+    else:
+        stls = stl_names(source.reference)
+    scripts = {p.stem: p for p in sorted(path.glob("*.json"))}
+    for kind in (FINISH_DIR, CHECKS_DIR):
+        for p in sorted((path / kind).glob("*.json")):
+            if p.stem not in scripts:
+                failures.append(f"{rel(p)}: no group script {p.stem}.json beside {kind}/")
+    for name, script in scripts.items():
+        group = Group(name, path.name, script, path / FINISH_DIR / script.name, path / CHECKS_DIR / script.name)
+        label = rel(script)
+        for companion, what in ((group.finish, "finish"), (group.checks, "check")):
+            if not companion.is_file():
+                failures.append(f"{label}: no {what} script {rel(companion)}")
+        steps, group.texts["script"], errs = load_script(script, label)
+        failures += errs
+        if steps is not None:
+            components, errs = scan_group(steps, label)
             failures += errs
-    finally:
-        sys.path.remove(str(parts_dir))
-        # Siblings imported by their bare names belong to this source only.
-        for key, mod in list(sys.modules.items()):
-            mfile = getattr(mod, "__file__", None)
-            if mfile and Path(mfile).parent == parts_dir and not key.startswith("_spooder_reference_part__"):
-                del sys.modules[key]
+            seen = set()
+            for c in components:
+                if c in seen:
+                    failures.append(f"{label}: part {c!r} is created twice")
+                    continue
+                seen.add(c)
+                if c not in stls:
+                    failures.append(f"{label}: component {c!r} is named after no STL in "
+                                    f"{source.reference.relative_to(repo_root)}")
+                else:
+                    group.parts.append(c)
+            if not components:
+                failures.append(f"{label}: its design holds no part (no component named after a reference STL)")
+        if group.finish.is_file():
+            fsteps, group.texts["finish"], errs = load_script(group.finish, rel(group.finish))
+            failures += errs
+            if fsteps is not None:
+                failures += scan_finish(fsteps, rel(group.finish))
+        if group.checks.is_file():
+            csteps, group.texts["checks"], errs = load_script(group.checks, rel(group.checks))
+            failures += errs
+            if csteps is not None:
+                failures += scan_checks(csteps, rel(group.checks))
+        source.groups.append(group)
     return source, failures
 
 
+def json_like(path: Path) -> bool:
+    return path.is_file() and path.suffix.casefold() == ".json"
+
+
+def stray_scripts(root: Path, repo_root: Path, sources: list[Path]) -> list[str]:
+    """Scripts no group would build: JSON files beside build.py, in a folder
+    here that is not a source (dot-folders, `NOT_SOURCES` and symbolic links,
+    which fail on their own, aside), in a source's folders other than
+    finish/ and checks/, or named `*.json` in another letter case."""
+    failures = []
+    for f in sorted(p for p in root.iterdir() if json_like(p)):
+        failures.append(f"{f.name}: a script beside build.py belongs in a source folder")
+    for d in sorted(root.iterdir()):
+        if not d.is_dir() or d.name in NOT_SOURCES or (d.name.startswith(".") and d not in sources):
+            continue
+        if d.is_symlink():
+            if not is_source(d, repo_root) and any(json_like(p) for p in d.iterdir()):
+                failures.append(f"{d.relative_to(root)}: holds JSON scripts but is a symbolic link, not a source "
+                                "folder")
+            continue
+        found = sorted(p for p in d.rglob("*") if json_like(p))
+        if d not in sources:
+            if found:
+                failures.append(f"{d.relative_to(root)}: holds JSON scripts but is not a source (no reference "
+                                f"folder {reference_folder(d, repo_root).relative_to(repo_root)}, finish/ or checks/)")
+            continue
+        for f in found:
+            where = f.parent.relative_to(d)
+            if f.suffix != ".json":
+                failures.append(f"{f.relative_to(root)}: a script's name ends in .json, in lower case")
+            elif str(where) not in (".", FINISH_DIR, CHECKS_DIR):
+                failures.append(f"{f.relative_to(root)}: a script lies beside the group scripts or in finish/ or "
+                                "checks/, not in another folder")
+    return failures
+
+
 def discover(root: Path, repo_root: Path) -> tuple[list[Source], list[str]]:
-    """Every source under `root` with its parts, and every contract failure."""
+    """Every source under `root` with its groups and parts, and every
+    contract failure."""
     sources, failures = [], []
-    for d in linked_sources(root):
+    for d in linked_sources(root, repo_root):
         failures.append(f"{d.relative_to(root)}: a source is a folder here, not a symbolic link")
-    for d in find_sources(root):
+    sources_found = find_sources(root, repo_root)
+    failures += stray_scripts(root, repo_root, sources_found)
+    for d in sources_found:
         source, errs = load_source(d, root, repo_root)
         sources.append(source)
         failures += errs
-    names: dict[str, Path] = {}
-    stls: dict[Path, str] = {}
+    parts: dict[str, Path] = {}
+    groups: dict[str, Path] = {}
     for source in sources:
-        for p in source.parts:
-            label = str(p.file.relative_to(root))
-            if p.name in names:
-                failures.append(f"{label}: part name {p.name!r} is also declared in {names[p.name].relative_to(root)}")
+        for g in source.groups:
+            label = str(g.script.relative_to(root))
+            if g.name in groups:
+                # The build writes build/cad/<folder>/<group>.mitcad.
+                failures.append(f"{label}: group {g.name!r} is also {groups[g.name].relative_to(root)}")
             else:
-                names[p.name] = p.file
-            if p.stl in stls:
-                failures.append(f"{label}: {p.name}: STL {p.stl.name} is also declared by {stls[p.stl]}")
-            else:
-                stls[p.stl] = p.name
+                groups[g.name] = g.script
+            for p in g.parts:
+                if p in parts and parts[p] != g.script:
+                    failures.append(f"{label}: part {p!r} is also created in {parts[p].relative_to(root)}")
+                else:
+                    parts.setdefault(p, g.script)
     return sources, failures
