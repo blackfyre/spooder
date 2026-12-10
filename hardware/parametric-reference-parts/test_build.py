@@ -20,7 +20,7 @@ MCP server (`testdata/mcp-feet.json`: `mount_frames`, `bodies`,
 design with its root active and of its two per-part designs, recorded with
 MitCad 0.77.0; the materials trimmed to the design's own and the
 appearances to the three the check reads), and on answers made from
-`geometry.py` for Frame Top, which no group builds yet.
+`geometry.py` for Frame Top.
 
 The coxa comparison runs on recorded `faces` answers (`geometry: true`) of
 the four coxa parts in the coxa group design (`testdata/mcp-coxa-faces.json`,
@@ -28,6 +28,12 @@ recorded with MitCad 0.77.0 from `aecert-hexapod-v1/coxa.json`, each face
 trimmed to the fields the comparison reads and its first name), against the
 committed source README and record, each mutated where a test needs a
 failure.
+
+The frame comparison runs the same way on recorded `faces` answers of Frame
+Top, Frame Bottom, the Servo Mount and the Bearing Axle Mount in the frame
+group design (`testdata/mcp-frame-faces.json`, recorded with MitCad 0.77.0
+from `aecert-hexapod-v1/frame.json`, each face trimmed the same way and the
+plates' to their cylindrical faces), against the committed record.
 """
 
 from __future__ import annotations
@@ -1464,6 +1470,166 @@ class CoxaComparison(unittest.TestCase):
         other = build.Group("feet", SOURCE, HERE / SOURCE / "feet.json", HERE / SOURCE / "finish" / "feet.json",
                             HERE / SOURCE / "checks" / "feet.json", ["Foot Left"])
         self.assertEqual(build.comparison_failures(paths, other, FakeDocument({}), {}), [])
+
+
+class FrameComparison(unittest.TestCase):
+    """The frame comparison (comparisons.py) on recorded answers."""
+
+    def setUp(self):
+        self.answers = recorded("mcp-frame-faces.json")
+        self.record = (build.REPO / "hardware" / SOURCE / "README.md").read_text()
+
+    def measured(self, answers=None):
+        answers = answers or self.answers
+        return {p: comparisons.frame_values(p, answers[p]["faces"]) for p in comparisons.FRAME_PARTS}
+
+    def failures(self, record=None, measured=None):
+        return comparisons.frame_failures(record if record is not None else self.record,
+                                          measured if measured is not None else self.measured(),
+                                          comparisons.FRAME_PARTS, "record README.md")
+
+    def faces(self, answers, part):
+        return answers[part]["faces"]["faces"]
+
+    def test_the_built_design_matches_the_record(self):
+        measured = self.measured()
+        self.assertEqual(len(measured["Frame Bottom"]["Hole pair spacing"]), 6)
+        self.assertAlmostEqual(measured["Frame Top"]["Corner hole pairs from the centre"][0], 98.13, 9)
+        self.assertAlmostEqual(measured["Bearing Axle Mount"]["Axle off the screw line"][0], 9.9, 9)
+        self.assertEqual(self.failures(), [])
+
+    def test_a_moved_mount_hole_fails(self):
+        answers = copy.deepcopy(self.answers)
+        hole = [f for f in self.faces(answers, "Frame Bottom")
+                if abs(f["radius"] - 1.6) < 1e-9 and math.dist(f["origin"][:2], (87.6, 14.25)) < 1e-6]
+        self.assertTrue(hole)
+        for f in hole:
+            f["origin"][1] += 0.1
+        failures = self.failures(measured=self.measured(answers))
+        self.assertTrue(any("Frame Bottom: Hole pair spacing is 28.600 on the built design, 28.5 in the record" in f
+                            for f in failures), failures)
+        self.assertFalse(any("Frame Top" in f for f in failures), failures)
+
+    def test_a_face_moved_on_the_built_design_fails(self):
+        answers = copy.deepcopy(self.answers)
+        pad = max((f for f in self.faces(answers, "Servo Mount")
+                   if f["surface"] == "plane" and f["normal"] == [0.0, 0.0, 1.0]), key=lambda f: f["origin"][2])
+        pad["origin"][2] += 0.02
+        failures = self.failures(measured=self.measured(answers))
+        self.assertTrue(any("Servo Mount: Ear pad height is 5.020 on the built design, 5.0 in the record" in f
+                            for f in failures), failures)
+
+    def turn_holes(self, answers, part, centres, about, degrees):
+        """Turn the holes at `centres` (all their faces) about `about`."""
+        a = math.radians(degrees)
+        for f in self.faces(answers, part):
+            if abs(f["radius"] - 1.6) < 1e-9 and any(math.dist(f["origin"][:2], c) < 1e-6 for c in centres):
+                x, y = f["origin"][0] - about[0], f["origin"][1] - about[1]
+                f["origin"][0] = about[0] + x * math.cos(a) - y * math.sin(a)
+                f["origin"][1] = about[1] + x * math.sin(a) + y * math.cos(a)
+
+    def corner_pair(self):
+        u = (math.cos(math.radians(-56)), math.sin(math.radians(-56)))
+        v = (-u[1], u[0])
+        return [(98.13 * u[0] + s * v[0], 98.13 * u[1] + s * v[1]) for s in (14.25, -14.25)]
+
+    def test_a_corner_pair_turned_about_the_centre_fails(self):
+        answers = copy.deepcopy(self.answers)
+        # 0.0058° turns a hole 0.01004 mm at 99.16 mm from the centre: over
+        # 0.01 mm (its pair's middle, at 98.13 mm, only 0.00993 mm).
+        self.turn_holes(answers, "Frame Top", self.corner_pair(), (0.0, 0.0), 0.0058)
+        failures = self.failures(measured=self.measured(answers))
+        self.assertTrue(any("Frame Top: Corner hole pairs' angle from the x axis is 55.994 on the built design, 56.0 "
+                            "in the record" in f for f in failures), failures)
+        answers = copy.deepcopy(self.answers)
+        self.turn_holes(answers, "Frame Top", self.corner_pair(), (0.0, 0.0), 0.005)
+        self.assertEqual(self.failures(measured=self.measured(answers)), [])
+
+    def test_a_middle_pair_turned_about_the_centre_fails_either_way(self):
+        # 0.0065° turns a hole 0.01007 mm at 88.75 mm from the centre: over
+        # 0.01 mm (its pair's middle, at 87.60 mm, only 0.00994 mm). The pair
+        # on +x turned back reads 179.9935, folded through 180 - angle; the
+        # pair on -x reads 0.0065.
+        for pair, degrees in (([(87.6, 14.25), (87.6, -14.25)], -0.0065), ([(-87.6, 14.25), (-87.6, -14.25)], 0.0065)):
+            answers = copy.deepcopy(self.answers)
+            self.turn_holes(answers, "Frame Bottom", pair, (0.0, 0.0), degrees)
+            failures = self.failures(measured=self.measured(answers))
+            self.assertTrue(any("Frame Bottom: Middle hole pairs' angle from the x axis is 0.00" in f and
+                                "0.0 in the record" in f for f in failures), failures)
+            answers = copy.deepcopy(self.answers)
+            self.turn_holes(answers, "Frame Bottom", pair, (0.0, 0.0), degrees * 2 / 3)
+            self.assertEqual(self.failures(measured=self.measured(answers)), [])
+
+    def test_a_pair_turned_about_its_middle_fails(self):
+        # 0.045° turns a hole 0.0112 mm at 14.25 mm from the pair's middle.
+        pair = [(-87.6, 14.25), (-87.6, -14.25)]
+        answers = copy.deepcopy(self.answers)
+        self.turn_holes(answers, "Frame Bottom", pair, (-87.6, 0.0), 0.045)
+        failures = self.failures(measured=self.measured(answers))
+        self.assertTrue(any("Frame Bottom: Hole pairs' angle to the leg is 90.045 on the built design, 90.0 in the "
+                            "record" in f for f in failures), failures)
+        answers = copy.deepcopy(self.answers)
+        self.turn_holes(answers, "Frame Bottom", pair, (-87.6, 0.0), 0.035)
+        self.assertEqual(self.failures(measured=self.measured(answers)), [])
+
+    def test_a_moved_axle_or_end_face_fails(self):
+        answers = copy.deepcopy(self.answers)
+        for f in self.faces(answers, "Bearing Axle Mount"):
+            if f["surface"] == "cylinder" and abs(f["radius"] - 1.6) > 1e-9:
+                f["origin"][0] += 0.02
+        end = max((f for f in self.faces(answers, "Servo Mount")
+                   if f["surface"] == "plane" and f["normal"] == [1.0, 0.0, 0.0]), key=lambda f: f["origin"][0])
+        end["origin"][0] += 0.02
+        failures = self.failures(measured=self.measured(answers))
+        self.assertTrue(any("Bearing Axle Mount: Axle off the screw line is 9.920 on the built design, 9.9 in the "
+                            "record" in f for f in failures), failures)
+        self.assertTrue(any("Servo Mount: Length is 57.020 on the built design, 57.0 in the record" in f
+                            for f in failures), failures)
+
+    def test_a_reworded_record_fails(self):
+        for phrase in comparisons.FRAME_RECORD_PHRASES:
+            self.assertIn(phrase, self.record)
+            failures = self.failures(record=self.record.replace(phrase, phrase.replace(" ", "  ", 1)))
+            self.assertTrue(any(f"no longer says {phrase!r}" in f for f in failures), (phrase, failures))
+
+    def test_a_missing_mount_hole_fails(self):
+        answers = copy.deepcopy(self.answers)
+        for part in ("Frame Top", "Frame Bottom"):
+            faces = self.faces(answers, part)
+            faces[:] = [f for f in faces if not (abs(f["radius"] - 1.6) < 1e-9
+                                                 and math.dist(f["origin"][:2], (87.6, 14.25)) < 1e-6)]
+        # Frame Bottom has eleven holes left; on Frame Top a frame screw
+        # comes into the twelve and leaves five pairs.
+        for part in ("Frame Top", "Frame Bottom"):
+            with self.assertRaises(comparisons.Unmeasurable):
+                comparisons.frame_values(part, answers[part]["faces"])
+
+    def test_the_build_measures_the_frame_parts_of_the_group_design(self):
+        names = ("Hubcap",) + comparisons.FRAME_PARTS
+        comps = {f"C{i}": p for i, p in enumerate(names, 1)}
+        bodies = [{"uid": self.answers[p]["body"] if p in self.answers else "F2.b0", "name": p, "component": c}
+                  for c, p in comps.items()]
+        answers = {json.dumps({"query": "bodies"}): bodies}
+        for p in comparisons.FRAME_PARTS:
+            q = {"query": "faces", "body": self.answers[p]["body"], "geometry": True}
+            answers[json.dumps(q, sort_keys=True)] = self.answers[p]["faces"]
+        group = build.Group("frame", SOURCE, HERE / SOURCE / "frame.json", HERE / SOURCE / "finish" / "frame.json",
+                            HERE / SOURCE / "checks" / "frame.json", list(names))
+        paths = build.Paths(build.REPO)
+        self.assertEqual(build.comparison_failures(paths, group, FakeDocument(answers), comps), [])
+        # A part whose body is gone is named, and its figures are not measured.
+        answers[json.dumps({"query": "bodies"})] = [b for b in bodies if b["name"] != "Servo Mount"]
+        failures = build.comparison_failures(paths, group, FakeDocument(answers), comps)
+        self.assertIn("groups/frame.mitcad: Servo Mount: no body named 'Servo Mount' to measure", failures)
+        self.assertIn("hardware/aecert-hexapod-v1/README.md: Servo Mount: Ring height: not measured on the built "
+                      "design", failures)
+        # A refused query is named and does not stop the build.
+        del answers[json.dumps({"query": "faces", "body": self.answers["Frame Top"]["body"], "geometry": True},
+                               sort_keys=True)]
+        failures = build.comparison_failures(paths, group, FakeDocument(answers), comps)
+        self.assertTrue(any(f.startswith("groups/frame.mitcad: Frame Top: the frame comparison cannot be "
+                                         "measured: McpError: no recorded answer") for f in failures), failures)
+
 
 if __name__ == "__main__":
     unittest.main()

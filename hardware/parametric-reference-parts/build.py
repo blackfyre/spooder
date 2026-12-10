@@ -672,9 +672,11 @@ def frame_and_material_failures(mitcad: Mitcad, paths: Paths, group: Group, info
 def comparison_failures(paths: Paths, group: Group, doc, comps: dict[str, str]) -> list[str]:
     """The source README's comparisons of the group's parts (comparisons.py),
     measured on the built group design `doc` (an open MCP document, or
-    recorded answers with the same `query`): for now the coxa comparison."""
-    parts = [p for p in group.parts if p in comparisons.COXA_PARTS]
-    if not parts:
+    recorded answers with the same `query`): the coxa comparison and the
+    frame comparison."""
+    coxa = [p for p in group.parts if p in comparisons.COXA_PARTS]
+    frame = [p for p in group.parts if p in comparisons.FRAME_PARTS]
+    if not coxa and not frame:
         return []
     source = group.script.parent
     readme = source / SOURCE_README
@@ -685,8 +687,10 @@ def comparison_failures(paths: Paths, group: Group, doc, comps: dict[str, str]) 
     try:
         bodies = part_checks.bodies_by_part(doc.query({"query": "bodies"}), comps)
     except BuildError as e:
-        return [f"{design}: the coxa comparison: {e}"]
-    for part in parts:
+        return [f"{design}: the {'coxa' if coxa else 'frame'} comparison: {e}"]
+    for part in coxa + frame:
+        which, measure = (("coxa", comparisons.coxa_values) if part in coxa
+                          else ("frame", comparisons.frame_values))
         body = next((b for b in bodies.get(part, []) if b.get("name") == part), None)
         if body is None:
             failures.append(f"{design}: {part}: no body named {part!r} to measure")
@@ -694,15 +698,18 @@ def comparison_failures(paths: Paths, group: Group, doc, comps: dict[str, str]) 
         # A refused query or a malformed answer is named, not raised: the
         # build goes on to its other checks.
         try:
-            measured[part] = comparisons.coxa_values(
-                part, doc.query({"query": "faces", "body": body.get("uid"), "geometry": True}))
+            measured[part] = measure(part, doc.query({"query": "faces", "body": body.get("uid"), "geometry": True}))
         except (BuildError, comparisons.Unmeasurable, KeyError, TypeError, ValueError) as e:
-            failures.append(f"{design}: {part}: the coxa comparison cannot be measured: {type(e).__name__}: {e}")
+            failures.append(f"{design}: {part}: the {which} comparison cannot be measured: {type(e).__name__}: {e}")
     try:
         texts = readme.read_text(), record.read_text()
     except OSError as e:
-        return failures + [f"{group.name}: the coxa comparison: {e}"]
-    return failures + comparisons.coxa_failures(*texts, measured, label, record_label)
+        return failures + [f"{group.name}: the {'coxa' if coxa else 'frame'} comparison: {e}"]
+    if coxa:
+        failures += comparisons.coxa_failures(*texts, measured, label, record_label)
+    if frame:
+        failures += comparisons.frame_failures(texts[1], measured, frame, record_label)
+    return failures
 
 
 def frame_context(sources: list[Source], names: set[str], geometry) -> tuple[FrameContext, list[str]]:

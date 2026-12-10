@@ -190,6 +190,13 @@ Made without the user while porting the groups:
 - **The tibia frames' origins are geometry.py's numbers.** geometry.py places the tibia by its own circle fits of the plates' holes (`TIBIA_HOLES`, `SUPPORT_HOLES`, `TIBIA_INNER_Z` -7.82), which lie up to 0.03 mm from this model's holes and faces (the plates' top at z -7.8213). The frame check allows 10⁻⁶ mm, so each tibia frame's origin is a sketch point held by three parameters (`RIGHT_KNEE_X` and so on) holding geometry.py's value at full precision, each commented with the geometry.py expression it comes from; they do not follow the plate's parameters. `mitcad-assembly`, which retires geometry.py, may move them onto the plates' own geometry.
 - **Tibia Support's tunnel** is cut from a sketch on a construction plane square to a construction line along the tunnel's direction (`along_path`, at its start): the plane's x axis is the width direction and its y axis +z, which the generator checked on the staged design before writing the section's points.
 
+- **The frame comparison is measured like the coxa comparison.** `build.py` measures the frame figures that `hardware/aecert-hexapod-v1/README.md` records (the Bearing Axle Mount hole pairs on Frame Top and Frame Bottom, the Servo Mount's ring, pads and length, the Bearing Axle Mount's base and axle offset) from the parts' faces on the live group design, and checks each against the record's figure to 0.01 mm. The figures are held in `comparisons.py` (`FRAME_RECORDED`), with the record's phrases that state them (`FRAME_RECORD_PHRASES`), so a reworded record fails until both are updated. The source README has no model column for them, unlike the coxa comparison: the record's figure is the expected value. A plate's mount holes are the twelve holes of radius 1.6 furthest from the centre (Frame Top's frame screws have the same radius and lie further in), each paired with its nearest.
+- **Frame Top's pivots are parameters.** The `leg_N` and `coxa_cradle_N` frames stand on sketch points held by `PIVOT_MIDDLE_X`, `PIVOT_CORNER_X` and `PIVOT_CORNER_Y` (geometry.py `PIVOTS`) and `COXA_RING_MID_Z`, not on the plate's faces: the pivots are the movement's numbers, which the plate's holes match to rounding.
+- **Frame Top's side openings keep a sharp meet of arc A and arc C.** The build123d model rounded it r 6 over a 1.19° turn, 0.0003 mm deep; the porting acceptance measures 0.000284 mm.
+- **Frame Bottom's top chamfer is cut with tapered extrudes.** A chamfer feature fails on the walls' top edges, whose chains end against tangent faces. The servo pockets' profiles are cut widening at 45° from 1 mm below the top, and the outline's top chamfer is a 2 mm slab cut by the outline narrowed at 45° (kept as a tool body), then cut from the frame. The other levels' chamfers are chamfer features. A tapered extrude of a profile with many regions (Frame Top's openings joined with the centre hole) did not finish in five minutes in MitCad 0.77.0, so Frame Top's opening chamfers are chamfer features on the openings' edges.
+- **Regions are picked by their centroid.** The generator picks a sketch's regions by MitCad's region centroid inside the intended shape, and checks that the picked areas add up to that shape's area; an earlier pick by rebuilt region outlines missed regions bounded by split arcs.
+- **Frame Bottom's wire tunnels** are cut from hexagon sections on `two_edges` construction planes, each through one of the outline's four straight tangent pieces and a vertical construction axis at its start (x along the piece, y up), cut 40 mm either way through the wall.
+
 #### Porting record
 
 Filled in by task group 4: one row per part, with the `compare-step` volume difference and maximum deviation against its frozen STEP file and the date. A part beyond 0.1 % or 0.01 mm is also explained in the source README.
@@ -211,11 +218,16 @@ Filled in by task group 4: one row per part, with the `compare-step` volume diff
 | Tibia Right | 0 % | 0.000000 mm | 2026-12-10 |
 | Tibia Left | 0 % | 0.000000 mm | 2026-12-10 |
 | Tibia Support | 0 % | 0.000000 mm | 2026-12-10 |
+| Hubcap | 0 % | 0.000000 mm | 2026-12-10 |
+| Bearing Axle Mount | 0 % | 0.000000 mm | 2026-12-10 |
+| Servo Mount | 0 % | 0.000000 mm | 2026-12-10 |
+| Frame Top | 0.0009 % (1.379 mm³; symmetric difference 0.0001 mm³) | 0.000284 mm | 2026-12-10 |
+| Frame Bottom | 0.0002 % (0.582 mm³; symmetric difference 0.00002 mm³) | 0.016248 mm (explained in the source README) | 2026-12-10 |
 
 ## Risks / Trade-offs
 
 - **[A ported part loses geometry the build123d model had]** → The one-time porting acceptance (0.01 mm against the frozen STEP file) catches it before the build123d model is deleted; MitCad's kernel and build123d's are both OCCT-based, so equal features give equal solids up to volume integration.
-- **[No lasting check against the STLs]** A later edit can move a part away from Aecert's geometry without any build failing, except where a frame (against `geometry.py`), a check script or the coxa comparison measures it. → The user's decision (2026-12-10): the MitCad models are trusted. Review of the scripts' diffs is the guard.
+- **[No lasting check against the STLs]** A later edit can move a part away from Aecert's geometry without any build failing, except where a frame (against `geometry.py`), a check script, the coxa comparison or the frame comparison measures it. → The user's decision (2026-12-10): the MitCad models are trusted. Review of the scripts' diffs is the guard.
 - **[The frozen STEP files lag a later edit]** → They are read only by the assembly guide, which `mitcad-assembly` moves to temporary exports before deleting them; the folder README says they are frozen.
 - **[Freeform features at dof 0]** The feet's serpentine flexure and any spline outline must be fully constrained. → The spike tries the hardest one first (Foot Left); a spline is constrained through its fit points, each dimensioned from named parameters.
 - **[Build run time]** The surface deviation gates, about twenty minutes, go; MitCad's runs, round trips and queries remain (the spike's feet design built in seconds).

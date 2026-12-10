@@ -19,6 +19,13 @@ stand exactly where the measured value and the model figure each differ
 from the record by more than `DISAGREEMENT`. The source README's licence
 line must state the author's awareness (`LICENCE_PHRASES`).
 
+The frame comparison (`aecert-hexapod-v1`, the frame group). The figures
+`hardware/aecert-hexapod-v1/README.md` records about Frame Top's and Frame
+Bottom's mount hole pairs, the Servo Mount and the Bearing Axle Mount
+(`FRAME_RECORDED`, held there by `FRAME_RECORD_PHRASES`) must each be within
+`MATCH` of the value measured on the built design; an angle is compared as the
+arc it turns a hole through (`ANGLE_RADII`).
+
 Each value is found from the body's faces, not from the script's
 parameters: on a connector, the coxa axis is the vertical axis that most of
 its vertical cylindrical faces share (the seat's and the hole's through its
@@ -28,7 +35,13 @@ ring's faces the largest downward and upward planar faces; on a side plate,
 the four screw holes are the vertical cylindrical faces of the smallest
 radius among those that turn more than half way round their axis (a
 window's rounded corners turn a quarter), the ears the two holes furthest apart, the outline the planar faces
-at its ends and the ears' half discs.
+at its ends and the ears' half discs. On Frame Top and Frame Bottom, the mount holes are the twelve vertical
+cylindrical faces of radius 1.6 furthest from the centre, each paired with
+its nearest; on the Servo
+Mount, the ring's faces are the largest downward and upward planar faces,
+the pads' top the highest upward one; on the Bearing Axle Mount, the axle is
+the vertical axis most of its vertical cylindrical faces share and the screw
+line runs through its two holes of radius 1.6.
 """
 
 from __future__ import annotations
@@ -279,4 +292,142 @@ def coxa_failures(source_readme: str, record: str, measured: dict[str, dict[str,
     for phrase in LICENCE_PHRASES:
         if phrase not in licence:
             failures.append(f"{label}: the licence line does not say {phrase!r}")
+    return failures
+
+
+# The frame comparison (`aecert-hexapod-v1`, the frame group): the figures
+# `hardware/aecert-hexapod-v1/README.md` records about the frame group's
+# parts, each within `MATCH` of the value measured on the built design.
+# Source: that README, "Each leg's Bearing Axle Mount screws to a pair of
+# frame holes 28.5 mm apart, square to the leg, 87.60 mm (middle legs) or
+# 98.13 mm (corner legs) from the frame's centre, at exactly the gait's mount
+# angles (0°, ±56° from the sides)", "The mount holds the coxa axle centred
+# between its screws, 9.90 mm off their line", "the coxa Servo Mount's 15 mm
+# ring fills z 1 to 16, and its 5 mm ear pads (57 mm long, ...)" and "the
+# Bearing Axle Mount's 9.4 mm base".
+PLATE_RECORDED = {"Hole pair spacing": 28.5, "Middle hole pairs from the centre": 87.60,
+                  "Corner hole pairs from the centre": 98.13, "Middle hole pairs' angle from the x axis": 0.0,
+                  "Corner hole pairs' angle from the x axis": 56.0, "Hole pairs' angle to the leg": 90.0}
+# An angle (degrees) is compared as the arc it turns a hole through, at the
+# hole's distance from what it turns about, against MATCH: the centre, or its
+# pair's middle. A pair shifted sideways is then held about 1 % tighter than
+# MATCH (its middle's angle, read at the hole's larger radius), on purpose:
+# no hole may turn more than MATCH.
+ANGLE_RADII = {"Middle hole pairs' angle from the x axis": math.hypot(87.60, 14.25),
+               "Corner hole pairs' angle from the x axis": math.hypot(98.13, 14.25),
+               "Hole pairs' angle to the leg": 14.25}
+SERVO_MOUNT_RECORDED = {"Ring height": 15.0, "Ear pad height": 5.0, "Length": 57.0}
+AXLE_MOUNT_RECORDED = {"Axle off the screw line": 9.90, "Base thickness": 9.4}
+FRAME_RECORDED = {"Frame Top": PLATE_RECORDED, "Frame Bottom": PLATE_RECORDED,
+                  "Servo Mount": SERVO_MOUNT_RECORDED, "Bearing Axle Mount": AXLE_MOUNT_RECORDED}
+FRAME_PARTS = tuple(FRAME_RECORDED)
+FRAME_RECORD_PHRASES = ("a pair of frame holes 28.5 mm apart", "square to the leg", "87.60 mm (middle legs) or 98.13 mm (corner legs)",
+                        "(0°, ±56° from the sides)", "9.90 mm off their line", "15 mm ring",
+                        "5 mm ear pads (57 mm long", "9.4 mm base")
+# The frame's mount holes and the Bearing Axle Mount's screw holes.
+MOUNT_HOLE_RADIUS = 1.6
+
+
+def _hole_centres(faces, radius: float) -> list[tuple[float, float]]:
+    """The centres of the vertical cylindrical faces of `radius` (a hole cut
+    in two faces counts once)."""
+    centres: list[tuple[float, float]] = []
+    for p, _, r in cylinders(faces, vertical=True):
+        c = (p[0], p[1])
+        if abs(r - radius) < POSITION_TOLERANCE and all(math.dist(c, o) > POSITION_TOLERANCE for o in centres):
+            centres.append(c)
+    return centres
+
+
+def plate_values(faces) -> dict[str, list[float]]:
+    """Frame Top's or Frame Bottom's mount hole pairs: the twelve holes of
+    radius MOUNT_HOLE_RADIUS furthest from the centre (Frame Top's own frame
+    screws, of the same radius, are further in), each paired with its
+    nearest, the pairs' spacings, their middles' distances from the centre
+    and their directions from the x axis, the middle arms' (nearest 0°) and
+    the corner arms' apart, and each pair's line against the leg's (the
+    direction of its middle from the centre)."""
+    centres = _hole_centres(faces, MOUNT_HOLE_RADIUS)
+    if len(centres) < 12:
+        raise Unmeasurable(f"{len(centres)} holes of radius {MOUNT_HOLE_RADIUS}, not at least 12")
+    centres = sorted(centres, key=lambda c: -math.hypot(*c))[:12]
+
+    def nearest(c):
+        return min((o for o in centres if o != c), key=lambda o: math.dist(c, o))
+
+    pairs = {tuple(sorted((c, nearest(c)))) for c in centres if nearest(nearest(c)) == c}
+    if len(pairs) != 6:
+        raise Unmeasurable(f"{len(pairs)} mount hole pairs, not 6")
+    out: dict[str, list[float]] = {k: [] for k in PLATE_RECORDED}
+    for a, b in sorted(pairs):
+        mid = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+        angle = math.degrees(math.atan2(mid[1], mid[0])) % 180  # the arm's line, either way
+        off_x = min(angle, 180 - angle)
+        kind = "Middle" if off_x < 28 else "Corner"
+        out["Hole pair spacing"].append(math.dist(a, b))
+        turn = math.degrees(math.atan2(b[1] - a[1], b[0] - a[0]) - math.atan2(mid[1], mid[0])) % 180
+        out["Hole pairs' angle to the leg"].append(turn)
+        out[f"{kind} hole pairs from the centre"].append(math.hypot(*mid))
+        out[f"{kind} hole pairs' angle from the x axis"].append(off_x)
+    if len(out["Middle hole pairs from the centre"]) != 2:
+        raise Unmeasurable(f"{len(out['Middle hole pairs from the centre'])} middle arms' hole pairs, not 2")
+    return out
+
+
+def servo_mount_values(faces) -> dict[str, list[float]]:
+    """The Servo Mount's ring height (its underside to the largest upward
+    face, the ring's top), its ear pads' height above the ring and its
+    length (between its end faces)."""
+    under = _largest_plane(faces, (0.0, 0.0, -1.0))[2]
+    ring = _largest_plane(faces, (0.0, 0.0, 1.0))[2]
+    top = max(p[2] for p, _ in planes(faces, (0.0, 0.0, 1.0)))
+    ends = [p[0] for p, _ in planes(faces, (1.0, 0.0, 0.0)) + planes(faces, (-1.0, 0.0, 0.0))]
+    if len(ends) < 2:
+        raise Unmeasurable("no end faces")
+    return {"Ring height": [ring - under], "Ear pad height": [top - ring], "Length": [max(ends) - min(ends)]}
+
+
+def axle_mount_values(faces) -> dict[str, list[float]]:
+    """The Bearing Axle Mount's axle (the vertical axis most of its vertical
+    cylindrical faces share) off the line through its two screw holes, and
+    its base (the largest downward face to the largest upward face)."""
+    axis_p, _ = _shared_axis(cylinders(faces, vertical=True))
+    screws = _hole_centres(faces, MOUNT_HOLE_RADIUS)
+    if len(screws) != 2:
+        raise Unmeasurable(f"{len(screws)} screw holes, not 2")
+    (ax, ay), (bx, by) = screws
+    length = math.dist(screws[0], screws[1])
+    off = abs((bx - ax) * (axis_p[1] - ay) - (by - ay) * (axis_p[0] - ax)) / length
+    base = _largest_plane(faces, (0.0, 0.0, 1.0))[2] - _largest_plane(faces, (0.0, 0.0, -1.0))[2]
+    return {"Axle off the screw line": [off], "Base thickness": [base]}
+
+
+def frame_values(part: str, faces) -> dict[str, list[float]]:
+    faces = face_list(faces)
+    if part in ("Frame Top", "Frame Bottom"):
+        return plate_values(faces)
+    return servo_mount_values(faces) if part == "Servo Mount" else axle_mount_values(faces)
+
+
+def frame_failures(record: str, measured: dict[str, dict[str, list[float]]], parts, record_label: str) -> list[str]:
+    """The frame comparison: the record still states its figures, and each
+    figure is within MATCH of the values measured on the built design
+    (`measured`, by part) for each of `parts`."""
+    failures = []
+    for phrase in FRAME_RECORD_PHRASES:
+        if phrase not in record:
+            failures.append(f"{record_label}: the frame group's record no longer says {phrase!r}; update "
+                            "comparisons.py's recorded values")
+    for part in parts:
+        for value, figure in FRAME_RECORDED[part].items():
+            got = measured.get(part, {}).get(value)
+            what = f"{record_label}: {part}: {value}"
+            if not got:
+                failures.append(f"{what}: not measured on the built design")
+                continue
+            radius = ANGLE_RADII.get(value)
+            for g in got:
+                off = math.radians(abs(g - figure)) * radius if radius else abs(g - figure)
+                if off > MATCH:
+                    failures.append(f"{what} is {g:.3f} on the built design, {figure} in the record")
     return failures

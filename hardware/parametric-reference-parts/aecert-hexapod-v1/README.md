@@ -16,19 +16,25 @@ Every part passes the global gates (`../README.md`, "Gates and tolerances"); non
 
 | Part | Part file | STL | STEP | Volume | Max deviation | 95th percentile | Exception |
 |---|---|---|---|---|---|---|---|
-| Frame Top | `parts/frame_top.py` | `hardware/aecert-hexapod-v1/stl/Frame Top.stl` | `step/Frame Top.step` | 0.109 % | 0.067 mm | 0.032 mm | none |
-| Frame Bottom | `parts/frame_bottom.py` | `hardware/aecert-hexapod-v1/stl/Frame Bottom.stl` | `step/Frame Bottom.step` | 0.106 % | 0.123 mm | 0.032 mm | none |
-| Servo Mount | `parts/servo_mount.py` | `hardware/aecert-hexapod-v1/stl/Servo Mount.stl` | `step/Servo Mount.step` | 0.001 % | 0.100 mm | 0.002 mm | none |
-| Bearing Axle Mount | `parts/bearing_axle_mount.py` | `hardware/aecert-hexapod-v1/stl/Bearing Axle Mount.stl` | `step/Bearing Axle Mount.step` | 0.003 % | 0.004 mm | 0.002 mm | none |
-| Hubcap | `parts/hubcap.py` | `hardware/aecert-hexapod-v1/stl/Hubcap.stl` | `step/Hubcap.step` | 0.019 % | 0.003 mm | 0.001 mm | none |
+| Frame Top | `frame.json` | `hardware/aecert-hexapod-v1/stl/Frame Top.stl` | `step/Frame Top.step` | 0.109 % | 0.067 mm | 0.032 mm | none |
+| Frame Bottom | `frame.json` | `hardware/aecert-hexapod-v1/stl/Frame Bottom.stl` | `step/Frame Bottom.step` | 0.106 % | 0.123 mm | 0.032 mm | none |
+| Servo Mount | `frame.json` | `hardware/aecert-hexapod-v1/stl/Servo Mount.stl` | `step/Servo Mount.step` | 0.001 % | 0.100 mm | 0.002 mm | none |
+| Bearing Axle Mount | `frame.json` | `hardware/aecert-hexapod-v1/stl/Bearing Axle Mount.stl` | `step/Bearing Axle Mount.step` | 0.003 % | 0.004 mm | 0.002 mm | none |
+| Hubcap | `frame.json` | `hardware/aecert-hexapod-v1/stl/Hubcap.stl` | `step/Hubcap.step` | 0.019 % | 0.003 mm | 0.001 mm | none |
 
 Limits: volume 0.5 %, maximum deviation 0.20 mm, 95th percentile 0.05 mm, bounding box 0.15 mm (every frame part within 0.025 mm).
 
-- Frame Top and Frame Bottom share their plan in `parts/_frame.py`: the outline, the six arms (one modelled, placed at the gait's mount angles, 0° and ±56° from the sides, the corner arms 10.53 mm further out), the coxa servo slots, the Bearing Axle Mount hole pairs (28.5 mm apart, 87.60 mm from the centre on the middle arms and 98.13 mm on the corners), the open middle and the frame screws.
-- Where an STL's arc is not exactly circular (Frame Top's and Frame Bottom's arc C inside the rim and walls, Frame Bottom's second rear arc), the constant is the least-squares circle through its vertices, and its comment says so.
-- Frame Bottom's chamfers are cut as one wedge per convex edge (`_frame.chamfered`), where OpenCascade's chamfer fails on its thin walls; the STL's own unchamfered edges and its 0.75 mm rear floor round are modelled as it has them.
+- Frame Top and Frame Bottom share their plan in `frame.json`'s "Frame" parameters: the outline, the six arms (each placed at the gait's mount angles, 0° and ±56° from the sides, the corner arms 10.53 mm further out), the coxa servo slots, the Bearing Axle Mount hole pairs (28.5 mm apart, 87.60 mm from the centre on the middle arms and 98.13 mm on the corners), the open middle and the frame screws. Each plate's own values are prefixed `TOP_` or `BOTTOM_`.
+- Where an STL's arc is not exactly circular (Frame Top's and Frame Bottom's arc C inside the rim and walls, Frame Bottom's second rear arc), the constant is the least-squares circle through its vertices, and the parameter comments say so.
+- Frame Top's side openings meet arc A and arc C in a sharp corner. The build123d model rounded that meet r 6 over a 1.19° turn, about 0.0003 mm deep (the porting acceptance's 0.000284 mm).
+- Frame Bottom's chamfers are MitCad chamfers on the edges of each level (the underside, the blocks and the arms), with the STL's own unchamfered edges (the corner slots' ends, the middle's boundary) left out, and its 0.75 mm rear floor round is a fillet. The top's chamfer runs along thin walls that end against tangent faces, where a chamfer feature fails; it is cut as tapered extrudes instead: the servo pockets' profiles widened at 45° from 1 mm below the top, and the outline narrowed at 45° as a kept body that a 2 mm slab at the top is cut by, before the slab is cut from the frame. The wire tunnels are hexagon sections on construction planes along the outline's four straight sides.
+- **Frame Bottom against its frozen STEP file:** maximum deviation 0.016 mm (STEP to MitCad), above the porting acceptance's 0.01 mm, at (19.516, 54.793, −14.74): the floor hole's corner where its x = 19.5 side meets arc C, just above the underside chamfer. The volume between the two solids there is 0.000017 mm³. The likely cause is the build123d model's chamfer emulation, whose wedges ran 0.01 mm past each edge and met beyond re-entrant corners (`_frame.chamfer_wedges`, in the version history); the MitCad chamfer stops at the corner. The difference is a sliver of face, not a feature, so the MitCad part is kept as it is.
 - Servo Mount: the 15 mm ring and the 5 mm ear pads that `hardware/aecert-hexapod-v1/README.md` uses for the coxa servo's height.
 - Bearing Axle Mount: the 9.4 mm base and the axle 9.90 mm off the screw line, from which the coxa pivots are placed.
+
+### Frame figures against the record
+
+The figures that `hardware/aecert-hexapod-v1/README.md` records about the frame group, measured on the built design: `build.py` finds each from the parts' faces in the group design it has just built and checks it against the record's figure to 0.01 mm (`comparisons.py`, the frame comparison), and fails when the record no longer states it. On Frame Top and Frame Bottom, each Bearing Axle Mount hole pair is 28.5 mm apart and square to its leg, 87.60 mm from the centre on the middle arms and 98.13 mm on the corner arms, at 0° and 56° from the x axis (an angle is compared as the arc it turns a hole through, to 0.01 mm); the Servo Mount's ring is 15 mm high, its ear pads 5 mm above it, and it is 57 mm long; the Bearing Axle Mount's base is 9.4 mm, and its axle is 9.90 mm off its screws' line. `checks/frame.json` measures related figures between the parts' own faces with MitCad's `measure` query, so the holes' places relative to one another, not their distances from the centre or angles from the x axis themselves (each pair's spacing, the distances across the arms between opposite pairs, each middle arm's hole to both holes of the next corner arm, and four further hole-to-hole distances, which together fix the twelve holes' places relative to one another, the Servo Mount's ring, pads and length, the base, and the axle from each screw hole) and expects Frame Top's six `coxa_cradle_N` frames at the coxa pivots.
 
 ## Coxa group
 
