@@ -57,3 +57,7 @@ Work only you can do: decisions, measurements, and checks at the bench. Each che
 
 - [ ] Test prints (`add-electronics-mount` 7.2).
 - [ ] Fit check on the robot (`add-electronics-mount` 7.3).
+
+## 7. Reference parts
+
+- [ ] After `mise run cad-reference`, open `build/cad/groups/femur.mitcad` in MitCad 0.77.0, change the axis-to-axis length parameter `AXIS_TO_AXIS`, and confirm both femur plates and the `knee` frame follow (`mitcad-reference-parts` 6.2).
