@@ -36,23 +36,23 @@ Every part passes the global gates (`../README.md`, "Gates and tolerances"); non
 
 | Part | Part file | STL | STEP | Volume | Max deviation | 95th percentile | Exception |
 |---|---|---|---|---|---|---|---|
-| Coxa Horn Connector | `parts/coxa_horn_connector.py` | `hardware/aecert-hexapod-v1/stl/Coxa Horn Connector.stl` | `step/Coxa Horn Connector.step` | 0.022 % | 0.017 mm | 0.002 mm | none |
-| Coxa Horn Side | `parts/coxa_horn_side.py` | `hardware/aecert-hexapod-v1/stl/Coxa Horn Side.stl` | `step/Coxa Horn Side.step` | 0.001 % | 0.004 mm | 0.003 mm | none |
-| Coxa Bearing Connector | `parts/coxa_bearing_connector.py` | `hardware/aecert-hexapod-v1/stl/Coxa Bearing Connector.stl` | `step/Coxa Bearing Connector.step` | 0.021 % | 0.018 mm | 0.002 mm | none |
-| Coxa Bearing Side | `parts/coxa_bearing_side.py` | `hardware/aecert-hexapod-v1/stl/Coxa Bearing Side.stl` | `step/Coxa Bearing Side.step` | 0.003 % | 0.004 mm | 0.003 mm | none |
+| Coxa Horn Connector | `coxa.json` | `hardware/aecert-hexapod-v1/stl/Coxa Horn Connector.stl` | `step/Coxa Horn Connector.step` | 0.022 % | 0.017 mm | 0.002 mm | none |
+| Coxa Horn Side | `coxa.json` | `hardware/aecert-hexapod-v1/stl/Coxa Horn Side.stl` | `step/Coxa Horn Side.step` | 0.001 % | 0.004 mm | 0.003 mm | none |
+| Coxa Bearing Connector | `coxa.json` | `hardware/aecert-hexapod-v1/stl/Coxa Bearing Connector.stl` | `step/Coxa Bearing Connector.step` | 0.021 % | 0.018 mm | 0.002 mm | none |
+| Coxa Bearing Side | `coxa.json` | `hardware/aecert-hexapod-v1/stl/Coxa Bearing Side.stl` | `step/Coxa Bearing Side.step` | 0.003 % | 0.004 mm | 0.003 mm | none |
 
 Limits: volume 0.5 %, maximum deviation 0.20 mm, 95th percentile 0.05 mm, bounding box 0.15 mm (every coxa part within 0.004 mm).
 
 The STLs' own chord error (`build.py --chord-error`), far below the 0.15 mm above which a part would need a tessellation exception: Coxa Horn Connector 0.003 mm (r 10.10, n 123, the horn's recess), Coxa Horn Side 0.004 mm (r 7.00, n 92, the corners between the ears), Coxa Bearing Connector 0.003 mm (r 11.20, n 130, the bearing's seat), Coxa Bearing Side 0.004 mm (r 7.00, n 92).
 
-- The sides share their plate in `parts/_coxa.py` (the outline, the ears, the 28.5 mm hole pair and the chamfers); they differ in their place, their window (57.3 × 20 mm on the Horn Side; 40 × 20 mm with an 8 mm slot on the Bearing Side) and which holes are countersunk. Their volumes differ by 21 %, so neither is a mirror of the other.
-- The connectors share their ring and tongue in `parts/_coxa.py`, the Bearing Connector's turned 180° about its axis; they differ in the seat: the horn's r 10.1 recess with its five holes, or the bearing's r 11.2 bore over an r 9 hole.
+- The sides share their plate in `coxa.json`'s shared parameters and sketches (the outline, the ears, the 28.5 mm hole pair and the chamfers); they differ in their place, their window (57.3 × 20 mm on the Horn Side; 40 × 20 mm with an 8 mm slot on the Bearing Side) and which holes are countersunk. Their volumes differ by 21 %, so neither is a mirror of the other.
+- The connectors share their ring and tongue (built by the same steps in `coxa.json`), the Bearing Connector's turned 180° about its axis; they differ in the seat: the horn's r 10.1 recess with its five holes, or the bearing's r 11.2 bore over an r 9 hole.
 - The Bearing Side's window chamfer is cut 0.001 mm short of 1 mm: at 1 mm it takes the slot's r 1 corners to nothing, which OpenCascade's chamfer cannot do.
 - The connectors' seats, with their rounded rims and floors, are cut with a solid turned from their profile, not rounded with fillets: the fillets' tori come out of the STEP as open shells in solidcraft-cli 0.30.1, as the Bearing Axle Mount's boss foot did.
 
 ### Coxa link geometry against the record
 
-The coxa link geometry that `hardware/aecert-hexapod-v1/README.md` records, measured on the built design (`build.py` finds each value from the coxa parts' faces in the group design it has just built and checks it against this table to 0.01 mm, `comparisons.py`; `checks/coxa.json` measures the same values with MitCad's `measure` query). A difference above 0.05 mm is marked `disagrees`; none is.
+The coxa link geometry that `hardware/aecert-hexapod-v1/README.md` records, measured on the built design (`build.py` finds each value from the coxa parts' faces in the group design it has just built and checks it against this table to 0.01 mm, `comparisons.py`). `checks/coxa.json` measures related figures with MitCad's `measure` query: the ring's height, the insert hole's distances from the coxa axis and the underside, the hole pair's spacing, the ears' spacing (60.2 mm), the plate's length and the ears' centres from its lower edge (44 mm). A difference above 0.05 mm is marked `disagrees`; none is.
 
 | Value | Part | Recorded (mm) | Model (mm) | Disagreement |
 |---|---|---|---|---|
@@ -79,14 +79,14 @@ Every part passes the global gates; none declares an exception. The measured val
 
 | Part | Part file | STL | STEP | Volume | Max deviation | 95th percentile | Exception |
 |---|---|---|---|---|---|---|---|
-| Femur Horn Side | `parts/femur_horn_side.py` | `hardware/aecert-hexapod-v1/stl/Femur Horn Side.stl` | `step/Femur Horn Side.step` | 0.000 % | 0.013 mm | 0.004 mm | none |
-| Femur Bearing Side | `parts/femur_bearing_side.py` | `hardware/aecert-hexapod-v1/stl/Femur Bearing Side.stl` | `step/Femur Bearing Side.step` | 0.013 % | 0.013 mm | 0.005 mm | none |
-| Femur Support | `parts/femur_support.py` | `hardware/aecert-hexapod-v1/stl/Femur Support.stl` | `step/Femur Support.step` | 0.022 % | 0.007 mm | 0.004 mm | none |
+| Femur Horn Side | `femur.json` | `hardware/aecert-hexapod-v1/stl/Femur Horn Side.stl` | `step/Femur Horn Side.step` | 0.000 % | 0.013 mm | 0.004 mm | none |
+| Femur Bearing Side | `femur.json` | `hardware/aecert-hexapod-v1/stl/Femur Bearing Side.stl` | `step/Femur Bearing Side.step` | 0.013 % | 0.013 mm | 0.005 mm | none |
+| Femur Support | `femur.json` | `hardware/aecert-hexapod-v1/stl/Femur Support.stl` | `step/Femur Support.step` | 0.022 % | 0.007 mm | 0.004 mm | none |
 
 Limits: volume 0.5 %, maximum deviation 0.20 mm, 95th percentile 0.05 mm, bounding box 0.15 mm (every femur part within 0.007 mm). The STLs' chord error (`build.py --chord-error`) is 0.007 mm on both side plates and 0.003 mm on Femur Support, well under the 0.15 mm above which a tessellation exception would be declared.
 
-- Femur Horn Side and Femur Bearing Side share their plan in `parts/_femur.py`: the 30 mm stadium outline round the two bore axes, 8.35 mm thick, the two lightening slots (their 45° sides running back on the horn side and forward on the bearing side), the countersunk middle hole and the recess over the web between the slots. Each part file holds its first bore's axis and its own bores: the horn side an r 10.098 horn recess with four screw holes 6.8 mm off each axis, the bearing side an r 11.2 bearing pocket over an r 9.0 hole through its floor.
-- **Axis-to-axis length.** Both sides place their second bore `AXIS_TO_AXIS` (110.000 mm, `parts/_femur.py`) along x from their first. Circle fits to the bores give 110.000 mm on both STLs, on every section; `hardware/aecert-hexapod-v1/README.md` gives the femur as 108 mm ("Measured on Spooder"), 2 mm less. The constant takes the STLs' value, which the gates hold the solids to; correcting that README's 108 is a follow-up. It is the printed parts' bore spacing, not the movement's femur link length (`FEMUR_LENGTH`, 116 mm). `test_femur.py` finds both sides' bore axes from the built solids' cylindrical faces, checks they lie `AXIS_TO_AXIS` apart to 0.01 mm, and rebuilds both with the constant raised by 1 mm to check they follow it.
+- Femur Horn Side and Femur Bearing Side share their plan in `femur.json`'s shared parameters: the 30 mm stadium outline round the two bore axes, 8.35 mm thick, the two lightening slots (their 45° sides running back on the horn side and forward on the bearing side), the countersunk middle hole and the recess over the web between the slots. Each side's component holds its first bore's axis and its own bores: the horn side an r 10.098 horn recess with four screw holes 6.8 mm off each axis, the bearing side an r 11.2 bearing pocket over an r 9.0 hole through its floor.
+- **Axis-to-axis length.** Both sides place their second bore `AXIS_TO_AXIS` (110.000 mm, a parameter of `femur.json`) along x from their first. Circle fits to the bores give 110.000 mm on both STLs, on every section; `hardware/aecert-hexapod-v1/README.md` gives the femur as 108 mm ("Measured on Spooder"), 2 mm less. The parameter takes the STLs' value; correcting that README's 108 is a follow-up. It is the printed parts' bore spacing, not the movement's femur link length (`FEMUR_LENGTH`, 116 mm). `checks/femur.json` measures both sides' bore axes `AXIS_TO_AXIS` apart, sets it to 120 mm, and checks that both sides' second bores and their `knee` frames follow it.
 - Femur Support's sides and the two rounded ends of the plates' web recess are parabolas, not arcs (a parabola fits their vertices to 0.006 mm and 0.005 mm, a circle only to 0.081 mm and 0.07 mm), so each is modelled as a quadratic Bézier, which is exactly a parabola, and needs no exception.
 
 ## Feet group
@@ -95,15 +95,15 @@ Every part passes the global gates (`../README.md`, "Gates and tolerances"); non
 
 | Part | Part file | STL | STEP | Volume | Max deviation | 95th percentile | Exception |
 |---|---|---|---|---|---|---|---|
-| Foot Shaft | `parts/foot_shaft.py` | `hardware/aecert-hexapod-v1/stl/Foot Shaft.stl` | `step/Foot Shaft.step` | 0.022 % | 0.003 mm | 0.002 mm | none |
-| Foot Left | `parts/foot_left.py` | `hardware/aecert-hexapod-v1/stl/Foot Left.stl` | `step/Foot Left.step` | 0.037 % | 0.035 mm | 0.002 mm | none |
-| Foot Right | `parts/foot_right.py` | `hardware/aecert-hexapod-v1/stl/Foot Right.stl` | `step/Foot Right.step` | 0.037 % | 0.035 mm | 0.002 mm | none |
-| Foot Tip | `parts/foot_tip.py` | `hardware/aecert-hexapod-v1/stl/Foot Tip.stl` | `step/Foot Tip.step` | 0.188 % | 0.007 mm | 0.004 mm | none |
+| Foot Shaft | `feet.json` | `hardware/aecert-hexapod-v1/stl/Foot Shaft.stl` | `step/Foot Shaft.step` | 0.022 % | 0.003 mm | 0.002 mm | none |
+| Foot Left | `feet.json` | `hardware/aecert-hexapod-v1/stl/Foot Left.stl` | `step/Foot Left.step` | 0.037 % | 0.035 mm | 0.002 mm | none |
+| Foot Right | `feet.json` | `hardware/aecert-hexapod-v1/stl/Foot Right.stl` | `step/Foot Right.step` | 0.037 % | 0.035 mm | 0.002 mm | none |
+| Foot Tip | `feet.json` | `hardware/aecert-hexapod-v1/stl/Foot Tip.stl` | `step/Foot Tip.step` | 0.188 % | 0.007 mm | 0.004 mm | none |
 
 Limits: volume 0.5 %, maximum deviation 0.20 mm, 95th percentile 0.05 mm, bounding box 0.15 mm (every part within 0.003 mm).
 
-- Foot Left: the foot half in `parts/_feet.py`, a plate with a block at the low-y end, the serpentine flexure, and a raised boss with a screw hole and a round post at the high-y end; a tented channel runs along y under the plate, crossed by a tented pocket in the block. Its sides that look straight are arcs (r 194.42 and r 296.47), and its chamfers are cut as the sides' tapered outline, not as OpenCascade chamfers.
-- The flexure is a path along x, not a set of slots, so retuning the spring is a change of these constants in `parts/_feet.py`, which rebuilds both feet:
+- Foot Left: the foot half in `feet.json`, a plate with a block at the low-y end, the serpentine flexure, and a raised boss with a screw hole and a round post at the high-y end; a tented channel runs along y under the plate, crossed by a tented pocket in the block. Its sides that look straight are arcs (r 194.42 and r 296.47), and its chamfers are cut as the sides' tapered outline, not as OpenCascade chamfers.
+- The flexure is a path along x, not a set of slots, so retuning the spring is a change of these parameters of `feet.json`, which rebuild both feet (Foot Right is Foot Left's body mirrored and moved):
 
   | Constant | Value | Meaning |
   |---|---|---|

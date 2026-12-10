@@ -1410,6 +1410,20 @@ class CoxaComparison(unittest.TestCase):
         self.assertIn("README.md: the coxa comparison's row 'Ring height' for Coxa Bearing Side is not a compared "
                       "value", self.failures(readme=extra))
 
+    def test_a_second_row_for_a_value_fails(self):
+        row = "| Ring height | Coxa Horn Connector | 8.05 | 8.050 |  |\n"
+        self.assertIn(row, self.readme)
+        failures = self.failures(readme=self.readme.replace(row, row.replace("8.050", "9.000") + row))
+        self.assertTrue(any("the coxa comparison has a second row 'Ring height' for Coxa Horn Connector" in f
+                            for f in failures), failures)
+
+    def test_a_figure_that_is_not_a_finite_number_fails(self):
+        row = "| Side plate length | Coxa Horn Side | 68.25 | 68.250 |  |"
+        self.assertIn(row, self.readme)
+        failures = self.failures(readme=self.readme.replace(row, row.replace("68.250", "nan")))
+        self.assertTrue(any("a coxa comparison row's figures are not finite numbers" in f for f in failures), failures)
+        self.assertIn("README.md: the coxa comparison has no row 'Side plate length' for Coxa Horn Side", failures)
+
     def test_the_licence_line_states_the_authors_awareness(self):
         line = next(ln for ln in self.readme.splitlines() if ln.startswith("- Licence: "))
         failures = self.failures(readme=self.readme.replace(line, line.replace("informal", "formal-ish")))
@@ -1440,6 +1454,12 @@ class CoxaComparison(unittest.TestCase):
         self.assertIn("groups/coxa.mitcad: Coxa Bearing Side: no body named 'Coxa Bearing Side' to measure", failures)
         self.assertIn("aecert-hexapod-v1/README.md: Coxa Bearing Side: Hole pair spacing: not measured on the built "
                       "design", failures)
+        # A refused query is named and does not stop the build.
+        del answers[json.dumps({"query": "faces", "body": self.answers["Coxa Horn Side"]["body"], "geometry": True},
+                               sort_keys=True)]
+        failures = build.comparison_failures(paths, group, FakeDocument(answers), comps)
+        self.assertTrue(any(f.startswith("groups/coxa.mitcad: Coxa Horn Side: the coxa comparison cannot be "
+                                         "measured: McpError: no recorded answer") for f in failures), failures)
         # A group without a coxa part is not compared.
         other = build.Group("feet", SOURCE, HERE / SOURCE / "feet.json", HERE / SOURCE / "finish" / "feet.json",
                             HERE / SOURCE / "checks" / "feet.json", ["Foot Left"])

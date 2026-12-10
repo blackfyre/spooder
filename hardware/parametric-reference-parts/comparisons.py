@@ -1,6 +1,7 @@
 """The README comparisons of a built design: figures a source README states
-about its parts, measured on the live built design (design.md, "README
-comparisons on the built design").
+about its parts, measured on the live built design (design.md, "The coxa
+comparison is measured on the live built design", under "Assumptions of
+task group 4").
 
 Every function here works on answers already read (the `faces` query with
 `geometry: true` of each compared part's body), so the tests run them on
@@ -224,9 +225,17 @@ def coxa_table(text: str, label: str) -> tuple[dict[tuple[str, str], tuple[float
     for n, line in enumerate(itertools.takewhile(lambda ln: ln.startswith("| "), lines[start:]), start + 1):
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
         try:
-            rows[(cells[0], cells[1])] = (float(cells[2]), float(cells[3]), cells[4])
+            recorded, model = float(cells[2]), float(cells[3])
+            row = (recorded, model, cells[4])
         except (IndexError, ValueError):
             failures.append(f"{label}:{n}: a coxa comparison row is not value | part | recorded | model | mark")
+            continue
+        if not (math.isfinite(recorded) and math.isfinite(model)):
+            failures.append(f"{label}:{n}: a coxa comparison row's figures are not finite numbers")
+        elif (cells[0], cells[1]) in rows:
+            failures.append(f"{label}:{n}: the coxa comparison has a second row {cells[0]!r} for {cells[1]}")
+        else:
+            rows[(cells[0], cells[1])] = row
     return rows, failures
 
 

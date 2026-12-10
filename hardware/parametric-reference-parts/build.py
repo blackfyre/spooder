@@ -680,18 +680,24 @@ def comparison_failures(paths: Paths, group: Group, doc, comps: dict[str, str]) 
     readme = source / SOURCE_README
     record = paths.repo / "hardware" / source.name / SOURCE_README
     label, record_label = f"{source.name}/{SOURCE_README}", str(record.relative_to(paths.repo))
+    design = f"groups/{group.name}.mitcad"
     failures, measured = [], {}
-    bodies = part_checks.bodies_by_part(doc.query({"query": "bodies"}), comps)
+    try:
+        bodies = part_checks.bodies_by_part(doc.query({"query": "bodies"}), comps)
+    except BuildError as e:
+        return [f"{design}: the coxa comparison: {e}"]
     for part in parts:
         body = next((b for b in bodies.get(part, []) if b.get("name") == part), None)
         if body is None:
-            failures.append(f"groups/{group.name}.mitcad: {part}: no body named {part!r} to measure")
+            failures.append(f"{design}: {part}: no body named {part!r} to measure")
             continue
+        # A refused query or a malformed answer is named, not raised: the
+        # build goes on to its other checks.
         try:
             measured[part] = comparisons.coxa_values(
                 part, doc.query({"query": "faces", "body": body.get("uid"), "geometry": True}))
-        except comparisons.Unmeasurable as e:
-            failures.append(f"groups/{group.name}.mitcad: {part}: the coxa comparison cannot be measured: {e}")
+        except (BuildError, comparisons.Unmeasurable, KeyError, TypeError, ValueError) as e:
+            failures.append(f"{design}: {part}: the coxa comparison cannot be measured: {type(e).__name__}: {e}")
     try:
         texts = readme.read_text(), record.read_text()
     except OSError as e:
