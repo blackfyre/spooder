@@ -1,13 +1,13 @@
 export const meta = {
   name: 'deliver-changes',
-  description: 'Deliver Spooder changes end to end: OpenSpec propose, apply, archive, Codex reviews, risk-tiered merge to main',
+  description: 'Deliver Spooder changes end to end: OpenSpec propose, apply, archive, reviews, risk-tiered merge to main',
   whenToUse: 'Deliver one or more Spooder changes, from a brief or an existing OpenSpec change, through to a merge on main; or merge an approved high-risk change. args: {items: [brief string | {brief, name?} | {change} | {merge, approve}], push?: true}',
   phases: [
     { title: 'Prepare', detail: 'a delivery worktree per change (mise run worktree-add)' },
     { title: 'Propose', detail: 'write the OpenSpec change from a brief, or read an existing one' },
-    { title: 'Review proposal', detail: 'Codex reviews the change artefacts; valid findings applied' },
-    { title: 'Apply', detail: 'one agent per task group: implement, gate, Codex review, fix, commit' },
-    { title: 'Verify', detail: 'gates, final Codex review against the specs, security review where input arrives' },
+    { title: 'Review proposal', detail: 'the change artefacts are reviewed (code-review); valid findings applied' },
+    { title: 'Apply', detail: 'one agent per task group: implement, gate, review, fix, commit' },
+    { title: 'Verify', detail: 'gates, final review against the specs, security review where input arrives' },
     { title: 'Archive', detail: 'changelog and docs, then archive the change when no task is open' },
     { title: 'Merge', detail: 'one at a time: rebase, re-run gates, risk tier, fast-forward main, push' },
   ],
@@ -62,13 +62,10 @@ There is no human to ask. Decide what the specifications and the code let you in
 
 // How every review runs (REVIEW.md, and the convergence rules: a round cap,
 // diff-only re-review, no repeats, bug classes, pre-existing kept apart).
-const CODEX = `How to review with Codex (codex CLI), following REVIEW.md at the worktree root (what failure looks like, severity tags, evidence, the nit cap, paths to skip, the summary format):
-- Round 1: make a private directory (D=$(mktemp -d) inside your scratchpad directory; other stages share the scratchpad and run at the same time, so never write review files at its top level), write the material to a file in it and run
-    { printf '%s\\n\\n' "<review instructions, ending: Follow REVIEW.md.>"; cat <material file>; } | codex exec -s read-only --ephemeral -C <worktree> -o "$D"/codex-review-1.md -
-  with the Bash tool's timeout at 600000 ms, then read the output. Codex can read the worktree itself.
-- Fallback: if codex exec fails (non-zero exit, timeout, usage or rate limit, authentication error, or an empty output file) and one retry fails the same way (a usage limit needs no retry: never wait for it to reset), run that round with the code-review skill instead (Skill tool, skill "code-review", args "high" followed by the target: the diff for code, the change's directory for OpenSpec artefacts), give it the same review instructions and REVIEW.md, and record in your report that the round fell back and why. Its findings are answered the same way.
+const CODEX = `How to review, following REVIEW.md at the worktree root (what failure looks like, severity tags, evidence, the nit cap, paths to skip, the summary format). Codex is not available, so every round uses the code-review skill:
+- Round 1: run the code-review skill (Skill tool, skill "code-review", args "high" followed by the target: the diff for code, the change's directory for OpenSpec artefacts), giving it the review instructions below and REVIEW.md. Keep any material files in a private directory (D=$(mktemp -d) inside your scratchpad directory; other stages share the scratchpad and run at the same time).
 - Answer every finding: fix it (outcome fixed), or close it with a reason as wrong, intentional or didnt-matter. A pre-existing finding (present before this change: check with git blame or the base commit) is not fixed here: outcome pre-existing, reported for later. When a finding names a class of bug, fix every instance.
-- Later rounds, only while round 1's fixes leave Important findings to check: give Codex only the diff since the previous round and the findings already answered, and tell it not to repeat them. At most three rounds. If Important findings remain after round three, stop and report blocked with "reconsider the approach" and the findings.`
+- Later rounds, only while round 1's fixes leave Important findings to check: give the reviewer only the diff since the previous round and the findings already answered, and tell it not to repeat them. At most three rounds. If Important findings remain after round three, stop and report blocked with "reconsider the approach" and the findings.`
 
 const STATUS = { type: 'string', enum: ['ok', 'blocked'] }
 const FINDINGS = {
@@ -215,9 +212,9 @@ const reviewProposal = ctx => {
   return agent(
     `${AUTHORITY(name, worktree)}
 
-Have Codex review the OpenSpec change "${change}" (openspec/changes/${change}/) before implementation.
+Review the OpenSpec change "${change}" (openspec/changes/${change}/) before implementation.
 ${CODEX}
-The material: every file of the change, with the main specs it modifies (openspec/specs/<capability>/spec.md). Ask Codex for: requirements that contradict the main specs or other active changes, behaviour without a scenario, scenarios no task would test, tasks without a deterministic check, work the change does not need, and risks to the 20 ms control tick, power protection or the link protocol.
+The material: every file of the change, with the main specs it modifies (openspec/specs/<capability>/spec.md). Ask for: requirements that contradict the main specs or other active changes, behaviour without a scenario, scenarios no task would test, tasks without a deterministic check, work the change does not need, and risks to the 20 ms control tick, power protection or the link protocol.
 Apply the fixed findings with the openspec-update-change skill (or by editing the artefacts consistently), run openspec validate ${change}, and commit as "Revise ${change} after review". If nothing needs fixing, change nothing.`,
     { label: `review-proposal:${name}`, phase: 'Review proposal', schema: REVIEW_SCHEMA },
   ).then(r => ({ ...ctx, proposalReview: r, status: r.status, reason: r.reason }))
@@ -237,9 +234,9 @@ const apply = async ctx => {
 
 Implement task group ${g.number} ("${g.title}") of the OpenSpec change "${change}", with the openspec-apply-change skill's approach: read the change's artefacts and the code they touch, implement the group's unchecked tasks, add or update the tests they call for, and run each task's own Verify check, showing its output in your notes rather than asserting it passed. Leave tasks that need the real robot or bridge unchecked and list them. The change touches: ${areas.join(', ')}.
 Before you start, note the commit (git rev-parse HEAD) as this group's baseline.
-When the group's checks pass, have Codex review the group:
+When the group's checks pass, review the group:
 ${CODEX}
-The material: git diff <baseline> (including untracked files: git add -N first) and the change's tasks for group ${g.number}. Ask Codex for correctness bugs, behaviour that departs from the spec deltas, missing tests for the group's scenarios, and breaks of the 20 ms tick, protection or protocol rules.
+The material: git diff <baseline> (including untracked files: git add -N first) and the change's tasks for group ${g.number}. Ask for correctness bugs, behaviour that departs from the spec deltas, missing tests for the group's scenarios, and breaks of the 20 ms tick, protection or protocol rules.
 Report status ok only when every task of the group that does not need hardware is done, its check passes and it is ticked; if any such task is left undone or only partly done (for example a check written but not yet enforced on the design), commit what is done and report blocked, naming the task and what is left. After the fixes, re-run the checks, tick the group's done tasks in tasks.md and commit as "${change}: ${g.title}". Report the commit, the checks with their results, the hardware tasks left open, the review rounds and every finding with its severity and outcome.`,
       { label: `apply:${name}#${g.number}`, phase: 'Apply', schema: GROUP_SCHEMA },
     )
@@ -262,11 +259,11 @@ const verify = ctx => {
 Verify the whole OpenSpec change "${change}" on deliver/${name}.
 1. Run these gates in the worktree, each to completion: ${gates.length ? gates.join('; ') : '(none: docs only; check every path and symbol the changed docs mention exists)'}.
 2. Run tools/risk-tier.sh ${base} and report its tier.
-3. Have Codex review the whole change against its specification:
+3. Review the whole change against its specification:
 ${CODEX}
-The material: git diff ${base}..HEAD and the change's spec deltas. Ask Codex whether each requirement and scenario is implemented and tested (list any scenario without a test), for correctness bugs across task groups, and for leftovers (debug output, dead code, unrelated edits).
-4. ${security ? 'Run a separate security review, as REVIEW.md\'s Security section describes: with the security-review skill if you have it, otherwise a second Codex review with that section as its instructions. Fix its Important findings the same way; no Important security finding may stay open.'
-      : `A separate security review is needed only if the tier is high; if it is, run one as REVIEW.md's Security section describes (the security-review skill, or a Codex review with that section as its instructions).`}
+The material: git diff ${base}..HEAD and the change's spec deltas. Ask whether each requirement and scenario is implemented and tested (list any scenario without a test), for correctness bugs across task groups, and for leftovers (debug output, dead code, unrelated edits).
+4. ${security ? 'Run a separate security review, as REVIEW.md\'s Security section describes: with the security-review skill if you have it, otherwise a second code-review run with that section as its instructions. Fix its Important findings the same way; no Important security finding may stay open.'
+      : `A separate security review is needed only if the tier is high; if it is, run one as REVIEW.md's Security section describes (the security-review skill, or a code-review run with that section as its instructions).`}
 5. Fix, re-run the affected gates, commit as "${change}: address review", and finish with every gate passing.
 Report each gate's result, the tier, the tasks still unchecked in tasks.md (verbatim), the review rounds, every finding with severity and outcome, and whether a security review ran with its findings. Report blocked if a gate still fails or an Important finding is still open.`,
     { label: `verify:${name}`, phase: 'Verify', schema: VERIFY_SCHEMA },

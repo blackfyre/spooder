@@ -1,6 +1,6 @@
 # Reviewing Spooder changes
 
-How a reviewer (Codex, a review agent or a person) reviews a change here. The `deliver-changes` workflow hands this file to every review; The `CLAUDE.md` files and the OpenSpec change say what the change should do.
+How a reviewer (a review agent such as the code-review skill, or a person) reviews a change here. The `deliver-changes` workflow hands this file to every review; The `CLAUDE.md` files and the OpenSpec change say what the change should do.
 
 ## What failure looks like
 

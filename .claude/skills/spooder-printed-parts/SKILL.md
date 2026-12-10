@@ -39,7 +39,7 @@ flowchart LR
     X --> C{"mise run cad"}
     C -- fail --> E
     C -- pass --> R["mise run cad-preview,<br/>look at the renders"]
-    R --> V["Codex review<br/>(REVIEW.md)"]
+    R --> V["Review<br/>(code-review, REVIEW.md)"]
     V -- finding --> K["Fix it and add the check<br/>that would have caught it;<br/>show it failing on a bad test design"]
     K --> E
     V -- none --> D["README, CHANGELOG"]
@@ -50,7 +50,7 @@ flowchart LR
   - A layout that relies on a property of a measured value (terminals on the short ends, holes that pass the screw) checks it, so a measurement that breaks the layout fails the build.
 - **Change a measurement** by changing the parameter in MitCad, exporting the script again and updating the entry and the row.
 - **Look at the renders, not only the check output.** Send the user a render at milestones.
-- **Codex review:** give it the diff against the previous version, the reference files and the goals, and ask for physical and assembly problems the checks cannot see; answer every finding.
+- **Review (the code-review skill; Codex is no longer available):** give it the diff against the previous version, the reference files and the goals, and ask for physical and assembly problems the checks cannot see; answer every finding.
 - **A real finding becomes a check,** shown failing on the old geometry. Every check is first shown failing on a small bad design in `test/` (a script `check.py --test` builds) and passing on its good twin. A check that reports nothing at all is suspect until shown otherwise.
 
 ## Body names and roles
