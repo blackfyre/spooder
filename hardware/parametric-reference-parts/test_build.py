@@ -1636,9 +1636,10 @@ class FrameComparison(unittest.TestCase):
 
 PARTS_TABLE_HEADER = "| Part | STL | Group script | Material |"
 # The parts the one-time porting acceptance found beyond its limits (volume
-# 0.1 %, maximum deviation 0.01 mm), from the change's "Porting record"
-# (openspec/changes/mitcad-reference-parts/design.md, archived with the
-# change, so copied here rather than read), with what the source README must
+# 0.1 %, maximum deviation 0.01 mm), from the "Porting record" in the design
+# of the OpenSpec change mitcad-reference-parts (moved under
+# openspec/changes/archive/ when the change is archived, so copied here
+# rather than read), with what the source README must
 # state (spec "An exception is documented"): the amount, the feature
 # responsible and the reason.
 PORTING_EXCEPTIONS = {SOURCE: {"Frame Bottom": ("0.016 mm", "floor hole's corner", "chamfer emulation")}}
@@ -1692,11 +1693,16 @@ def parts_table_failures(readme: str, source, repo: Path) -> list[str]:
 def porting_exception_failures(readme: str, exceptions: dict[str, tuple[str, ...]]) -> list[str]:
     """Each part beyond the porting acceptance's limits has its explanation in
     the source README, a `- **<part> against its frozen STEP file:**` entry
-    stating the amount, the feature and the reason, and no other part has
-    such an entry."""
+    stating the amount, the feature and the reason, no other part has such
+    an entry, and no part has two."""
     failures = []
-    entries = {ln[4:ln.index(PORTING_ENTRY)]: ln for ln in readme.splitlines()
-               if ln.startswith("- **") and PORTING_ENTRY in ln}
+    entries: dict[str, str] = {}
+    for ln in readme.splitlines():
+        if ln.startswith("- **") and PORTING_ENTRY in ln:
+            part = ln[4:ln.index(PORTING_ENTRY)]
+            if part in entries:
+                failures.append(f"{part}: more than one explanation of its porting difference")
+            entries.setdefault(part, ln)
     for part, phrases in exceptions.items():
         if part not in entries:
             failures.append(f"{part}: no explanation of its porting difference")
@@ -1777,6 +1783,10 @@ class Documentation(unittest.TestCase):
         other = entry.replace("Frame Bottom", "Frame Top", 1)
         self.assertEqual(porting_exception_failures(self.readme.replace(entry, entry + "\n" + other), exceptions),
                          ["Frame Top: an explanation of a porting difference the record does not list"])
+        self.assertEqual(porting_exception_failures(self.readme.replace(entry, bare + "\n" + entry), exceptions),
+                         ["Frame Bottom: more than one explanation of its porting difference",
+                          "Frame Bottom: the explanation does not state \"floor hole's corner\"",
+                          "Frame Bottom: the explanation does not state 'chamfer emulation'"])
 
 if __name__ == "__main__":
     unittest.main()

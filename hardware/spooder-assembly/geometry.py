@@ -164,7 +164,7 @@ MOUNT_PAD_TOP_Z = 26.0
 # The servo's shaft sits this far from the screw pair's middle, along the
 # mount's x, away from the cable notch (at the window's -x end): 9.9 mm, the
 # same offset the Bearing Axle Mount's axle has from its screws
-# (bearing_axle_mount.py, AXLE_X).
+# (frame.json, BAM_AXLE_OFFSET).
 SHAFT_OFF_PAIR = 9.9
 # Half the gap between the plates that clamp a mount's ring (15 mm), which
 # the coxa connectors' tongues, the Tibia Support and the stacked foot halves
