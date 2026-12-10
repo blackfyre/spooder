@@ -96,7 +96,7 @@ Before the former placement module (`hardware/spooder-assembly/geometry.py`) is 
 - **THEN** the check fails naming the part, the pose and the deviation, and the port is blocked
 
 ### Requirement: Placements exported for the assembly guide
-After every check passes, the build SHALL write `hardware/spooder-assembly/placements.json`: every placed part's transform in the design at the default pose, keyed by leg, group and part; the Pose values; the robot's named lengths; each leg's pivot frame; the electronics mount's placements; the MitCad version; and the SHA-256 of the committed script it was built from. The file SHALL be deterministic and committed. The build SHALL fail when the committed file differs from the one the design gives. The assembly guide SHALL read the robot's placements only from this file, and SHALL fail when its recorded digest differs from the committed script's, so that the guide never draws placements other than the design's.
+After every check passes, the build SHALL write `hardware/spooder-assembly/placements.json`: every placed part's transform in the design at the default pose, keyed by leg, group and part; the Pose values; the robot's named lengths; each leg's pivot frame; the electronics mount's placements; the MitCad version; and the SHA-256 of the committed script it was built from. The file SHALL be deterministic and committed. The build SHALL fail when the committed file differs from the one the design gives. The assembly guide SHALL read the robot's placements only from this file, and SHALL fail, before it reads any part geometry, when its recorded digest differs from the committed script's or its recorded digest of the reference parts' scripts differs from theirs, so that the guide never draws placements other than the design's. The build and the guide SHALL refuse per-part designs whose recorded source digests differ from the committed reference scripts. The guide SHALL take the reference parts' geometry from STEP files it exports from the parts' MitCad designs into `build/` when it runs, never from committed exports; once it does, the reference parts' frozen STEP files SHALL be removed from the repository.
 
 #### Scenario: Export in step
 - **WHEN** `mise run cad-assembly` passes and the committed export is what the design gives
@@ -104,14 +104,22 @@ After every check passes, the build SHALL write `hardware/spooder-assembly/place
 
 #### Scenario: Script changed, export not rebuilt
 - **WHEN** `spooder.json` is changed and committed without rebuilding the export
-- **THEN** `mise run assembly-page` fails naming both digests, without MitCad
+- **THEN** `mise run assembly-page` fails naming both digests, before it reads any part geometry
+
+#### Scenario: Part changed, export not rebuilt
+- **WHEN** a reference part's script is changed and committed without rebuilding the assembly's export
+- **THEN** `mise run assembly-page` fails naming the reference script whose digest differs, before it reads any part geometry
+
+#### Scenario: Guide geometry not committed
+- **WHEN** `mise run assembly-page` is run
+- **THEN** it exports the reference parts it draws from STEP into `build/`, reads them there, and `git status` shows no file added outside `docs/assembly/`, and no STEP file of the reference parts remains committed
 
 #### Scenario: Export stale against the design
 - **WHEN** the design's placements differ from the committed export
 - **THEN** `build.py --check` fails naming the first differing part
 
 ### Requirement: Source parts as valid solids
-Every linked reference part, the servo and every electronics mount part SHALL be valid closed solids with a positive volume. An electronics mount part SHALL import as its solids: the part's own, then the solids of each inlay entry the mount's layout lists for it, each entry giving how many solids it exported as; the number of solids SHALL be 1 + the sum of the entries' solid counts. The part's own solid SHALL take the part's colour, and each inlay entry's solids that entry's colour, matched by the body names the STEP file keeps. Where MitCad reports a body's validity, every body SHALL be valid.
+Every linked reference part, the servo and every electronics mount part SHALL be valid closed solids with a positive volume, counting only a linked design's visible bodies (a per-part design's hidden, frozen reference bodies are left out of this and every other check). An electronics mount part SHALL import as its solids: the part's own, then the solids of each inlay entry the mount's layout lists for it, each entry giving how many solids it exported as; the number of solids SHALL be 1 + the sum of the entries' solid counts. The part's own solid SHALL take the part's colour, and each inlay entry's solids that entry's colour, matched by the body names the STEP file keeps. Where MitCad reports a body's validity, every body SHALL be valid.
 
 #### Scenario: A part is not one solid
 - **WHEN** a linked part or the servo has more than one solid, an open shell or a body MitCad reports as invalid

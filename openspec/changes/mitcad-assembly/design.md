@@ -4,8 +4,8 @@ See proposal.md for the motivation. The current state that shapes the approach:
 
 - **The FreeCAD assembly** (`hardware/spooder-assembly/`): `build.py` reads the v1 mount's part copies from `layout.py` with build123d, then runs `assembly.py` in FreeCAD's GUI under `xvfb-run`. `assembly.py` loads each source part once, places it by `App::Link`s in nested groups (Leg n → Coxa → Femur → Tibia) whose placements are expressions on a `Pose` sheet, checks solids, the tree against `geometry.py` to 10⁻⁶ mm, pairwise interference against `geometry.EXPECTED_OVERLAPS`, finishes and the view, and saves `spooder.FCStd` (git-ignored).
 - **`geometry.py`** (plain Python) holds every placement as `frames(src_origin, src_x, src_z, dst_origin, dst_x, dst_z)`: a frame on a part in its file's coordinates put onto a frame of the group it moves with; the joint chain (`leg_world`, `knee_offset`, `HIP_X`); the default pose (`solve_leg`, from the stance 190 mm out and 120 mm below); and `EXPECTED_OVERLAPS`. `finish.py` holds the colour table.
-- **The assembly guide** (`tools/assembly-page/extract.py`, `solve.py`, run by `mise run assembly-page`, which CI runs) imports `geometry.py` for `leg_world` at the default pose, `PIVOTS`, `leg_angle`, `HIP_X`, `FEMUR_LENGTH`, `tibia_length()`, `STANCE_DISTANCE`, `STANCE_Z` and `FRAME_TOP_Z`, and reads the parts' STEP and STL files with build123d. `electronics-mount-v2` switches its mount input to `layout.json` and `step/`.
-- **`mitcad-reference-parts`** (lands before this change) turns every Aecert part the assembly places into a MitCad design with named parameters, mount frames that reproduce `geometry.py`'s source frames, and its PETG material, and writes each part as `build/cad/parts/<name>.mitcad`.
+- **The assembly guide** (`tools/assembly-page/extract.py`, `solve.py`, run by `mise run assembly-page`, which CI does not run) imports `geometry.py` for `leg_world` at the default pose, `PIVOTS`, `leg_angle`, `HIP_X`, `FEMUR_LENGTH`, `tibia_length()`, `STANCE_DISTANCE`, `STANCE_Z` and `FRAME_TOP_Z`, and reads the parts' STEP and STL files with build123d. `electronics-mount-v2` switches its mount input to `layout.json` and `step/`.
+- **`mitcad-reference-parts`** (lands before this change) turns every Aecert part the assembly places into a MitCad design with named parameters, mount frames that reproduce `geometry.py`'s source frames, and its PETG material, and writes each part as `build/cad/parts/<name>.mitcad`. It commits no exported geometry (user decision, 2026-12-10), and leaves the 19 STEP files the build123d models wrote in `hardware/parametric-reference-parts/aecert-hexapod-v1/step/` frozen, because the guide reads 16 of them; this change deletes them. A per-part design can hold hidden bodies: Foot Right's holds Foot Left's body frozen as a `base` feature with the hidden body `Foot Left (2)` (`visible: false`).
 - **`electronics-mount-v2`** (lands before this change) adds `tools/mitcad.sh`, publishes the mount's `step/` (in the frame top's coordinates, each part with its inlay solids, body names kept) and `layout.json` (schema 1), and retires the FreeCAD `cad-assembly` task.
 - **No spec covers the assembly today.** `assembly-guide` requires figures from "the parts and placements of `hardware/spooder-assembly/`", which this change keeps true through the placement export.
 - **The hand-made `hardware/spooder-assembly/spooder.mitcad`** (untracked, the user's own import of the FreeCAD document) is left alone: this change writes its design to `build/cad/`, not there.
@@ -15,7 +15,7 @@ See proposal.md for the motivation. The current state that shapes the approach:
 **Goals:**
 - MitCad computes every placement from mates between the parts' named frames, and the pose is live in MitCad.
 - The same robot as today, shown once to agree with `geometry.py` to 10⁻⁶ mm before that module goes.
-- One source of placements for both the design and the assembly guide, the guide still building on CI without MitCad.
+- One source of placements for both the design and the assembly guide, and one source of the parts' geometry (their MitCad scripts), with nothing exported from the parts committed.
 
 **Non-Goals:**
 - Writing GUI edits back to the sources (MitCad cannot export a script from a design with linked components).
@@ -96,14 +96,38 @@ The mates `test_geometry.py` checks today (holes on holes, faces on faces) are h
 
 **Decision:** the guide reads one committed export of the built design, `hardware/spooder-assembly/placements.json`, written by `check.py` after every check passes.
 
-- **Content:** `schema: 1`; `mitcad` (version); `script_sha256` (of the committed `spooder.json`); `pose` (the 18 values); `lengths` (`hip_x`, `femur_length`, `tibia_length`, `stance_distance`, `stance_z`, and `frame_top_z` measured on Frame Top); `body` (each frame part's transform); `legs` (per leg its pivot frame from Frame Top's `leg_N` frame, its angle, and each part's 3 × 4 transform keyed `group/part`, as `extract.py` builds them today); `mount` (each mount part's placements, from the design). Sorted keys, fixed formatting.
-- **One source:** MitCad computes every number; the guide and anyone else only read them. `extract.py` and `solve.py` drop `import geometry` and read the file; the parts' geometry still comes from the reference parts' committed STEP files, the servo's STEP and the mount's `step/`.
+- **Content:** `schema: 1`; `mitcad` (version); `script_sha256` (of the committed `spooder.json`); `parts_sha256` (the reference parts' source stamp, `build/cad/parts/sources.json`, that the design was built from); `pose` (the 18 values); `lengths` (`hip_x`, `femur_length`, `tibia_length`, `stance_distance`, `stance_z`, and `frame_top_z` measured on Frame Top); `body` (each frame part's transform); `legs` (per leg its pivot frame from Frame Top's `leg_N` frame, its angle, and each part's 3 × 4 transform keyed `group/part`, as `extract.py` builds them today); `mount` (each mount part's placements, from the design). Sorted keys, fixed formatting.
+- **One source:** MitCad computes every number; the guide and anyone else only read them. `extract.py` and `solve.py` drop `import geometry` and read the file; the reference parts' geometry comes from STEP files exported from their MitCad designs into `build/` when the guide runs (next section), the servo's from its vendor STEP and the mount's from its `step/`.
 - **Checks that the guide matches the design:**
   - `cad-assembly` fails when the committed export differs from what the built design gives (`--check` writes nothing and reports the first difference);
-  - `extract.py` fails when `script_sha256` differs from the committed `spooder.json`'s SHA-256, so a script changed without rebuilding the export fails `mise run assembly-page` on CI, without MitCad;
+  - `extract.py` fails when `script_sha256` differs from the committed `spooder.json`'s SHA-256, or `parts_sha256` from the committed reference scripts' digests, before it reads any part geometry, so a script or a part changed without rebuilding the export fails `mise run assembly-page`;
+  - `build.py` and the guide's export step fail, naming `mise run cad-reference`, when `build/cad/parts/sources.json` is missing or differs from the committed reference scripts' digests, so neither reads stale per-part designs;
   - the guide's existing determinism (`git status` clean after `mise run assembly-page`) catches a page not regenerated after the export changed.
-- **Alternative: the guide runs MitCad** (`info --json`). Rejected: `assembly-page` runs on CI, where MitCad is not installed, and the page must build from committed files.
+- **Alternative: the guide reads the placements from the built design** (`info --json`). Rejected: the guide would have to rebuild the whole assembly on every run, and the committed export makes every placement change visible in review. (Before 2026-12-10 the reason was also that the guide built without MitCad; it now needs MitCad for the parts' geometry, and CI does not run it.)
 - **Alternative: a shared parameter file read by both.** Rejected: the placements are the joint solver's results, not parameters, so the guide would have to repeat the chain maths, a second source.
+
+### The guide's part geometry: temporary exports
+
+`mitcad-reference-parts` commits no exported geometry (user decision, 2026-12-10), and this change deletes the frozen STEP files the guide reads today. So the guide exports what it needs when it runs:
+
+```mermaid
+flowchart LR
+    CR[mise run cad-reference] --> PD[build/cad/parts/*.mitcad]
+    PD -->|export --bodies, pinned MitCad| TS[build/assembly-page/step/*.step]
+    TS --> EX[extract.py]
+    PJ[placements.json, committed] --> EX
+    STL[tibia STLs, servo STEP, mount step/] --> EX
+    EX --> PG[docs/assembly/index.html]
+```
+
+The diagram shows the guide's inputs after this change. The per-part designs come only from `mise run cad-reference`. The export step reads them and writes the temporary STEP files, which only `extract.py` reads. `extract.py` also reads the committed placements and the files it reads today for the tibia, the servo and the mount. No arrow leads back into a committed file except the page.
+
+- **The export step** (a uv script in `tools/assembly-page/`, run first by `mise run assembly-page`) resolves MitCad through `tools/mitcad.sh`, checks that `build/cad/parts/` holds a design for each of the 16 parts `extract.py` reads from STEP (`STEP_PARTS`), failing with the missing names and "run `mise run cad-reference` first" otherwise, and exports each part's visible body (`export <design> build/assembly-page/step/<name>.step --bodies <its visible body> --schema ap242`), clearing that folder first. Nothing it writes is committed.
+- **Same parts as today:** the 16 parts move from the frozen STEP files to the exports; the tibia parts stay on their STLs, the servo on `hardware/mg996r/MG996R.step`, the mount on its `step/`. Switching the tibia parts to MitCad exports too would change the guide beyond this change's scope.
+- **Determinism:** MitCad's exports differ only in `FILE_NAME`'s timestamp (`mitcad-reference-parts`' spike), and `extract.py` reads the geometry, so the same scripts give the same page byte for byte.
+- **The page changes once.** The exports match the frozen files within `mitcad-reference-parts`' porting acceptance (0.01 mm), but `extract.py`'s layers and outline points depend on each producer's face topology, so the page cannot be required unchanged and no automated comparison holds. The regenerated page is accepted once by a reviewed visual diff: before and after screenshots of every guide stage, at the same viewport size and in the same state, from the page committed before the switch and from the regenerated page (user decision, 2026-12-10, moved here from `mitcad-reference-parts`).
+- **Stale designs refused:** the export step compares `build/cad/parts/sources.json` with the committed reference scripts' digests and fails, naming the script and `mise run cad-reference`, when the stamp is missing or differs.
+- **Then the frozen STEP files go**, in the commit that deletes `assembly.py`: no code reads them any more.
 
 ### Checks: expectations where they fit, a stdlib wrapper for the rest
 
@@ -119,6 +143,7 @@ The mates `test_geometry.py` checks today (holes on holes, faces on faces) are h
 | Home view isometric, the robot in frame | `check.py` on the `named_views` query; `render --view Home` as the visual check |
 | Acceptance against `geometry.py` (once) | `check.py --acceptance` on the `components` query |
 
+- **Hidden bodies:** a linked per-part design can bring hidden bodies (Foot Right's frozen `Foot Left (2)`, `visible: false` in `info --json`, where a visible body has no `visible` key). The source-solid, interference and finish checks take only visible bodies.
 - **Transport:** query answers come from the headless MCP server, `mitcad cli mcp --workspace build/cad --read-only`, over stdio: `document_open`, then `model_query` with the returned document handle. A scratch run on 0.77.0 answered `mount_frames`, `parameters` and `interference` (with occurrence paths and volumes) on a design with linked parts.
 - **`check.py`** is a stdlib-only uv script; `test_check.py` feeds it recorded answers and shows each check failing: a failed joint, an occurrence placed by a transform, a part with two solids, a foot 0.2 mm off, an unexpected 5 mm³ clash, an expected Servo Mount fit at 180 mm³ against its 175 mm³ bound, a servo overlapping a part of another leg, a missing material, a view along another direction, an export that differs.
 - **Budget.** About 175 placements give about 15 000 pairs; MitCad warns over 1 000 pairs per query, and about 100 bodies took 159 s upstream. Candidate pairs come from the placed bounding boxes (`info --json` instances), asked per leg against the body in batches under 1 000 pairs. The spike measures the time; the build should stay within about 10 minutes.
@@ -171,14 +196,15 @@ Left to the spike (task 1.2): link lengths as reference parameters of driven dim
 - **[No round trip for GUI edits]** → The mate table is short and reviewable; the README states where each kind of change goes.
 - **[Feature ids in the committed script]** A reordered link list renumbers every frame. → The generator owns the ids; a hand edit of `spooder.json` fails the freshness gate.
 - **[Interference is slow]** → Bounding-box candidates in batches; the spike measures.
+- **[The guide needs MitCad and the parts' designs]** `mise run assembly-page` now fails without `tools/mitcad.sh` or before `mise run cad-reference` has run. → The export step names the missing designs and the command to run; CI does not run the guide.
 - **[Generated file churn]** `spooder.json` and `placements.json` change with any part or mate change. → Deterministic formatting keeps diffs to the changed numbers; they are reviewed like `docs/assembly/index.html`.
 - **[Weaker validity check]** MitCad's reports give `kind` and volume; no B-rep validity flag was found. → Use validity wherever MitCad exposes it; otherwise the README states the gap.
 
 ## Migration Plan
 
-1. After `electronics-mount-v2` and `mitcad-reference-parts` have landed, on a delivery branch: the spike on one leg, then the servo design, the mate table and generator, the checks, the full robot, the mount group, the acceptance against `geometry.py`, the guide's switch to `placements.json`, and only then the removal of `geometry.py`, `finish.py` and the FreeCAD files.
+1. After `electronics-mount-v2` and `mitcad-reference-parts` have landed, on a delivery branch: the spike on one leg, then the servo design, the mate table and generator, the checks, the full robot, the mount group, the acceptance against `geometry.py`, the guide's switch to `placements.json` and to temporary STEP exports (accepted by the visual diff), and only then the removal of `geometry.py`, `finish.py`, the FreeCAD files and the reference parts' frozen STEP files.
 2. Put `cad-assembly` back in `mise.toml`, building in MitCad, with its gate entry in `CLAUDE.md`.
-3. **Rollback:** revert the merge. The FreeCAD sources and `geometry.py` come back; the guide reads `geometry.py` again; the v1 assembly stays reachable at `v1.0.0`.
+3. **Rollback:** revert the merge. The FreeCAD sources, `geometry.py` and the frozen STEP files come back; the guide reads `geometry.py` and the frozen files again; the v1 assembly stays reachable at `v1.0.0`.
 
 ## Decisions with the user (2026-11-30)
 
