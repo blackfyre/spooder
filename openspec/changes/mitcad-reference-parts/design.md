@@ -186,6 +186,13 @@ Filled in by task group 4: one row per part, with the `compare-step` volume diff
 | Part | Volume difference | Maximum deviation | Date |
 |---|---|---|---|
 | Foot Left (spike, not the final port) | 0 % | 0.000000 mm | 2026-12-10 |
+| Femur Horn Side | 0 % | 0.000000 mm | 2026-12-10 |
+| Femur Bearing Side | 0 % | 0.000000 mm | 2026-12-10 |
+| Femur Support | 0 % | 0.000000 mm | 2026-12-10 |
+| Foot Left | 0 % | 0.000000 mm | 2026-12-10 |
+| Foot Right | 0 % | 0.000000 mm | 2026-12-10 |
+| Foot Shaft | 0 % | 0.000000 mm | 2026-12-10 |
+| Foot Tip | 0 % | 0.000000 mm | 2026-12-10 |
 
 ## Risks / Trade-offs
 

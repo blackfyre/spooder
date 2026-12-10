@@ -1,0 +1,12 @@
+[
+{"comment": "The feet group's checks (run on a copy of the group design): every part present, and a flexure beam width raised by 0.3 mm changes both feet (Foot Right is Foot Left's body mirrored and moved)."},
+{"expect": {"body": "Foot Left"}},
+{"expect": {"body": "Foot Right"}},
+{"expect": {"body": "Foot Shaft"}},
+{"expect": {"body": "Foot Tip"}},
+{"expect": {"body": "Foot Left", "volume": 3314.562}},
+{"expect": {"body": "Foot Right", "volume": 3314.562}},
+{"cmd": "set_parameter", "name": "FLEXURE_BEAM_WIDTH", "value": "1.3 mm"},
+{"expect": {"body": "Foot Left", "volume": 3734.491}},
+{"expect": {"body": "Foot Right", "volume": 3734.491}}
+]

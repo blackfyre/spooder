@@ -1,0 +1,13 @@
+[
+{"comment": "The femur group's checks (run on a copy of the group design): every part present, both plates' bore axes AXIS_TO_AXIS apart, and after a change of AXIS_TO_AXIS both plates' second bores and their knee frames moved with it."},
+{"expect": {"body": "Femur Horn Side"}},
+{"expect": {"body": "Femur Bearing Side"}},
+{"expect": {"body": "Femur Support"}},
+{"expect": {"query": {"query": "measure", "a": {"body": "F2.b0", "face": "F13:side0"}, "b": {"body": "F2.b0", "face": "F28:side0"}}, "result": {"between": {"axis_distance": 110}}}},
+{"expect": {"query": {"query": "measure", "a": {"body": "F53.b0", "face": "F65:side(c17[c16,c18])"}, "b": {"body": "F53.b0", "face": "F66:side(c35[c34,c36])"}}, "result": {"between": {"axis_distance": 110}}}},
+{"cmd": "set_parameter", "name": "AXIS_TO_AXIS", "value": "120 mm"},
+{"expect": {"query": {"query": "measure", "a": {"body": "F2.b0", "face": "F13:side0"}, "b": {"body": "F2.b0", "face": "F28:side0"}}, "result": {"between": {"axis_distance": 120}}}},
+{"expect": {"query": {"query": "measure", "a": {"body": "F53.b0", "face": "F65:side(c17[c16,c18])"}, "b": {"body": "F53.b0", "face": "F66:side(c35[c34,c36])"}}, "result": {"between": {"axis_distance": 120}}}},
+{"expect": {"query": {"query": "datum", "uid": "F50"}, "result": {"origin": [464.581, 171.827, 32.875]}}},
+{"expect": {"query": {"query": "datum", "uid": "F70"}, "result": {"origin": [463.226, 205.315, 34.475]}}}
+]
