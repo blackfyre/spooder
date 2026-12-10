@@ -9,5 +9,5 @@
 {"expect": {"query": {"query": "measure", "a": {"body": "F2.b0", "face": "F13:side0"}, "b": {"body": "F2.b0", "face": "F28:side0"}}, "result": {"between": {"axis_distance": 120}}}},
 {"expect": {"query": {"query": "measure", "a": {"body": "F53.b0", "face": "F65:side(c17[c16,c18])"}, "b": {"body": "F53.b0", "face": "F66:side(c35[c34,c36])"}}, "result": {"between": {"axis_distance": 120}}}},
 {"expect": {"query": {"query": "datum", "uid": "F50"}, "result": {"origin": [464.581, 171.827, 32.875]}}},
-{"expect": {"query": {"query": "datum", "uid": "F70"}, "result": {"origin": [463.226, 205.315, 34.474999999999994]}}}
+{"expect": {"query": {"query": "datum", "uid": "F70"}, "result": {"origin": [463.226, 205.315, 34.475]}}}
 ]

@@ -52,7 +52,7 @@ The STLs' own chord error (`build.py --chord-error`), far below the 0.15 mm abov
 
 ### Coxa link geometry against the record
 
-The coxa link geometry that `hardware/aecert-hexapod-v1/README.md` records, measured on the built design (`build.py` finds each value from the coxa parts' faces in the group design it has just built and checks it against this table to 0.01 mm, `comparisons.py`). `checks/coxa.json` measures related figures with MitCad's `measure` query: the ring's height, the insert hole's distances from the coxa axis and the underside, the hole pair's spacing, the ears' spacing (60.2 mm), the plate's length and the ears' centres from its lower edge (44 mm). A difference above 0.05 mm is marked `disagrees`; none is.
+The coxa link geometry that `hardware/aecert-hexapod-v1/README.md` records, measured on the built design (`build.py` finds each value from the coxa parts' faces in the group design it has just built and checks it against this table to 0.01 mm, `comparisons.py`). `checks/coxa.json` measures related figures with MitCad's `measure` query: the ring's height, the insert hole's distances from the coxa axis and the underside, the hole pair's spacing, the ears' spacing (60.2 mm), the plate's length, and the ears' centres from its lower edge (44 mm) with their half discs' r 4.025. A difference above 0.05 mm is marked `disagrees`; none is.
 
 | Value | Part | Recorded (mm) | Model (mm) | Disagreement |
 |---|---|---|---|---|
@@ -105,19 +105,19 @@ Limits: volume 0.5 %, maximum deviation 0.20 mm, 95th percentile 0.05 mm, boundi
 - Foot Left: the foot half in `feet.json`, a plate with a block at the low-y end, the serpentine flexure, and a raised boss with a screw hole and a round post at the high-y end; a tented channel runs along y under the plate, crossed by a tented pocket in the block. Its sides that look straight are arcs (r 194.42 and r 296.47), and its chamfers are cut as the sides' tapered outline, not as OpenCascade chamfers.
 - The flexure is a path along x, not a set of slots, so retuning the spring is a change of these parameters of `feet.json`, which rebuild both feet (Foot Right is Foot Left's body mirrored and moved):
 
-  | Constant | Value | Meaning |
+  | Parameter | Value | Meaning |
   |---|---|---|
-  | `FLEXURE_START_X`, `FLEXURE_START_Y` | 104.765, 64.811 mm | where the path starts: the first beam's lower side, at the plate's left side |
-  | `FLEXURE_TURNS` | 17 | turns, alternately right and left, the first on the right (18 beams) |
+  | `LEFT_X`, `FLEXURE_START_Y` | 104.765, 64.811 mm | where the path starts: the first beam's lower side, at the plate's left side |
+  | `FLEXURE_TURNS` | 17 | turns, alternately right and left, the first on the right (18 beams); the flexure cuts' sketch writes out one cut per turn for these 17, so a change of the count also needs cuts added to or removed from that sketch |
   | `FLEXURE_PITCH` | 1.5 mm | from one beam to the next |
-  | `FLEXURE_RUN_LENGTH` | 16.714 mm | a beam's run, the plate's width |
+  | `RIGHT_X` | 121.479 mm | the plate's right side: a beam's run is `RIGHT_X - LEFT_X`, 16.714 mm |
   | `FLEXURE_TURN_RADIUS` | 0.875 mm | the turns' outer corners |
   | `FLEXURE_BEAM_WIDTH` | 1.0 mm | the beams along the runs |
   | `FLEXURE_TURN_WIDTH` | 2.0 mm | the turns, from the side to where the cut ends |
   | `FLEXURE_BLOCK_GAP` | 0.75 mm | the first cut, between the block and the first beam |
 
   The cuts' width (pitch less beam width, 0.5 mm) and their end rounds (half that width) follow from these, so a retuned beam width still builds a valid solid.
-- Foot Right is not modelled on its own: its STL is Foot Left's reflected across x and moved 1.069 mm towards −y, which a mirror plane cannot express, so its part file mirrors Foot Left's solid across `Plane.YZ.offset(MIRROR_X)` (x = 124.4452) and moves it by `RIGHT_OFFSET_Y` (−1.0691 mm), both measured from the two STLs' bounding boxes. A retuned flexure changes both feet.
+- Foot Right is not modelled on its own: its STL is Foot Left's reflected across x and moved 1.069 mm towards −y, which a mirror plane cannot express, so `feet.json` copies Foot Left's body into Foot Right's component, mirrors it across the plane x = `MIRROR_X` (124.4452) and moves it by `RIGHT_OFFSET_Y` (−1.0691 mm), both measured from the two STLs' bounding boxes. A retuned flexure changes both feet.
 - Foot Shaft: a hexagonal shaft (flats 4 mm apart, 45° sides meeting 4.5 mm from the axis, those points rounded 0.8 mm), a half-hexagon pin with a slanted end, an upright collar and a 5 mm tongue.
 - Foot Tip: a 10.4 mm cylinder whose top edge is a 4.5 mm round, turned as one profile, with an octagonal socket 5.15 mm deep in its underside.
 
