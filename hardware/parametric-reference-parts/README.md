@@ -2,7 +2,7 @@
 
 Parametric MitCad designs of the reference printed parts that Spooder is built from, written as committed MitCad command scripts from named, measured dimensions. Each part carries named mount frames at the places it mates by, and its material. The build replays the scripts in the pinned MitCad and checks the designs.
 
-The reference folders (`hardware/aecert-hexapod-v1/`, `hardware/lilygo-t-display/`) stay unchanged, and their STLs remain the print files and the names the build finds parts by. Nothing here is printed: the designs are for CAD, measuring and mating Spooder's own parts.
+The reference folders (`hardware/aecert-hexapod-v1/`, `hardware/lilygo-t-display/`) stay unchanged. The STLs of `hardware/aecert-hexapod-v1/` remain the print files and the names the build finds parts by. Nothing here is printed: the designs are for CAD, measuring and mating Spooder's own parts.
 
 **The scripts are the only committed source.** Nothing the build makes is committed: the designs, the per-part designs and anything exported from them are written under `build/cad/` (git-ignored). A consumer that needs geometry exports it into `build/` when it runs.
 
@@ -53,7 +53,7 @@ So a part cannot be made from its mesh by mistake or habit: it is modelled from 
 1. Measure the STL (sections, probes, circle fits) in its own coordinates, and record how each value was measured.
 2. In the group's script, add the part's component, named after its STL, with its parameters (each with a `comment` naming its measurement), its sketches (each fully constrained, dof 0, on the model's planes or faces), its features and its mount frames. A new group needs a new group script with its finish and check scripts.
 3. Add the part's body to the finish script with `set_body_material`: PETG Orange for an accent part, PETG Black otherwise (`part_checks.ACCENT_PARTS`).
-4. Add a `body` expectation for the part, and any parametric check it needs, to the group's check script.
+4. Add any parametric check the part needs to the group's check script. A `body` expectation for the part is optional: it makes the check script name the part if its component is removed, which the README's parts table check also catches.
 5. Add the part to its group's parts table in the source README, its frame table under "Mount frames", and a line to `CHANGELOG.md`.
 6. Run `mise run cad-reference` until it passes.
 

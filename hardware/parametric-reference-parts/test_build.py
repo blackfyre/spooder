@@ -211,6 +211,14 @@ class Contract(Temp):
             feature("F2", {"type": "revolve", "axis": {"origin": [0, 0, 0], "direction": [0, 0, 1]}}),
             feature("F2", {"type": "construction_axis", "definition": {"origin": ["1 mm", "0 mm", "0 mm"]}}),
             sketch,
+            feature("F2", {"type": "joint_origin", "geometry": {"sketch": "F1", "curve": "c1"},
+                           "frame_override": {"origin": {"x": 1, "y": 2, "z": 3}}}),
+            feature("F2", {"type": "joint_origin", "geometry": {"sketch": "F1", "curve": "c1"},
+                           "frame_override": {"origin": "V1", "z_axis": [0, 0, 1]}}),
+            feature("F2", {"type": "construction_point", "point": {"x": 1, "y": "2 mm", "z": 3}}),
+            feature("F2", {"type": "sketch", "plane": {"placed": {"origin": [0, 0, 5], "normal": [0, 0, 1]}},
+                           "entities": []}),
+            feature("F2", {"type": "construction_plane", "placed": {"origin": [0, 0, 5], "normal": [0, 0, 1]}}),
         ]):
             with self.subTest(step=step):
                 self.group(name=f"g{i}", steps=[component("Foot Left"), step])
@@ -292,6 +300,18 @@ class Contract(Temp):
                                        "result": {"occurrences": [{"path": "O1/O3"}]}}},
                            {"expect": {"body": "Foot Left"}}, {"comment": "the flexure"}])
         self.assertEqual(self.discover()[1], [])
+
+    def test_a_part_added_to_the_group_and_finish_scripts_alone_is_found(self):
+        # Spec "A part file is added": the check script is left as it was.
+        self.group(steps=[component("Foot Left"), SKETCH])
+        self.assertEqual(self.discover()[1], [])
+        checks = (self.root / SOURCE / "checks" / "feet.json").read_bytes()
+        self.write("feet.json", [component("Foot Left"), SKETCH, component("Foot Tip")])
+        self.write("finish/feet.json", FINISH + [{"cmd": "set_body_material", "uid": "F4.b0", "material": "petg_black"}])
+        sources, failures = self.discover()
+        self.assertEqual(failures, [])
+        self.assertEqual(sources[0].groups[0].parts, ["Foot Left", "Foot Tip"])
+        self.assertEqual((self.root / SOURCE / "checks" / "feet.json").read_bytes(), checks)
 
     def test_a_nested_create_component_is_a_part_too(self):
         self.refused([component("Foot Left"), {"cmd": "batch", "commands": [component("Foot Left")]}],

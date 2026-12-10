@@ -20,11 +20,12 @@ and the step index, when it holds, at any depth:
 - a command that writes a file (every name starting with `save`, `export`
   or `write`, or holding `as_design`), or any file named (`FILE_KEYS`);
 - a fixed reference: an origin, a point or a line's start or end written as
-  coordinates (numbers or text), an origin with a normal or a direction, a
+  coordinates (numbers or text, in a list or an x/y/z dict), an origin with
+  a normal or a direction, any origin in a `frame_override`, a
   `helix` or `fixed_curves` path, or a reference of type `fixed`, outside a
   sketch's own entities, constraints and dimensions (in sketch coordinates,
-  held by the sketch's plane), a face sketch's `placed` (which follows its
-  face) and expectations.
+  held by the sketch's plane), the `placed` of a sketch plane that names its
+  face (which follows the face) and expectations.
 Each finish script is refused, naming the script and the step index, when it
 holds any command other than `FINISH_COMMANDS`, and each check script when it
 holds a command that writes a file or names a file. A JSON file that no group
@@ -72,9 +73,12 @@ FINISH_COMMANDS = frozenset({"create_appearance", "create_material", "set_body_m
 NON_COMMAND_KEYS = frozenset({"expect", "comment"})
 # A sketch's own geometry, in sketch coordinates: not a fixed reference.
 SKETCH_INTERNALS = frozenset({"entities", "constraints", "dimensions"})
-# Subtrees where coordinates are not a reference: a face sketch's recorded
-# placement on its face (`placed`, which follows the face) and expectations.
-NOT_REFERENCES = frozenset({"placed", "expect"})
+# Subtrees where coordinates are not a reference: expectations, and a face
+# sketch's recorded placement on its face (`placed` in a `plane` that names
+# a `face`, which follows the face; see `exempt_key`).
+NOT_REFERENCES = frozenset({"expect"})
+# The axes of a position written as a dict ({"x": 1, "y": 2, "z": 3}).
+AXES = frozenset({"x", "y", "z"})
 
 
 @dataclass
@@ -118,10 +122,23 @@ def writes_file(name: str) -> bool:
 
 
 def is_coordinates(value) -> bool:
-    """A position written out: a list of two or three numbers, as JSON
-    numbers or as text ("1 mm", an expression), not tied to any geometry."""
-    return (isinstance(value, list) and len(value) in (2, 3)
-            and all((isinstance(c, numbers.Real) and not isinstance(c, bool)) or isinstance(c, str) for c in value))
+    """A position written out: two or three numbers, as JSON numbers or as
+    text ("1 mm", an expression), in a list or a dict keyed by x, y and z,
+    not tied to any geometry."""
+    def scalar(c):
+        return (isinstance(c, numbers.Real) and not isinstance(c, bool)) or isinstance(c, str)
+    if isinstance(value, list):
+        return len(value) in (2, 3) and all(scalar(c) for c in value)
+    if isinstance(value, dict):
+        return 2 <= len(value) <= 3 and set(value) <= AXES and all(scalar(c) for c in value.values())
+    return False
+
+
+def exempt_key(node: dict, key: str, parent_key: str) -> bool:
+    """Whether `node[key]` is a subtree whose coordinates are not a
+    reference: an expectation, or the recorded placement (`placed`) of a
+    sketch plane that names the face it follows."""
+    return key in NOT_REFERENCES or (key == "placed" and parent_key == "plane" and "face" in node)
 
 
 def walk(node, in_sketch: bool = False, parent_key: str = ""):
@@ -132,7 +149,8 @@ def walk(node, in_sketch: bool = False, parent_key: str = ""):
         yield node, parent_key, in_sketch
         sketch = isinstance(node.get("type"), str) and normalise(node["type"]) == "sketch"
         for key, value in node.items():
-            yield from walk(value, in_sketch or (sketch and key in SKETCH_INTERNALS) or key in NOT_REFERENCES, key)
+            yield from walk(value, in_sketch or (sketch and key in SKETCH_INTERNALS) or exempt_key(node, key, parent_key),
+                            key)
     elif isinstance(node, list):
         for value in node:
             yield from walk(value, in_sketch, parent_key)
@@ -164,12 +182,14 @@ def writing_failures(step, label: str) -> list[str]:
     return failures
 
 
-def node_fixed_failures(node: dict, label: str) -> list[str]:
-    """The fixed references one dict holds itself (not its children)."""
+def node_fixed_failures(node: dict, label: str, parent_key: str = "") -> list[str]:
+    """The fixed references one dict holds itself (not its children);
+    `parent_key` is the key it sits under."""
     failures = []
-    if is_coordinates(node.get("origin")) or ("origin" in node and ("normal" in node or "direction" in node)):
-        # A frame_override's origin too: frames take their origins from
-        # geometry (design.md, "Named mount frames").
+    if (is_coordinates(node.get("origin")) or ("origin" in node and ("normal" in node or "direction" in node))
+            # Any origin in a frame_override, in any spelling: frames take
+            # their origins from geometry (design.md, "Named mount frames").
+            or (parent_key == "frame_override" and "origin" in node)):
         failures.append(f"{label}: a fixed plane, axis or frame (an origin written as numbers) is refused; "
                         "place it on the model's faces, origin planes or construction geometry")
     if is_coordinates(node.get("point")):
@@ -191,16 +211,16 @@ def fixed_reference_failures(tree, label: str) -> list[str]:
     outside a sketch's own geometry, a face sketch's `placed` and
     expectations."""
     failures = []
-    for node, _, exempt in walk(tree):
+    for node, parent_key, exempt in walk(tree):
         if not exempt:
-            failures += node_fixed_failures(node, label)
+            failures += node_fixed_failures(node, label, parent_key)
     return failures
 
 
 def step_failures(step, label: str) -> list[str]:
     """The refused commands and fixed references in one step of a group script."""
     failures = writing_failures(step, label)
-    for node, _, exempt in walk(step):
+    for node, parent_key, exempt in walk(step):
         cmd = node.get("cmd")
         if cmd is not None and not (isinstance(cmd, str) and cmd in GROUP_COMMANDS):
             failures.append(f"{label}: command {cmd!r} is refused in a group script (only "
@@ -211,7 +231,7 @@ def step_failures(step, label: str) -> list[str]:
                 failures.append(f"{label}: {key} {value!r} is refused (it imports, inserts, pastes, links, "
                                 "converts a mesh or makes a base feature)")
         if not exempt:
-            failures += node_fixed_failures(node, label)
+            failures += node_fixed_failures(node, label, parent_key)
     return failures
 
 
