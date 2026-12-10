@@ -1,194 +1,112 @@
 # Parametric reference parts
 
-Parametric solids of the reference printed parts that Spooder is built from, modelled in build123d from named, measured dimensions, checked against the reference STL meshes, and exported as STEP files that open as one closed solid in FreeCAD and solidcraft.
+Parametric MitCad designs of the reference printed parts that Spooder is built from, written as committed MitCad command scripts from named, measured dimensions. Each part carries named mount frames at the places it mates by, and its material. The build replays the scripts in the pinned MitCad and checks the designs.
 
-The reference folders (`hardware/aecert-hexapod-v1/`, `hardware/lilygo-t-display/`) stay unchanged, and their STLs remain the print files. Nothing here is printed: the STEP files are for CAD, measuring and mating Spooder's own parts.
+The reference folders (`hardware/aecert-hexapod-v1/`, `hardware/lilygo-t-display/`) stay unchanged, and their STLs remain the print files and the names the build finds parts by. Nothing here is printed: the designs are for CAD, measuring and mating Spooder's own parts.
+
+**The scripts are the only committed source.** Nothing the build makes is committed: the designs, the per-part designs and anything exported from them are written under `build/cad/` (git-ignored). A consumer that needs geometry exports it into `build/` when it runs.
 
 ## Layout
 
 ```text
 hardware/parametric-reference-parts/
   README.md            this file
-  build.py, build.py.lock   the build (modes below), its pinned dependencies
-  discovery.py         finding the sources and their parts, the allowlist scan, the part contract
-  gates.py             the gates against the STL
-  export.py            STEP export, staging, re-read and publish
-  import_check.py      the FreeCAD and solidcraft import checks
-  freecad_import.py    run inside FreeCADCmd
-  chord_error.py       the STLs' own chord error (build.py --chord-error)
-  test_build.py        the unit tests (build.py --test)
+  build.py, build.py.lock   the build and its tests (below), its pinned dependencies
+  discovery.py         the script contract: finding the sources, groups and parts, and the scan
+  part_checks.py       the frame and material checks
+  comparisons.py       the README comparisons (the coxa link geometry, the frame figures)
+  test_build.py        the unit tests (build.py --test); no test runs MitCad
+  testdata/            recorded MitCad 0.77.0 output the tests run on
   aecert-hexapod-v1/   a source: Aecert's Hexapod V1
-    README.md          the source, its commit and licence, a parts table per group
-    parts/             one file per part; _*.py are helpers
-    step/              the committed STEP files, named as the STLs
+    README.md          the source, its commit and licence, a parts table per group, a frame table per part
+    <group>.json       a group script: the group's design (frame, coxa, femur, feet, tibia)
+    finish/<group>.json   the group's finish script: its materials
+    checks/<group>.json   the group's check script: its parametric checks
+    step/              the frozen STEP files (see "The frozen STEP files")
 ```
 
-A source is any folder here that holds a `parts/` folder. Each source has its own `step/`, and a build never touches another source's.
+## The script contract
 
-## Part contract
+A **source** is a folder here named after a reference folder (`hardware/<source>/stl/`), or holding a `finish/` or a `checks/` folder. A **group** is one MitCad design, and has three scripts, each a JSON array of MitCad commands:
 
-The build imports every `<source>/parts/*.py` whose name does not start with `_`, in sorted order. Each such file defines `PARTS`, a list of plain dicts:
+| Script | What it holds | How the build runs it |
+|---|---|---|
+| `<source>/<group>.json`, the group script | the group's parameters (each with a comment saying how it was measured), sketches, features, components and mount frames | `mitcad cli run` on an empty design, saving the model design |
+| `<source>/finish/<group>.json`, the finish script | the materials: `create_appearance`, `create_material` and `set_body_material` only | on a copy of the model design, saving the group design |
+| `<source>/checks/<group>.json`, the check script | `set_parameter` steps and expectations: every part by its own `body` expectation, the parametric behaviour, the README's figures | on a copy of the group design |
 
-| Key | Value |
-|---|---|
-| `name` | Upstream's file name without `.stl`, such as `"Frame Top"`. The STEP file is `<name>.step`. |
-| `stl` | The reference STL, relative to the repository root, such as `"hardware/aecert-hexapod-v1/stl/Frame Top.stl"`. |
-| `build` | A function that returns the solid, in the STL's own coordinates. |
-| `mirror_of`, `plane` | Instead of `build`, for the second side of a mirrored pair only: the first side's name and the build123d `Plane` that maps one side onto the other. |
-| `exceptions` | Optional per-part gate limits (see "Per-part exceptions"). |
+A **part** is a component that a group script creates (`create_component`), named exactly as a reference STL without `.stl`, such as `Frame Top`. It holds one body of the same name, in the STL's own coordinates (the component at the identity). Every component a group script creates must be a part, and each part is declared once across all sources. A group's shared dimensions (the feet's flexure, the tibia plates' outline) are design parameters that every part of the group uses.
 
-The build enforces these rules, and fails naming the file:
+Each group script must have its finish and its check script, and each of those its group script. Before MitCad runs anything, `discovery.py` scans every script and fails, naming the script and the step index, on:
 
-- Each discovered file declares exactly one part, or two for a mirrored pair. A file with `PARTS = []`, with no `PARTS`, or with more declarations fails.
-- In a pair, the second declaration has `mirror_of` and `plane` and no `build`. A `mirror_of` that names a part in another file fails.
-- Names and STLs are unique across all sources.
-- Helpers in `parts/_<group>.py` are not discovered and declare no part: a helper that binds `PARTS` anywhere (in any assignment form, or as a `global`) fails.
-- A source is a folder in this directory; a symbolic link that would be a source fails, and the build neither recovers nor publishes through it.
-- Before any file in `parts/` is imported (the helpers included), it is parsed, and it may import only `math`, `dataclasses`, `typing`, `build123d`, `from __future__ import annotations` and its siblings in `parts/` (by bare name). It may not call or name `open`, `exec`, `eval`, `compile`, `__import__`, `getattr`, `globals`, `locals`, `vars`, `breakpoint` or `__builtins__`, nor name build123d's importers (`Mesher` and every `import_*`, such as `import_stl`, `import_step` or `import_dxf`) in any form, including `b.import_stl` after `import build123d as b`. No attribute or imported name may be a dunder (`math.__dict__`) or a name under which an allowed module holds another module (`dataclasses.sys`, `from dataclasses import sys`, `build123d.importers`, `b.os`), so an allowed module is no route to `sys`, `os` or the importers. A relative import, a wildcard import (`from build123d import *`) and a submodule of an allowed module (`build123d.importers`) fail too.
+- a command in a group script that is not one `export-script` writes (`GROUP_COMMANDS`: parameters and their groups, units, components, `add_feature`, renames, timeline groups, visibility and suppression);
+- a command or feature type, in any letter case, at any depth and also after a `<namespace>.` prefix (`sketch.import_points`), that reads a file, inserts or links a design, pastes, converts a mesh or makes a base feature (`import_file`, `insert_component`, `mesh_convert`, every `import_*`, `mesh_*`, `insert_*`, `paste_*` and `link_*`, `paste`, `base`, `derived_part`);
+- a command that writes a file, or a file named, in a group or a check script;
+- a fixed reference: a sketch plane, feature placement or frame written as coordinates (`{"origin", "normal"}`, `{"point"}`, a `fixed` definition) rather than on the model's geometry, and a `frame_override` with an `origin` (frames take their origins from geometry);
+- a command in a finish script other than `create_appearance`, `create_material` and `set_body_material`;
+- a JSON file that no group would build, so no script is passed over.
 
-So part code cannot read the STL it is checked against: a part is modelled from features (sketches, extrusions, holes, chamfers, fillets), not converted from the mesh. The scan stops conversion by mistake or habit; deliberately obfuscated code is left to review.
-
-Each dimension is a module-level constant with a comment saying how it was measured (a trimesh section or probe, and where), as `hardware/aecert-hexapod-v1/README.md` records its measurements. `build` reads the constants when it is called, so changing one and running `--check` rebuilds the part with it.
+So a part cannot be made from its mesh by mistake or habit: it is modelled from features (sketches, extrusions, holes, chamfers, fillets). Deliberately obfuscated scripts are left to review.
 
 ## Adding a part
 
-1. Measure the STL with trimesh (sections, probes, circle fits), in its own coordinates.
-2. Add `<source>/parts/<part_name>.py`, with the measured constants, `build()` and its declaration. A shortened `aecert-hexapod-v1/parts/hubcap.py` (the real one adds the chamfer, the pocket and the countersunk hole):
+1. Measure the STL (sections, probes, circle fits) in its own coordinates, and record how each value was measured.
+2. In the group's script, add the part's component, named after its STL, with its parameters (each with a `comment` naming its measurement), its sketches (each fully constrained, dof 0, on the model's planes or faces), its features and its mount frames. A new group needs a new group script with its finish and check scripts.
+3. Add the part's body to the finish script with `set_body_material`: PETG Orange for an accent part, PETG Black otherwise (`part_checks.ACCENT_PARTS`).
+4. Add a `body` expectation for the part, and any parametric check it needs, to the group's check script.
+5. Add the part to its group's parts table in the source README, its frame table under "Mount frames", and a line to `CHANGELOG.md`.
+6. Run `mise run cad-reference` until it passes.
 
-   ```python
-   from build123d import Align, Cylinder, Pos
+There is no registry of parts: the build finds them by their components' names.
 
-   # The disc's axis and its underside. Source: circle fits, z 45.3 to 48.95;
-   # the downward face at z 45.225.
-   CENTRE_X = 159.037
-   CENTRE_Y = 194.727
-   BASE_Z = 45.225
-   # Source: the upward face at z 48.975, less the base.
-   THICKNESS = 3.75
-   # Source: the outer circle fit below the chamfer, z 45.3 to 47.6.
-   RADIUS = 13.0
+## Editing in MitCad
 
+Interactive work edits a built design and writes the script back:
 
-   def build():
-       return Pos(CENTRE_X, CENTRE_Y, BASE_Z) * Cylinder(RADIUS, THICKNESS,
-                                                         align=(Align.CENTER, Align.CENTER, Align.MIN))
+1. Run `mise run cad-reference`, which writes the model design `build/cad/models/<group>.mitcad`.
+2. Open that design in MitCad 0.77.0 (the GUI, or the MCP server with the app running) and edit it. Keep every sketch at dof 0, and place sketches and frames on the model's geometry.
+3. Write the script back with `"$(tools/mitcad.sh)" cli export-script build/cad/models/<group>.mitcad hardware/parametric-reference-parts/<source>/<group>.json` from the repository root. The export ends with its own expectations of each body's volume and face count, which stay as the regression baseline.
+4. Put any material or appearance change into the finish script by hand: `export-script` omits materials and appearances.
+5. Run `mise run cad-reference` again, and commit the scripts.
 
+## What the build checks
 
-   PARTS = [
-       {
-           "name": "Hubcap",
-           "stl": "hardware/aecert-hexapod-v1/stl/Hubcap.stl",
-           "build": build,
-       },
-   ]
-   ```
+Each check fails the build naming the script, the design, the part or the frame:
 
-3. Run `uv run --locked --quiet --script build.py --check` until every gate passes.
-4. Run `mise run cad-reference`, which writes `<source>/step/<name>.step`, and commit the part file with its STEP file.
-5. Add the part to its group's table in the source README, and a line to `CHANGELOG.md`.
+- **Contract:** the scan above, before MitCad runs.
+- **Round trip:** `export-script <model design> build/cad/replay/<group>.json --check` (a scratch file, never the committed script) exits 0 and prints no line starting with `Omitted` or `Skipped`.
+- **Timeline:** in the group design, every part's component at the identity, no other component, no `base` feature, every feature computed and every sketch at dof 0 (`info --json`).
+- **Check scripts:** each group's check script passes on a copy of the group design, so a part whose component is removed, or a parametric behaviour that breaks (the femur's axis-to-axis length, the feet's shared flexure, the tibia plates' shared outline), fails.
+- **Comparisons:** the figures that `hardware/aecert-hexapod-v1/README.md` records about the frame group and the coxa link, measured on the built design's faces, against the record and the source README's coxa table, to 0.01 mm (`comparisons.py`).
+- **Per-part designs:** each part saved as `build/cad/parts/<name>.mitcad` (`save_component_as_design`, on a copy of the group design), with the same timeline checks. A frozen copy of a reference outside the component (Foot Right's copy of Foot Left) is allowed only as a hidden body.
+- **Frames:** each part's mount frames, read through MitCad's headless MCP server (`mount_frames`) on the group design and on the per-part design, match the source README's frame table: every frame in the table and every row on the part, each mount's joint kind, no frame on a fixed reference, and, while `hardware/spooder-assembly/geometry.py` exists, each frame against the row's `geometry.py` expression (origin within 10⁻⁶ mm, each axis within 10⁻⁹). The frames `geometry.py` requires must all exist. Foot Right's `foot` must lie on its screw hole's axis.
+- **Materials:** each part's visible body is PETG Black or PETG Orange, by the accent set, with density 1.27 g/cm³ and its base colour (`filament_black`'s `#1f2022`, or `#e2551d`), on the group design and on the per-part design.
 
-No other file changes: there is no registry of parts. Helpers that only one group needs go in that group's `parts/_<group>.py`; the shared tooling is not edited for a group.
+Only when every check has passed does the build write `build/cad/parts/sources.json`, the SHA-256 of each committed group and finish script the designs were built from. A consumer compares it with the committed scripts, so it never reads designs that are stale or from a failed build.
 
-A **mirrored pair** is one file declaring both sides, each with its own STL. The first is modelled; the second is the build's mirror of it (the names here are placeholders):
+## MitCad version
 
-```python
-from build123d import Plane
-
-PARTS = [
-    {"name": "Part Left", "stl": "hardware/<source>/stl/Part Left.stl", "build": build},
-    {"name": "Part Right", "stl": "hardware/<source>/stl/Part Right.stl",
-     "mirror_of": "Part Left", "plane": Plane.YZ.offset(MIRROR_X)},
-]
-```
-
-The plane is found from the two STLs' bounding boxes, and the gates check it: each side is checked against its own STL. No part uses the mechanism yet: the Aecert sides that look mirrored are mirrored and moved, which a plane cannot express. Such a side is a part file of its own that mirrors and moves the first side's solid, as `aecert-hexapod-v1/parts/foot_right.py` does.
-
-An **arrangement plate** (Leg Parts A, Leg Parts B, Foot Left Right) is one file declaring one part whose `build` imports the single parts' modules from `parts/` and places their solids; its gates run against the plate's STL like any part.
-
-## Gates and tolerances
-
-For each part, in order, the build checks, and collects every failure before it exits non-zero with nothing written:
-
-1. **Solid:** the result is exactly one valid `Solid` with a closed shell, and holds no face, edge or vertex besides it. When this fails, the other gates are not run for that part.
-2. **Volume:** within **0.5 %** of the STL's.
-3. **Surface deviation**, both ways: the solid is meshed with an absolute chordal deflection of 0.005 mm (and an angular one of 0.1 rad), so every face's mesh lies within 0.005 mm of its exact surface whatever its radius (`gates.solid_mesh`; build123d's own `tessellate` takes the tolerance as relative to each edge's size, which on a long arc wall leaves its mesh up to 0.09 mm inside). On each side, the points are every vertex of that side's mesh after longest-edge bisection until no edge exceeds 0.5 mm, plus 100 000 points sampled by area (seed 20261110 on the part, 20261111 on the STL), each measured to the other mesh's closest point. Over both directions, the maximum (vertices and samples) must be at most **0.20 mm** and the 95th percentile (area samples) at most **0.05 mm**. The report gives each direction: STL to part shows a missing feature, part to STL an extra one.
-4. **Bounding box:** each of its six faces within **0.15 mm** of the STL's.
-
-Then, in the default mode, each staged STEP file must re-read as one solid with volume within 0.1 % and each bounding-box face within 0.05 mm of the built part's.
-
-**Justification.** The STL's vertices lie on the true surface, and its facets cut inside convex arcs and outside concave ones by their chord error (sagitta) r(1 − cos(π/n)), for radius r and n segments to a full turn. A correct parametric solid therefore deviates from the STL by up to that chord error on curved faces, and by nothing on flat ones. `build.py --chord-error` measures each STL's chord error from circles fitted to the vertex runs of its curved features, in sections every 0.5 mm along each axis:
-
-| Part | Chord error (mm) | Feature (r, n) |
-|---|---|---|
-| Frame Top | 0.050 | r 25.00, n 49 (the outline's side arcs) |
-| Frame Bottom | 0.053 | r 38.82, n 60 |
-| Servo Mount | 0.003 | r 2.20, n 56 |
-| Bearing Axle Mount | 0.003 | r 1.60, n 54 (the boss foot's 1 mm round, which no section sees, fits to 0.003 mm too) |
-| Hubcap | 0.002 | r 13.00, n 187 |
-
-- **Maximum 0.20 mm:** above the worst chord error of every part declared once the tibia group is in (Tibia Right's 0.108 mm, an r 65.07 arc in 55 segments to the turn; Frame Bottom's 0.053 mm before it), with room for measurement rounding, since dimensions are measured to 0.01 mm. Arcs longer than r 100 (the feet's sides, the tibia plates' long walls) count as straight in that measurement (`chord_error.MAX_RADIUS`); the deviation gate, meshing the part to 0.005 mm, checks them directly.
-- **95th percentile 0.05 mm:** flat faces cover most of every frame part's area, and a correctly measured flat face deviates by nothing; a face 0.1 mm off over more than 5 % of the area fails.
-- **Volume 0.5 %:** facets cost a bore only a fraction of its own cross-section, a small part of a part's volume; a wrong wall or a missing hole that matters exceeds it.
-- **Bounding box 0.15 mm:** a true arc at the part's extreme can stand past the STL's vertices by its chord error.
-- **STEP re-read and import volume 0.1 %:** the STEP holds the same exact geometry; the tolerance covers the kernels' volume integration.
-
-**Sampling bound.** Every point of a facet whose edges are at most 0.5 mm lies within 0.5/√3 ≈ 0.29 mm of one of its vertices, so the true maximum deviation is at most the reported maximum plus 0.29 mm. A feature on one side only that stands more than 0.49 mm off the other surface is always caught, however small its area. One standing 0.20 to 0.49 mm off is caught when a vertex or sample lands where it stands more than 0.20 mm off, and otherwise only by the volume gate: a feature under 0.49 mm deep and smaller than the vertex spacing is a stated blind spot, not a guarantee.
-
-The parts are compared in the STL's coordinates with no alignment, so a misplaced part fails. That protects the movement constants measured in those coordinates (`core/movement/body_geometry.h`).
-
-## Per-part exceptions
-
-A part whose STL's own chord error exceeds 0.15 mm, or that has an organic or freeform feature that feature-based modelling cannot meet, declares an exception for that gate only:
-
-```python
-"exceptions": {
-    "deviation_max": {"limit": 0.25, "feature": "the toe's spline profile",
-                      "reason": "freeform; 0.05 mm over the global limit"},
-},
-```
-
-The gate is one of `volume` (limit in %), `deviation_max`, `deviation_p95` or `bbox` (mm); the solid gate has none. For a tessellation exception the limit is the STL's chord error plus 0.05 mm. The build prints every exception it applies, every other part keeps the global limits, and the global limits are never loosened. The source README's row for the part gives, in its last cell, one entry per exception, separated by `;`, each written as `<feature>, limit <limit> <unit>, <amount> <unit> over`: the exception's feature, its limit, and the amount by which it exceeds the global limit rounded half up to 0.01, the unit `%` for the volume and `mm` otherwise, such as `the toe's spline profile, limit 0.25 mm, 0.05 mm over`; `test_build.py` compares each entry's values with the part's declaration.
-
-No part declares an exception yet.
-
-## Import checks
-
-The default mode then imports each committed STEP file in two tools:
-
-- **FreeCAD**, headless: `freecad_import.py` under `FreeCADCmd`, from `PATH` or the flatpak (`flatpak run --command=FreeCADCmd org.freecad.FreeCAD`), reads each file with `Part.read` and reports its solids, `isClosed()`, `isValid()`, the volume and `FreeCAD.Version()`. The files go in `SPOODER_STEP_FILES` by absolute path, which the flatpak reads through its host file-system access.
-- **solidcraft:** `solidcraft-cli eval <file>`, whose JSON gives the bodies with `closed` and `volume_mm3`, and `solidcraft-cli --version`.
-
-Each part must import as one closed solid (in FreeCAD, valid too), with volume within 0.1 % of the built part's. Each check prints one line per part and tool: `PASS` with the tool's version, `FAIL` with the measured value (also when the tool exits non-zero or reports no version), or `SKIPPED` with the reason when the tool is not installed. The summary counts passes, failures and skips per tool. A skip is never a pass and never fails the build; a failure fails it.
-
-Versions checked: **FreeCAD 1.1.4** (flathub) and **solidcraft-cli 0.30.1**, on 2026-11-10, every frame part passing in both. Neither tool is pinned, so a newer version may read STEP differently; the check prints the version it ran.
+The build runs MitCad **0.77.0**, the AppImage that `tools/mitcad.sh` pins by version, URL and SHA-256 and fetches into `build/tools/`. The build stops before anything else runs when `tools/mitcad.sh` fails or reports another version. A newer MitCad is a reviewed pin change in `tools/mitcad.sh`.
 
 ## Running the build
 
-From this folder:
+From the repository root, `mise run cad-reference` resolves MitCad (`tools/mitcad.sh`), runs the unit tests, then the build. It is a verification gate when this folder changes. From this folder:
 
 ```sh
-uv run --locked --quiet --script build.py --test         # the unit tests
-uv run --locked --quiet --script build.py --check        # build every part and run the gates; nothing written
-uv run --locked --quiet --script build.py                # the gates, then STEP export, re-read, publish and the import checks
-uv run --locked --quiet --script build.py --chord-error  # each STL's chord error; nothing written
+uv run --locked --quiet --script build.py --test   # the unit tests; no MitCad
+uv run --locked --quiet --script build.py          # build and check every group
 ```
 
-From the repository root, `mise run cad-reference` runs the tests and then the default build. It is a verification gate when this folder changes. `--check` of every part takes about twenty minutes, most of it in the surface deviation's closest-point queries: 1140 s before the absolute-deflection mesh and 1204 s with it, each measured alone with `/usr/bin/time` on the same 16-thread Linux machine on 2026-11-11, with the frame, coxa, femur and feet groups only; the tibia group's three parts, added since, are not in those figures and add to them. A run that leaves `git status` clean has reproduced the committed STEP files byte for byte (their header time is fixed).
+There is no separate check mode: the build publishes nothing, so every run is a check. At the start it clears its own folders under `build/cad/` and, in `build/cad/parts/`, the stamp and every design named after a reference STL (other files there stay). It writes nothing outside `build/` and no committed file, and it exits non-zero naming every failure. A run leaves `git status` clean.
 
-Dependencies are pinned inline in `build.py` (Python 3.12, build123d 0.13.0, numpy 2.1.3, trimesh 4.5.3, rtree 1.4.1 for trimesh's closest-point query, `exclude-newer`) and locked in `build.py.lock` (`uv lock --script build.py` after a reviewed change of pins).
+The build's Python has no third-party dependency; Python is pinned inline in `build.py` and locked in `build.py.lock` (`uv lock --script build.py` after a reviewed change).
 
-`step/` is replaced as a whole: the files are staged beside it, re-read, then `step/` is renamed to `step.old/`, the staging folder to `step/`, and `step.old/` removed. A run killed between the renames leaves the old files complete in `step.old/`, and the next build, in any mode, restores them before anything else.
+CI does not run `mise run cad-reference`, as it does not run `mise run cad`.
 
-CI does not run `mise run cad-reference`, as it does not run `mise run cad`: neither import tool is installed there.
+## The frozen STEP files
 
-## build123d pitfalls
+`aecert-hexapod-v1/step/` holds the 19 STEP files that the retired build123d models last wrote. The build no longer writes or checks them. They stay only because the assembly guide (`mise run assembly-page`) reads 16 of them, until `mitcad-assembly` switches the guide to exports made when it runs and deletes the folder. **A later edit of a part does not reach its STEP file**, so the guide shows each part as it was ported.
 
-Collected while building the v1 electronics mount and these parts (moved here from the `spooder-printed-parts` skill when the mount moved to MitCad):
+## Retired: the build123d models and the STL gates
 
-- **`Box` and `Cylinder` are centred by default.** Use `align=(CENTER, CENTER, MIN)`, or a helper that takes a corner (v1's mount had `box()`). A test hole at the top face of a centred box is a groove, not a hole.
-- **Check rotations and extrude directions with a bounding box.** `Rot(Z=90) * (Rot(X=90) * extrude(...))` extrudes towards −x (v1's mount compensated in a `yz_prism` helper). Nest the rotations explicitly.
-- **`Face.normal_at()` already respects the face's orientation.** Don't flip it again.
-- **Face tessellation can return only part of a curved face** (half of a hole's cylinder). For normals, sample `position_at(u, v)` and keep the points that pass `is_inside()`.
-- **`offset()` on a face with holes fails.** For a face's width, measure the farthest sample point from its edges instead.
-- **Tessellating a whole vendor STEP model can throw on a single face.** To render or mesh one, tessellate face by face inside a try. v1's mount checks avoided this by reducing the model to boxes.
-- **A 45° cutter must be centred on its plane.** Offsetting it by `grow` needs `grow·√2` along the axis. Measure the result rather than trusting the arithmetic.
+Until the change `mitcad-reference-parts`, each part was a build123d model, checked against its STL by gates (volume, two-way surface deviation, bounding box), exported as STEP and import-checked in FreeCAD and solidcraft. The port to MitCad compared each part once with its build123d model's STEP file (volume within 0.1 %, maximum deviation within 0.01 mm). The build123d models, the gates, the chord-error measurement and the import checks were then removed. They remain in the version history before that change, and at `v1.0.0`.

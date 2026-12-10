@@ -7,7 +7,7 @@ description: Workflow and rules for Spooder's own 3D-printed parts, built in Mit
 
 Printed parts are built in MitCad from a committed command script, checked, and only then written out as print and CAD files. A part set lives in its own `hardware/<name>/` folder with its scripts, its check wrapper and a README covering the parts and colours, printing, hardware, assembly, cable routes and the measurements to take before printing. The electronics mount (`hardware/spooder-electronics-mount/`, v2 from the OpenSpec change `electronics-mount-v2`) is the part set; v1, built with build123d, is whole at the tag `v1.0.0`. The names in backticks below (`check_overhangs`, `insert_failures`, `FIT`, `BRIDGE` and so on) are the mount's, in `mount.json` and `check.py`; a new part set follows the same conventions.
 
-The parametric reference parts (`hardware/parametric-reference-parts/`, `mise run cad-reference`) are not a printed part set: they reproduce upstream's parts as build123d solids gated against their STLs, with no print files and no printability rules. Their contract, gates, the way to add a part and the build123d pitfalls are in that folder's README, not here.
+The parametric reference parts (`hardware/parametric-reference-parts/`, `mise run cad-reference`) are not a printed part set: they reproduce upstream's parts as MitCad designs replayed from committed scripts, with mount frames and materials, no print files and no printability rules. Their script contract, checks and the way to add a part are in that folder's README, not here.
 
 ## Toolchain
 
@@ -67,7 +67,7 @@ A body's role is its name; `check.py` reads nothing else:
 
 - **Model in the frame top's coordinates:** mm, +y forward, +z up, the ring's top at z 25.75, the floor at z 20, the underside at z 16, as in `hardware/aecert-hexapod-v1/stl/Frame Top.stl`. Parts are exported in their assembled position, so they load into an assembly at the identity; `layout.json` places each further copy.
 - **Reference parts are not imported into `mount.json`:** an imported body is "Omitted" by the script export and makes `--check` fail. The frame top is present as named measurements (its levels, its eight insert positions, the keep-clear region) and two construction planes; a check that needs a reference mesh reads it from its file (`check_frame_clearance` reads the frame top's STL), and a vendor STEP model is read with `mitcad cli import --json`.
-- **The frame top STL is the truth for what lies under the deck.** Its parametric STEP (`hardware/parametric-reference-parts/aecert-hexapod-v1/step/Frame Top.step`) is within 0.20 mm of it.
+- **The frame top STL is the truth for what lies under the deck.** Its frozen STEP (`hardware/parametric-reference-parts/aecert-hexapod-v1/step/Frame Top.step`, written by the retired build123d model and no longer checked) was within 0.20 mm of it when last checked.
 - **Leg keep-clear region:** r ≤ 78.8 mm above the frame top, plus the front and rear tabs (|x| ≤ 24, |y| ≤ 79). Nothing printed goes outside it, and it is not convex: test every edge, not only the vertices.
 
 ## Printing rules

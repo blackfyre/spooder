@@ -1,7 +1,8 @@
 """Tests of the parametric reference parts' build: the script contract
 (discovery.py, task 2.1), the MitCad wrapper (build.py, task 2.2), the
 frame and material checks (part_checks.py, tasks 3.1 and 3.2) and the
-README comparisons (comparisons.py, task 4.2).
+README comparisons (comparisons.py, task 4.2) and the source READMEs' parts
+tables (task 5.2).
 
     uv run --locked --quiet --script hardware/parametric-reference-parts/build.py --test
 
@@ -1629,6 +1630,86 @@ class FrameComparison(unittest.TestCase):
         failures = build.comparison_failures(paths, group, FakeDocument(answers), comps)
         self.assertTrue(any(f.startswith("groups/frame.mitcad: Frame Top: the frame comparison cannot be "
                                          "measured: McpError: no recorded answer") for f in failures), failures)
+
+
+# --- 5.2 the source READMEs ---------------------------------------------------
+
+PARTS_TABLE_HEADER = "| Part | STL | Group script | Material |"
+
+
+def parts_table_failures(readme: str, source, repo: Path) -> list[str]:
+    """What the source README is missing for the parts its group scripts
+    declare (spec "Documentation of the parametric parts", "A part is
+    listed"): each part's row in a parts table (`PARTS_TABLE_HEADER`) with its
+    STL, its group script and its material, and a frame table with at least
+    one frame. A parts table with a STEP or an exception column fails too."""
+    failures = []
+    rows: dict[str, list[str]] = {}
+    in_table = False
+    for line in readme.splitlines():
+        if line.startswith("| Part |"):
+            in_table = line.strip() == PARTS_TABLE_HEADER
+            if not in_table:
+                failures.append(f"parts table with columns {line.strip()!r}, not {PARTS_TABLE_HEADER!r}")
+            continue
+        if not line.startswith("|"):
+            in_table = False
+        elif in_table and not line.startswith("|---"):
+            cells = [c.strip() for c in line.strip().strip("|").split("|")]
+            rows[cells[0]] = cells
+    frames, frame_failures = part_checks.parse_frame_table(readme, "README.md")
+    failures += frame_failures
+    framed = {part for part, _ in frames}
+    for group in source.groups:
+        for part in group.parts:
+            want = [part, f"`{(source.reference / (part + '.stl')).relative_to(repo)}`", f"`{group.name}.json`",
+                    part_checks.expected_material(part)]
+            if part not in rows:
+                failures.append(f"{part}: no row in a parts table")
+            elif rows[part] != want:
+                failures.append(f"{part}: row {rows[part]}, expected {want}")
+            if part not in framed:
+                failures.append(f"{part}: no frame table")
+    return failures
+
+
+class Documentation(unittest.TestCase):
+    """Each source README lists every part its group scripts declare, with its
+    STL, group script, material and frames."""
+
+    def setUp(self):
+        sources, failures = discover(HERE, build.REPO)
+        self.assertEqual(failures, [])
+        self.source = next(s for s in sources if s.name == SOURCE)
+        self.readme = README.read_text()
+
+    def test_the_source_readme_lists_every_part_with_its_frames(self):
+        self.assertEqual(len(self.source.parts), 19)
+        self.assertEqual(parts_table_failures(self.readme, self.source, build.REPO), [])
+
+    def test_a_missing_or_wrong_row_fails_naming_the_part(self):
+        row = "| Hubcap | `hardware/aecert-hexapod-v1/stl/Hubcap.stl` | `frame.json` | PETG Orange |"
+        self.assertIn(row, self.readme)
+        self.assertEqual(parts_table_failures(self.readme.replace(row + "\n", ""), self.source, build.REPO),
+                         ["Hubcap: no row in a parts table"])
+        failures = parts_table_failures(self.readme.replace(row, row.replace("PETG Orange", "PETG Black")),
+                                        self.source, build.REPO)
+        self.assertEqual(len(failures), 1)
+        self.assertTrue(failures[0].startswith("Hubcap: row "), failures)
+        failures = parts_table_failures(self.readme.replace(row, row.replace("`frame.json`", "`feet.json`")),
+                                        self.source, build.REPO)
+        self.assertTrue(failures and failures[0].startswith("Hubcap: row "), failures)
+
+    def test_a_part_without_a_frame_table_fails(self):
+        start = self.readme.index("### Hubcap\n")
+        end = self.readme.index("### ", start + 4)
+        self.assertEqual(parts_table_failures(self.readme[:start] + self.readme[end:], self.source, build.REPO),
+                         ["Hubcap: no frame table"])
+
+    def test_a_step_or_exception_column_fails(self):
+        old = self.readme.replace(PARTS_TABLE_HEADER, "| Part | STL | Group script | Material | STEP |", 1)
+        self.assertTrue(any(f.startswith("parts table with columns") for f in
+                            parts_table_failures(old, self.source, build.REPO)))
 
 
 if __name__ == "__main__":

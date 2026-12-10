@@ -197,6 +197,17 @@ Made without the user while porting the groups:
 - **Regions are picked by their centroid.** The generator picks a sketch's regions by MitCad's region centroid inside the intended shape, and checks that the picked areas add up to that shape's area; an earlier pick by rebuilt region outlines missed regions bounded by split arcs.
 - **Frame Bottom's wire tunnels** are cut from hexagon sections on `two_edges` construction planes, each through one of the outline's four straight tangent pieces and a vertical construction axis at its start (x along the piece, y up), cut 40 mm either way through the wall.
 
+#### Assumptions of task group 5 (2026-12-10)
+
+Made without the user while changing the build command and the documents:
+
+- **`cad-reference` resolves MitCad as its first step** (`{{config_root}}/tools/mitcad.sh > /dev/null`), so a missing or wrong AppImage stops the task before the tests; `build.py` still checks the pin itself, so a direct run of it is guarded too.
+- **The parts tables' columns are Part, STL, Group script, Material**, the material by the accent set (`part_checks.expected_material`). `test_build.py`'s `Documentation` cases check that every part a group script declares has its row and a frame table, and that a parts table with another header (a STEP or exception column) fails.
+- **The folder README's grep checks.** "build123d" and "FreeCAD" appear only in the frozen-STEP section and the retirement section; "gates", "chord error" and "solidcraft" only in the retirement section. The Aecert source README's coxa note on the seats keeps its modelling choice without its solidcraft reason, which concerned the STEP export.
+- **The CHANGELOG entries of task groups 2 to 4 are brought up to date** (all five groups ported, every build123d file deleted, no failing frames left), since Unreleased describes the state that ships; the group 5 entry is added beside them.
+- **The `spooder-printed-parts` skill's frame-top note** names its STEP file as frozen and no longer checked, as a removed check still described in a file that steers agents (`REVIEW.md`'s bug class).
+- **The main spec's Purpose line** is left for the archive, as task 5.3 says.
+
 #### Porting record
 
 Filled in by task group 4: one row per part, with the `compare-step` volume difference and maximum deviation against its frozen STEP file and the date. A part beyond 0.1 % or 0.01 mm is also explained in the source README.

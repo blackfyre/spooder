@@ -228,10 +228,14 @@ run = [
   "uv run --locked --quiet --script check.py",
 ]
 
+# cad-reference resolves the pinned MitCad first (fetched into build/tools/
+# and checked), then runs the wrapper's tests and the build, which writes
+# only under build/cad/ and commits nothing.
 [tasks.cad-reference]
-description = "Check the parametric reference parts against their STLs and write their STEP files"
+description = "Build the parametric reference parts' MitCad designs from their scripts (tools/mitcad.sh) and check them"
 dir = "hardware/parametric-reference-parts"
 run = [
+  "{{config_root}}/tools/mitcad.sh > /dev/null",
   "uv run --locked --quiet --script build.py --test",
   "uv run --locked --quiet --script build.py",
 ]
