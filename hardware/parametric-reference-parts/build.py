@@ -31,8 +31,15 @@
    the check script on a copy (`build/cad/checks/`); and the per-part designs,
    `build/cad/parts/<name>.mitcad`, saved by `save_component_as_design` from
    another copy (`build/cad/save/`), each given the timeline checks with base
-   features allowed only for hidden bodies (frozen references).
-5. Only when every check has passed, the source stamp
+   features allowed only for hidden bodies (frozen references); then the
+   frame and material checks (part_checks.py) through MitCad's headless MCP
+   server (`mitcad cli mcp --workspace build/cad --read-only`), on a copy of
+   the group design with the root component active (`build/cad/frames/`, so
+   `mount_frames` lists every part's frames) and on each per-part design:
+   each part's frames against the source README's frame table and its
+   `geometry.py` expressions, and each part's material.
+5. The frames `geometry.py` requires that no table or no built part has.
+6. Only when every check has passed, the source stamp
    `build/cad/parts/sources.json`: the SHA-256 of each committed group and
    finish script, by its path from the repository root.
 
@@ -48,9 +55,11 @@ import argparse
 import hashlib
 import json
 import math
+import queue
 import shutil
 import subprocess
 import sys
+import threading
 import unittest
 from dataclasses import dataclass
 from pathlib import Path
@@ -59,16 +68,24 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 sys.path.insert(0, str(HERE))
 
+import part_checks  # noqa: E402
 from discovery import Group, Source, discover, find_sources, reference_folder, stl_names  # noqa: E402
 
 # The build's own folders under build/cad/, cleared at the start of each run.
-CLEARED_DIRS = ("scripts", "models", "groups", "finish", "checks", "save", "replay")
+CLEARED_DIRS = ("scripts", "models", "groups", "finish", "checks", "save", "replay", "frames")
 PARTS_DIR = "parts"
 STAMP = "sources.json"
 ROOT_COMPONENT = "C0"
 # A part's component is at the identity when every entry of its world
 # transform is within this of the identity's.
 IDENTITY_TOLERANCE = 1e-9
+# The placement module the frames are compared with while it exists
+# (mitcad-assembly retires it, and the comparison).
+GEOMETRY = REPO / "hardware" / "spooder-assembly" / "geometry.py"
+# Each source's README holds its frame tables.
+SOURCE_README = "README.md"
+# How long the headless MCP server may take to answer one request (s).
+MCP_TIMEOUT = 600.0
 
 
 class BuildError(Exception):
@@ -116,6 +133,14 @@ class Paths:
     def save_script(self, group: str) -> Path:
         return self.cad / "save" / f"{group}.json"
 
+    def frames_copy(self, group: str) -> Path:
+        """The copy of the group design, with the root active, that the frame
+        and material checks read."""
+        return self.cad / "frames" / f"{group}.mitcad"
+
+    def frames_script(self, group: str) -> Path:
+        return self.cad / "frames" / f"{group}.json"
+
     def part(self, name: str) -> Path:
         return self.cad / PARTS_DIR / f"{name}.mitcad"
 
@@ -126,7 +151,8 @@ class Paths:
     def group_paths(self, group: str) -> list[Path]:
         return [self.script(group), self.script(group, "finish"), self.script(group, "checks"),
                 self.model(group), self.replay(group), self.finish_copy(group), self.group(group),
-                self.check_copy(group), self.save_copy(group), self.save_script(group)]
+                self.check_copy(group), self.save_copy(group), self.save_script(group), self.frames_copy(group),
+                self.frames_script(group)]
 
     def clear_targets(self, part_names) -> list[Path]:
         """What the start of a run removes: the build's own folders, the
@@ -191,6 +217,98 @@ class Mitcad:
     def export_script_check(self, design: Path, out: Path) -> subprocess.CompletedProcess:
         out.parent.mkdir(parents=True, exist_ok=True)
         return self.cli("export-script", design, out, "--check")
+
+    def mcp(self, workspace: Path) -> McpServer:
+        return McpServer(self.exe, workspace)
+
+
+class McpError(BuildError):
+    """The headless MCP server refused a request or stopped."""
+
+
+class McpServer:
+    """MitCad's headless MCP server (`mitcad cli mcp --workspace DIR
+    --read-only`), spoken to over stdio, one JSON-RPC message per line."""
+
+    def __init__(self, exe: str, workspace: Path, timeout: float = MCP_TIMEOUT):
+        self.workspace, self.timeout, self.n = workspace, timeout, 0
+        try:
+            self.proc = subprocess.Popen([exe, "cli", "mcp", "--workspace", str(workspace), "--read-only"],
+                                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                         text=True)
+        except OSError as e:
+            raise McpError(f"mitcad cli mcp: {e}") from e
+        self.lines: queue.Queue = queue.Queue()
+        threading.Thread(target=self._read, daemon=True).start()
+        self.call("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
+                                 "clientInfo": {"name": "spooder-reference-parts", "version": "1"}})
+        self._send({"jsonrpc": "2.0", "method": "notifications/initialized"})
+
+    def _read(self) -> None:
+        for line in self.proc.stdout:
+            self.lines.put(line)
+        self.lines.put(None)
+
+    def _send(self, message: dict) -> None:
+        try:
+            self.proc.stdin.write(json.dumps(message) + "\n")
+            self.proc.stdin.flush()
+        except OSError as e:
+            raise McpError(f"mitcad cli mcp: {e}") from e
+
+    def call(self, method: str, params: dict):
+        self.n += 1
+        self._send({"jsonrpc": "2.0", "id": self.n, "method": method, "params": params})
+        while True:
+            try:
+                line = self.lines.get(timeout=self.timeout)
+            except queue.Empty:
+                raise McpError(f"mitcad cli mcp: no answer to {method} in {self.timeout:g} s") from None
+            if line is None:
+                raise McpError(f"mitcad cli mcp stopped (exit {self.proc.poll()}) before answering {method}")
+            try:
+                message = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if message.get("id") == self.n:
+                if "error" in message:
+                    raise McpError(f"mitcad cli mcp: {method}: {message['error']}")
+                return message.get("result")
+
+    def tool(self, name: str, arguments: dict):
+        answer = self.call("tools/call", {"name": name, "arguments": arguments}) or {}
+        out = answer.get("structuredContent")
+        if out is None:
+            text = "".join(c.get("text", "") for c in answer.get("content") or [] if isinstance(c, dict))
+            try:
+                out = json.loads(text)
+            except json.JSONDecodeError:
+                out = text
+        if answer.get("isError"):
+            raise McpError(f"mitcad cli mcp: {name}: {out}")
+        return out
+
+    def open(self, design: Path) -> "McpDocument":
+        opened = self.tool("document_open", {"path": str(design.resolve().relative_to(self.workspace.resolve()))})
+        handle = opened.get("document") if isinstance(opened, dict) else None
+        if not handle:
+            raise McpError(f"mitcad cli mcp: document_open {design.name} gave no document handle")
+        return McpDocument(self, handle)
+
+    def close(self) -> None:
+        try:
+            self.proc.stdin.close()
+            self.proc.wait(timeout=30)
+        except (OSError, subprocess.TimeoutExpired):
+            self.proc.kill()
+
+
+class McpDocument:
+    def __init__(self, server: McpServer, handle: str):
+        self.server, self.handle = server, handle
+
+    def query(self, q: dict):
+        return part_checks.result(self.server.tool("model_query", {"document": self.handle, "query": q}))
 
 
 def locate(repo_root: Path) -> Mitcad:
@@ -370,7 +488,8 @@ def copy(src: Path, dst: Path) -> Path:
     return dst
 
 
-def build_group(mitcad: Mitcad, paths: Paths, group: Group) -> tuple[list[str], dict | None]:
+def build_group(mitcad: Mitcad, paths: Paths, group: Group, ctx: FrameContext | None = None
+                ) -> tuple[list[str], dict | None]:
     """One group's build and checks: its failures, and the check script's
     `run --json` answers (None when it did not report)."""
     g = group.name
@@ -416,6 +535,7 @@ def build_group(mitcad: Mitcad, paths: Paths, group: Group) -> tuple[list[str], 
     script.write_text(json.dumps(save_script(paths, group), indent=1) + "\n")
     paths.stamp.parent.mkdir(parents=True, exist_ok=True)
     out = mitcad.run(script, open_=copy(paths.group(g), paths.save_copy(g)))
+    written = []
     if out.returncode != 0:
         failures.append(run_failure(f"{g}: the per-part designs", out))
     else:
@@ -423,13 +543,136 @@ def build_group(mitcad: Mitcad, paths: Paths, group: Group) -> tuple[list[str], 
             if not paths.part(part).is_file():
                 failures.append(f"{g}: {part}: no per-part design {paths.part(part).relative_to(paths.repo)}")
                 continue
+            written.append(part)
             # A per-part design may hold frozen references as base features
             # (design.md, "Per-part designs for the assembly").
             try:
                 failures += timeline_failures(f"parts/{part}.mitcad", mitcad.info(paths.part(part)), allow_base=True)
             except BuildError as e:
                 failures.append(f"{g}: {part}: {e}")
+
+    # The frames and materials, on a copy of the group design with the root
+    # active (`mount_frames` lists the active component's frames and those of
+    # the components placed in it), and on each per-part design.
+    script = paths.frames_script(g)
+    script.parent.mkdir(parents=True, exist_ok=True)
+    script.write_text(json.dumps(ROOT_SCRIPT) + "\n")
+    frames = copy(paths.group(g), paths.frames_copy(g))
+    out = mitcad.run(script, open_=frames, save=frames)
+    if out.returncode != 0:
+        failures.append(run_failure(f"{g}: the root-active copy for the frame checks", out))
+    else:
+        failures += frame_and_material_failures(mitcad, paths, group, info, ctx or FrameContext({}, {}, set()),
+                                                written)
     return failures, answers
+
+
+@dataclass
+class FrameContext:
+    """What the frame checks compare with: the source READMEs' frame tables
+    (by (part, frame)), each row's frame from its geometry.py expression,
+    and the frames geometry.py requires (both empty once it is gone)."""
+
+    rows: dict
+    expected: dict
+    required: set
+
+
+# The script that makes the root component active in a copy of a group
+# design, so that `mount_frames` lists every part's frames.
+ROOT_SCRIPT = [{"cmd": "activate_component", "component": ROOT_COMPONENT}]
+
+
+def part_maps(info: dict, parts: list[str]) -> tuple[dict[str, str], dict[str, str]]:
+    """Occurrence uid -> part and component uid -> part, from `info --json`."""
+    comps = {c.get("uid"): c.get("name") for c in (info.get("components") or {}).get("components") or []
+             if isinstance(c, dict) and c.get("name") in parts}
+    occs = {o.get("uid"): comps[o.get("component")] for o in occurrences(info) if o.get("component") in comps}
+    return occs, comps
+
+
+def design_failures(design: str, doc, parts: list[str], ctx: FrameContext, occs: dict | None = None,
+                    comps: dict | None = None, single_part: str | None = None) -> list[str]:
+    """The frame and material checks of one design, asked of `doc` (an open
+    MCP document, or recorded answers with the same `query`)."""
+    found, failures = part_checks.frames_by_part(design, doc.query({"query": "mount_frames"}), occs or {},
+                                                 single_part)
+    bodies = part_checks.bodies_by_part(doc.query({"query": "bodies"}), comps or {}, single_part)
+    materials, appearances = doc.query({"query": "materials"}), doc.query({"query": "appearances"})
+    features: dict[str, object] = {}
+
+    def feature(uid: str):
+        if uid not in features:
+            try:
+                features[uid] = doc.query({"query": "feature", "uid": uid})
+            except BuildError:
+                features[uid] = None
+        return features[uid]
+
+    for part in parts:
+        def edges(radius: float, part: str = part):
+            own = bodies.get(part, [])
+            body = next((b for b in own if b.get("name") == part), own[0] if own else None)
+            if body is None:
+                return None
+            return doc.query({"query": "edges", "body": body.get("uid"), "geometry": True, "curve": "circle",
+                              "radius": radius})
+
+        failures += part_checks.part_frame_failures(design, part, found.get(part, {}), ctx.rows, ctx.expected,
+                                                    ctx.required, feature, edges)
+        failures += part_checks.material_failures(design, part, bodies.get(part, []), materials, appearances)
+    return failures
+
+
+def frame_and_material_failures(mitcad: Mitcad, paths: Paths, group: Group, info: dict, ctx: FrameContext,
+                                part_designs: list[str]) -> list[str]:
+    """The frame and material checks of a group's design (its root-active
+    copy) and of each per-part design written, through one headless MCP
+    server."""
+    g, server, failures = group.name, None, []
+    try:
+        server = mitcad.mcp(paths.cad)
+        occs, comps = part_maps(info, group.parts)
+        failures += design_failures(f"groups/{g}.mitcad", server.open(paths.frames_copy(g)), group.parts, ctx,
+                                    occs, comps)
+        for part in part_designs:
+            failures += design_failures(f"parts/{part}.mitcad", server.open(paths.part(part)), [part], ctx,
+                                        single_part=part)
+    except BuildError as e:
+        failures.append(f"{g}: the frame and material checks: {e}")
+    finally:
+        if server is not None:
+            server.close()
+    return failures
+
+
+def frame_context(sources: list[Source], names: set[str], geometry) -> tuple[FrameContext, list[str]]:
+    """The frame tables of every source's README, their expressions and the
+    frames geometry.py requires; and what is wrong with them."""
+    rows, failures = {}, []
+    for source in sources:
+        readme = source.path / SOURCE_README
+        label = f"{source.name}/{SOURCE_README}"
+        if not readme.is_file():
+            if source.groups:
+                failures.append(f"{label}: missing; it holds the source's frame tables")
+            continue
+        found, errs = part_checks.parse_frame_table(readme.read_text(), label)
+        failures += errs
+        for key, row in found.items():
+            if key in rows:
+                failures.append(f"{label}:{row.line}: {row.part}: frame {row.frame!r} is also in {rows[key].file}")
+            elif row.part not in names:
+                failures.append(f"{label}:{row.line}: the frame table names {row.part!r}, which is no reference STL")
+            else:
+                rows[key] = row
+    expected, required = {}, set()
+    if geometry is not None:
+        expected, errs = part_checks.expected_frames(rows, geometry)
+        failures += errs
+        required, errs = part_checks.required_frames(geometry, names)
+        failures += errs
+    return FrameContext(rows, expected, required), failures
 
 
 def report_failures(what: str, failures: list[str]) -> int:
@@ -455,7 +698,8 @@ def reference_parts(root: Path, repo_root: Path) -> set[str]:
     return names
 
 
-def main(argv: list[str] | None = None, root: Path = HERE, repo_root: Path = REPO, locate=locate) -> int:
+def main(argv: list[str] | None = None, root: Path = HERE, repo_root: Path = REPO, locate=locate,
+         geometry_path: Path = GEOMETRY) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--test", action="store_true", help="run the unit tests (no MitCad)")
     args = parser.parse_args(argv)
@@ -484,13 +728,18 @@ def main(argv: list[str] | None = None, root: Path = HERE, repo_root: Path = REP
     if not groups:
         print("No group scripts.")
 
-    failures = []
+    names = reference_parts(root, repo_root)
+    geometry = part_checks.load_geometry(geometry_path)
+    print(f"Frames compared with {geometry_path.relative_to(repo_root) if geometry_path.is_relative_to(repo_root) else geometry_path}"
+          if geometry is not None else "geometry.py is gone: frames are not compared with it")
+    ctx, failures = frame_context(sources, names, geometry)
     for group in groups:
         try:
-            errs, _answers = build_group(mitcad, paths, group)
+            errs, _answers = build_group(mitcad, paths, group, ctx)
         except (BuildError, OSError) as e:
             errs = [f"{group.name}: {e}"]
         failures += errs
+    failures += part_checks.completeness_failures(ctx.required, ctx.rows, {p for g in groups for p in g.parts})
     if failures:
         return report_failures("check(s)", failures)
 

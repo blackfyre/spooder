@@ -139,6 +139,167 @@ The STLs' own chord error (`build.py --chord-error`), under the 0.15 mm above wh
 - The plate: a fork round the Servo Mount (57 × 37 mm, r 7 corners, a 20 mm slot), then two pairs of large arcs tangent to the arms (the outline r 290.311 and r 196.612, the inner pair r 264.61 and r 208.288), 8 mm bars across them separating the slot's end and two pockets, a straight foot end with a 12 mm wall, r 4 inside corners and 1 mm chamfers, 8.2 mm thick.
 - Tibia Support follows the plate's arcs and bars from `parts/_tibia.py`: a 14.9 mm tall shell with 1 mm edge chamfers, an open cradle with a 0.5 mm cap, two locating nubs up to z 10.4, two blind pilot holes, two screw holes and a trapezoid tunnel normal to the foot end. Its STL's regions touch along a line at z 5.0 (the cap below and the nubs above); modelled as they are, OpenCascade gives one valid closed solid, so **no bridge** is needed and none is modelled.
 
+## Mount frames
+
+Each part carries the MitCad mount frames below, each on the part's own parametric geometry, in its STL's coordinates. A frame is named after what mates there. The frames on both sides of a rigid mate coincide when the assembly is put together, so the joint between them has offset 0 and angle 0 (turned over where two faces meet, with `flip`). A revolute mate's two frames have their z axes on the joint's axis; its zero angle and sign are the assembly's (`mitcad-assembly`). A frame on the receiving side of a mate carries the placed part's frame in the receiving part's coordinates.
+
+The last column is the `hardware/spooder-assembly/geometry.py` expression of the frame in the part's coordinates, which the build compares each built frame with (origin within 10⁻⁶ mm, each axis within 10⁻⁹) while that module exists. It may name geometry.py's names, `frame(origin, x, z)` (the frame at `origin`, z along `z`, x along the part of `x` square to it) and `inv(m)`. A placed part's frame is the source frame of the `frames(...)` call that places it; a receiving frame is the composition of geometry.py's placements. The build also fails when a frame that geometry.py's placements require (the placing frame of each part it places, Frame Top's pivot and coxa cradle frames, and the hip and knee cradles' frames) is missing from these tables or from the part. Foot Right's `foot` must also lie on its screw hole's axis (r 1.6 mm), read from the hole's edge.
+
+The servo's `horn` (`mitcad-assembly`'s MG996R) is taken at the spline's tip on the shaft's axis, 28.5 mm from the cradle's origin (`TIP_C`), with the cradle's axes; the `horn` frames below are placed there.
+
+### Frame Top
+
+| Frame | Kind | Mates with | Geometry | geometry.py |
+|---|---|---|---|---|
+| `body` | rigid | Frame Bottom `body`; the Electronics Mount | the origin planes' point (the body frame: x right, y forward, z up, the pivots at z 0) | `IDENTITY` |
+| `leg_0` | revolute | Coxa Horn Connector `leg` (the coxa joint) | pivot 0's bearing axis at z 0, x outward through the pivot, z up | `leg_placement(0)` |
+| `leg_1` | revolute | Coxa Horn Connector `leg` (the coxa joint) | pivot 1's bearing axis at z 0, x outward through the pivot, z up | `leg_placement(1)` |
+| `leg_2` | revolute | Coxa Horn Connector `leg` (the coxa joint) | pivot 2's bearing axis at z 0, x outward through the pivot, z up | `leg_placement(2)` |
+| `leg_3` | revolute | Coxa Horn Connector `leg` (the coxa joint) | pivot 3's bearing axis at z 0, x outward through the pivot, z up | `leg_placement(3)` |
+| `leg_4` | revolute | Coxa Horn Connector `leg` (the coxa joint) | pivot 4's bearing axis at z 0, x outward through the pivot, z up | `leg_placement(4)` |
+| `leg_5` | revolute | Coxa Horn Connector `leg` (the coxa joint) | pivot 5's bearing axis at z 0, x outward through the pivot, z up | `leg_placement(5)` |
+| `coxa_cradle_0` | rigid | Servo Mount `cradle` (coxa servo 0) | pivot 0's axis in the coxa Servo Mount ring's mid-plane (z 8.5), z down, x inboard | `chain(leg_placement(0), coxa_cradle_in_leg())` |
+| `coxa_cradle_1` | rigid | Servo Mount `cradle` (coxa servo 1) | pivot 1's axis at z 8.5, z down, x inboard | `chain(leg_placement(1), coxa_cradle_in_leg())` |
+| `coxa_cradle_2` | rigid | Servo Mount `cradle` (coxa servo 2) | pivot 2's axis at z 8.5, z down, x inboard | `chain(leg_placement(2), coxa_cradle_in_leg())` |
+| `coxa_cradle_3` | rigid | Servo Mount `cradle` (coxa servo 3) | pivot 3's axis at z 8.5, z down, x inboard | `chain(leg_placement(3), coxa_cradle_in_leg())` |
+| `coxa_cradle_4` | rigid | Servo Mount `cradle` (coxa servo 4) | pivot 4's axis at z 8.5, z down, x inboard | `chain(leg_placement(4), coxa_cradle_in_leg())` |
+| `coxa_cradle_5` | rigid | Servo Mount `cradle` (coxa servo 5) | pivot 5's axis at z 8.5, z down, x inboard | `chain(leg_placement(5), coxa_cradle_in_leg())` |
+| `axle_mount_0` | rigid | Bearing Axle Mount `seat` (pivot 0) | pivot 0's axis on the upper face (z 25.75), z up, x outward | `chain(leg_placement(0), fixed_parts()["Bearing Axle Mount"], frame((*BAM_AXLE, 0), X, Z))` |
+| `axle_mount_1` | rigid | Bearing Axle Mount `seat` (pivot 1) | pivot 1's axis on the upper face, z up, x outward | `chain(leg_placement(1), fixed_parts()["Bearing Axle Mount"], frame((*BAM_AXLE, 0), X, Z))` |
+| `axle_mount_2` | rigid | Bearing Axle Mount `seat` (pivot 2) | pivot 2's axis on the upper face, z up, x outward | `chain(leg_placement(2), fixed_parts()["Bearing Axle Mount"], frame((*BAM_AXLE, 0), X, Z))` |
+| `axle_mount_3` | rigid | Bearing Axle Mount `seat` (pivot 3) | pivot 3's axis on the upper face, z up, x outward | `chain(leg_placement(3), fixed_parts()["Bearing Axle Mount"], frame((*BAM_AXLE, 0), X, Z))` |
+| `axle_mount_4` | rigid | Bearing Axle Mount `seat` (pivot 4) | pivot 4's axis on the upper face, z up, x outward | `chain(leg_placement(4), fixed_parts()["Bearing Axle Mount"], frame((*BAM_AXLE, 0), X, Z))` |
+| `axle_mount_5` | rigid | Bearing Axle Mount `seat` (pivot 5) | pivot 5's axis on the upper face, z up, x outward | `chain(leg_placement(5), fixed_parts()["Bearing Axle Mount"], frame((*BAM_AXLE, 0), X, Z))` |
+
+### Frame Bottom
+
+| Frame | Kind | Mates with | Geometry | geometry.py |
+|---|---|---|---|---|
+| `body` | rigid | Frame Top `body` | the origin planes' point (the body frame) | `IDENTITY` |
+
+### Servo Mount
+
+| Frame | Kind | Mates with | Geometry | geometry.py |
+|---|---|---|---|---|
+| `cradle` | rigid | Frame Top `coxa_cradle_N`, Coxa Horn Side `hip_cradle`, Tibia Right `knee_cradle`; the MG996R's `cradle` | the shaft's axis, 9.9 mm from the screw pair's middle, in the ring's mid-plane (z 13.5), z towards the ear pads, x towards the screw pair | `inv(mount_in_cradle())` |
+
+### Bearing Axle Mount
+
+| Frame | Kind | Mates with | Geometry | geometry.py |
+|---|---|---|---|---|
+| `seat` | rigid | Frame Top `axle_mount_N`, Coxa Bearing Side `axle_mount`, Tibia Left `axle_mount` | the axle's axis on the base's underside (z 0), z up the axle, x along +x | `frame((*BAM_AXLE, 0), X, Z)` |
+
+### Hubcap
+
+| Frame | Kind | Mates with | Geometry | geometry.py |
+|---|---|---|---|---|
+| `seat` | revolute | Coxa Bearing Connector `hubcap`, Femur Bearing Side `hip_hubcap` and `knee_hubcap` (it turns with the axle it is keyed to) | the axis on the underside (z 45.225), z up, x along +x | `frame((*HUBCAP_CENTRE, HUBCAP_BASE_Z), X, Z)` |
+
+### Coxa Horn Connector
+
+| Frame | Kind | Mates with | Geometry | geometry.py |
+|---|---|---|---|---|
+| `coxa_axis` | rigid | Coxa Horn Connector's place in the coxa link (the link's other parts mate with its frames below) | the ring's axis on its underside, x along the tongue, z up | `frame((*HORN_CONNECTOR[0], HORN_CONNECTOR[1]), X, Z)` |
+| `leg` | revolute | Frame Top `leg_N` (the coxa joint) | the ring's axis 24.225 mm above the underside (the pivots' height), x along the tongue, z up | `inv(coxa_parts()["Coxa Horn Connector"])` |
+| `horn` | revolute | the coxa servo's `horn` | the ring's axis at the spline's tip, 4.225 mm above the underside, z down the shaft | `chain(inv(coxa_parts()["Coxa Horn Connector"]), coxa_cradle_in_leg(), translation((0, 0, TIP_C)))` |
+| `horn_side` | rigid | Coxa Horn Side `pair` | on the tongue's horn-side face's plane, at the side plate's hole-pair middle (47 mm out, 9.9 mm above the pivots) | `chain(inv(coxa_parts()["Coxa Horn Connector"]), coxa_parts()["Coxa Horn Side"], frame((*COXA_PLATE_MIDDLES["Coxa Horn Side"], 0), neg(Y), Z))` |
+| `bearing_side` | rigid | Coxa Bearing Side `pair` | on the tongue's other face's plane, at the side plate's hole-pair middle | `chain(inv(coxa_parts()["Coxa Horn Connector"]), coxa_parts()["Coxa Bearing Side"], frame((*COXA_PLATE_MIDDLES["Coxa Bearing Side"], 0), neg(Y), Z))` |
+| `bearing_connector` | rigid | Coxa Bearing Connector `coxa_axis` | the ring's axis on the Coxa Bearing Connector's upper face's plane (68.25 mm above the underside), z down | `chain(inv(coxa_parts()["Coxa Horn Connector"]), coxa_parts()["Coxa Bearing Connector"], frame((*BEARING_CONNECTOR[0], BEARING_CONNECTOR[1]), neg(X), Z))` |
+
+### Coxa Bearing Connector
+
+| Frame | Kind | Mates with | Geometry | geometry.py |
+|---|---|---|---|---|
+| `coxa_axis` | rigid | Coxa Horn Connector `bearing_connector` | the ring's axis on its lower face in the STL (the upper face as assembled), x away from the tongue, z +z | `frame((*BEARING_CONNECTOR[0], BEARING_CONNECTOR[1]), neg(X), Z)` |
+| `hubcap` | revolute | Hubcap `seat` (the coxa's hubcap, keyed to Frame Top's axle) | the ring's axis on that face, z out of it | `chain(inv(coxa_parts()["Coxa Bearing Connector"]), fixed_parts()["Hubcap"], frame((*HUBCAP_CENTRE, HUBCAP_BASE_Z), X, Z))` |
+
+### Coxa Horn Side
+
+| Frame | Kind | Mates with | Geometry | geometry.py |
+|---|---|---|---|---|
+| `pair` | rigid | Coxa Horn Connector `horn_side` | the 28.5 mm hole pair's middle on the plate's lower face (z 0), x along −y, z +z | `frame((*COXA_PLATE_MIDDLES["Coxa Horn Side"], 0), neg(Y), Z)` |
+| `hip_cradle` | rigid | Servo Mount `cradle` (the femur servo) | the hip axis, 9.9 mm from the hole pair's middle, in the femur Servo Mount ring's mid-plane (7.5 mm off the plate's inner face), z towards the horn side, x towards the hole pair | `chain(inv(coxa_parts()["Coxa Horn Side"]), hip_cradle_in_leg())` |
+
+### Coxa Bearing Side
+
+| Frame | Kind | Mates with | Geometry | geometry.py |
+|---|---|---|---|---|
+| `pair` | rigid | Coxa Horn Connector `bearing_side` | the 28.5 mm hole pair's middle on the plate's lower face (z 0), x along −y, z +z | `frame((*COXA_PLATE_MIDDLES["Coxa Bearing Side"], 0), neg(Y), Z)` |
+| `axle_mount` | rigid | Bearing Axle Mount `seat` (the hip's) | the hip axis on the plate's outer face, z outward | `chain(inv(coxa_parts()["Coxa Bearing Side"]), coxa_parts()["Bearing Axle Mount"], frame((*BAM_AXLE, 0), X, Z))` |
+
+### Femur Horn Side
+
+| Frame | Kind | Mates with | Geometry | geometry.py |
+|---|---|---|---|---|
+| `hip` | rigid | Femur Horn Side's place in the femur (the femur's other parts mate with its frames below) | the first bore's axis on the lower face (z 0), x towards the second bore, z +z | `frame((*FEMUR_BORES["Femur Horn Side"], 0), X, Z)` |
+| `horn` | revolute | the femur servo's `horn` (the hip joint) | the first bore's axis at the spline's tip, 4.375 mm in from the outer face, z towards the outer face | `chain(inv(femur_in_hip_cradle()["Femur Horn Side"]), translation((0, 0, TIP_C)))` |
+| `knee` | revolute | Tibia Right `knee` and Tibia Left `knee` (the knee joint); Femur Bearing Side `knee` | the second bore's axis (110 mm from the first) in the knee Servo Mount ring's mid-plane, z along the knee servo's shaft | `chain(inv(femur_in_hip_cradle()["Femur Horn Side"]), translation(scale(FEMUR_DIR, FEMUR_LENGTH)), knee_to_femur())` |
+| `support` | rigid | Femur Support `support` | the Femur Support's middle, over the recess round the middle hole | `chain(inv(femur_in_hip_cradle()["Femur Horn Side"]), femur_in_hip_cradle()["Femur Support"], frame((SUPPORT_CENTRE[0], SUPPORT_START_Y + SUPPORT_LENGTH / 2, SUPPORT_CENTRE[1]), X, neg(Y)))` |
+
+### Femur Bearing Side
+
+| Frame | Kind | Mates with | Geometry | geometry.py |
+|---|---|---|---|---|
+| `hip` | rigid | Femur Bearing Side's place in the femur (it mates by `knee`) | the first bore's axis on the lower face (z 0), x towards the second bore, z +z | `frame((*FEMUR_BORES["Femur Bearing Side"], 0), X, Z)` |
+| `knee` | revolute | Femur Horn Side `knee` | the second bore's axis in the knee Servo Mount ring's mid-plane, z along the knee servo's shaft | `chain(inv(femur_in_hip_cradle()["Femur Bearing Side"]), translation(scale(FEMUR_DIR, FEMUR_LENGTH)), knee_to_femur())` |
+| `hip_hubcap` | revolute | Hubcap `seat` (the coxa link's, keyed to the hip's axle) | the first bore's axis on the outer face, z outward | `chain(inv(femur_in_hip_cradle()["Femur Bearing Side"]), hubcap_in_cradle(BEARING_PLATE_OUTER), frame((*HUBCAP_CENTRE, HUBCAP_BASE_Z), X, Z))` |
+| `knee_hubcap` | revolute | Hubcap `seat` (the tibia's, keyed to the knee's axle) | the second bore's axis on the outer face, z outward | `chain(inv(femur_in_hip_cradle()["Femur Bearing Side"]), translation(scale(FEMUR_DIR, FEMUR_LENGTH)), knee_to_femur(), tibia_in_knee()["Hubcap"], frame((*HUBCAP_CENTRE, HUBCAP_BASE_Z), X, Z))` |
+
+### Femur Support
+
+| Frame | Kind | Mates with | Geometry | geometry.py |
+|---|---|---|---|---|
+| `support` | rigid | Femur Horn Side `support` | the middle of its length on its section's centre, x along +x, z along −y | `frame((SUPPORT_CENTRE[0], SUPPORT_START_Y + SUPPORT_LENGTH / 2, SUPPORT_CENTRE[1]), X, neg(Y))` |
+
+### Tibia Right
+
+| Frame | Kind | Mates with | Geometry | geometry.py |
+|---|---|---|---|---|
+| `knee` | revolute | Femur Horn Side `knee` (the knee joint); Tibia Left `knee`, turned over | the knee axis (9.9 mm from the 28.5 mm pair's middle, towards the fork's tips) 7.5 mm above the inner face, x towards the post's hole, z +z | `frame((*knee_in_stl("Tibia Right"), TIBIA_INNER_Z + HALF_GAP), sub((*TIBIA_HOLES["Tibia Right"]["post"], 0), (*knee_in_stl("Tibia Right"), 0)), Z)` |
+| `knee_cradle` | rigid | Servo Mount `cradle` (the knee servo) | the knee axis in the gap's mid-plane, z along the knee servo's shaft, x towards the 28.5 mm pair's middle | `chain(inv(plate_in_knee("Tibia Right")), knee_cradle_in_knee())` |
+| `support` | rigid | Tibia Support `support` | the first support hole's axis, 14.95 mm above the inner face, x towards the second hole | `chain(inv(plate_in_knee("Tibia Right")), support_in_knee(), frame((*SUPPORT_HOLES[0], 0), sub((*SUPPORT_HOLES[1], 0), (*SUPPORT_HOLES[0], 0)), Z))` |
+| `foot` | rigid | Foot Left `foot` | the insert hole's axis in the gap's mid-plane, x towards the post's hole | `chain(inv(plate_in_knee("Tibia Right")), foot_left_in_knee(), frame((*FOOT_HOLE, 0), sub((*FOOT_POST, 0), (*FOOT_HOLE, 0)), Z))` |
+
+### Tibia Left
+
+| Frame | Kind | Mates with | Geometry | geometry.py |
+|---|---|---|---|---|
+| `knee` | revolute | Femur Horn Side `knee` (the knee joint); Tibia Right `knee`, turned over | the knee axis 7.5 mm above the inner face, x towards the post's hole, z +z | `frame((*knee_in_stl("Tibia Left"), TIBIA_INNER_Z + HALF_GAP), sub((*TIBIA_HOLES["Tibia Left"]["post"], 0), (*knee_in_stl("Tibia Left"), 0)), Z)` |
+| `axle_mount` | rigid | Bearing Axle Mount `seat` (the knee's) | the knee axis on the plate's outer face, z outward | `chain(inv(plate_in_knee("Tibia Left")), tibia_in_knee()["Bearing Axle Mount"], frame((*BAM_AXLE, 0), X, Z))` |
+| `foot` | rigid | Foot Right `foot` | the foot screw's hole axis in the gap's mid-plane, x towards the post's hole | `chain(inv(plate_in_knee("Tibia Left")), foot_right_in_knee(), frame((2 * FOOT_MIRROR_X - FOOT_HOLE[0], FOOT_HOLE[1] + FOOT_RIGHT_OFFSET_Y, 0), neg(X), Z))` |
+
+### Tibia Support
+
+| Frame | Kind | Mates with | Geometry | geometry.py |
+|---|---|---|---|---|
+| `support` | rigid | Tibia Right `support` | the first insert hole's axis on the underside (z 0), x towards the second hole | `frame((*SUPPORT_HOLES[0], 0), sub((*SUPPORT_HOLES[1], 0), (*SUPPORT_HOLES[0], 0)), Z)` |
+
+### Foot Left
+
+| Frame | Kind | Mates with | Geometry | geometry.py |
+|---|---|---|---|---|
+| `foot` | rigid | Tibia Right `foot`; Foot Right `foot`, turned over | the screw hole's axis on the joint face (z 0), x towards the post | `frame((*FOOT_HOLE, 0), sub((*FOOT_POST, 0), (*FOOT_HOLE, 0)), Z)` |
+| `collar` | rigid | Foot Shaft `collar` | the channel's axis at the pocket's middle on the joint face, x along the channel (+y), z along −x | `chain(shaft_in_foot_left(), frame((COLLAR_MID_X, *SHAFT_AXIS), X, Z))` |
+
+### Foot Right
+
+| Frame | Kind | Mates with | Geometry | geometry.py |
+|---|---|---|---|---|
+| `foot` | rigid | Tibia Left `foot`; Foot Left `foot`, turned over | the screw hole's axis on the joint face (z 0), x towards the post (−x) | `frame((2 * FOOT_MIRROR_X - FOOT_HOLE[0], FOOT_HOLE[1] + FOOT_RIGHT_OFFSET_Y, 0), neg(X), Z)` |
+
+### Foot Shaft
+
+| Frame | Kind | Mates with | Geometry | geometry.py |
+|---|---|---|---|---|
+| `collar` | rigid | Foot Left `collar` | the shaft's axis at the collar's middle, x along the shaft, z towards the collar | `frame((COLLAR_MID_X, *SHAFT_AXIS), X, Z)` |
+| `tip` | rigid | Foot Tip `tip` | the shaft's axis at the tongue's end, z along the shaft (+x), x up (+z) | `chain(tip_in_shaft(), frame((*TIP_CENTRE, TIP_SOCKET_ROOF), X, Z))` |
+
+### Foot Tip
+
+| Frame | Kind | Mates with | Geometry | geometry.py |
+|---|---|---|---|---|
+| `tip` | rigid | Foot Shaft `tip` | its axis at the socket's roof, z up, x along +x | `frame((*TIP_CENTRE, TIP_SOCKET_ROOF), X, Z)` |
+
 ## Groups still to model
 
 Each is a later change adding its part files, its STEP files, its table here and a `CHANGELOG.md` line:

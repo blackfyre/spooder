@@ -1,5 +1,6 @@
 """Tests of the parametric reference parts' build: the script contract
-(discovery.py, task 2.1) and the MitCad wrapper (build.py, task 2.2).
+(discovery.py, task 2.1), the MitCad wrapper (build.py, task 2.2) and the
+frame and material checks (part_checks.py, tasks 3.1 and 3.2).
 
     uv run --locked --quiet --script hardware/parametric-reference-parts/build.py --test
 
@@ -11,6 +12,14 @@ design, recorded with MitCad 0.77.0 from the spike's feet design), mutated
 where a test needs a failure, and through the whole flow with a stand-in for
 `mitcad cli` that records its calls; the pin check runs the real
 `tools/mitcad.sh` against a stand-in AppImage.
+
+The frame and material checks run on recorded answers of MitCad's headless
+MCP server (`testdata/mcp-feet.json`: `mount_frames`, `bodies`,
+`materials`, `appearances`, `feature` and `edges` of the spike's feet group
+design with its root active and of its two per-part designs, recorded with
+MitCad 0.77.0; the materials trimmed to the design's own and the
+appearances to the three the check reads), and on answers made from
+`geometry.py` for Frame Top, which no group builds yet.
 """
 
 from __future__ import annotations
@@ -19,6 +28,7 @@ import copy
 import hashlib
 import io
 import json
+import math
 import os
 import stat
 import subprocess
@@ -29,10 +39,12 @@ from pathlib import Path
 from unittest import mock
 
 import build
+import part_checks
 from discovery import discover
 
 HERE = Path(__file__).resolve().parent
 TESTDATA = HERE / "testdata"
+NO_GEOMETRY = HERE / "testdata" / "no-geometry.py"  # absent: the frames are not compared with geometry.py
 SOURCE = "aecert-hexapod-v1"
 STLS = ("Foot Left", "Foot Right", "Foot Tip")
 
@@ -541,10 +553,11 @@ class FakeMitcad(build.Mitcad):
     design, `run --open` writes to the design it opens (as a save in place
     would), the per-part script writes each part's design."""
 
-    def __init__(self, fail_checks: bool = False):
+    def __init__(self, fail_checks: bool = False, mcp_answers: dict | None = None):
         super().__init__("mitcad")
         self.calls: list[list[str]] = []
         self.fail_checks = fail_checks
+        self.mcp_answers = mcp_answers if mcp_answers is not None else recorded_mcp()
 
     def cli(self, *args) -> subprocess.CompletedProcess:
         args = [str(a) for a in args]
@@ -573,19 +586,84 @@ class FakeMitcad(build.Mitcad):
             return done(recorded("export-script-model.txt"))
         raise AssertionError(f"unexpected mitcad cli {args}")
 
+    def mcp(self, workspace: Path) -> "FakeServer":
+        self.calls.append(["mcp", str(workspace)])
+        return FakeServer(self.mcp_answers)
+
     def opened(self) -> dict[str, Path]:
         """The design each `run --open` received, by script name."""
         return {Path(c[1]).parent.name + "/" + Path(c[1]).name: Path(c[c.index("--open") + 1])
                 for c in self.calls if c[0] == "run" and "--open" in c}
 
 
+class FakeDocument:
+    """A design's recorded MCP answers, by query."""
+
+    def __init__(self, answers: dict):
+        self.answers = answers
+
+    def query(self, q: dict):
+        key = json.dumps(q, sort_keys=True)
+        if key not in self.answers:
+            raise build.McpError(f"no recorded answer to {key}")
+        return self.answers[key]
+
+
+class FakeServer:
+    def __init__(self, answers: dict):
+        self.answers, self.closed = answers, False
+
+    def open(self, design: Path) -> FakeDocument:
+        key = "groups/feet" if design.parent.name == "frames" else f"parts/{design.stem}"
+        return FakeDocument(self.answers[key])
+
+    def close(self) -> None:
+        self.closed = True
+
+
+def recorded_mcp() -> dict:
+    """The recorded MCP answers, with Foot Right's frame turned to the frame
+    table's convention (x towards its post, -x), as the port places it; the
+    spike's frame kept Foot Left's axes."""
+    answers = recorded("mcp-feet.json")
+    for key in ("groups/feet", "parts/Foot Right"):
+        for f in answers[key][MOUNT_FRAMES]["frames"]:
+            if f["occurrence"] in ("Foot Right:1", ""):
+                f["frame"]["x_axis"], f["frame"]["y_axis"] = [-1.0, 0.0, 0.0], [0.0, -1.0, 0.0]
+    return answers
+
+
+MOUNT_FRAMES = json.dumps({"query": "mount_frames"})
+BODIES = json.dumps({"query": "bodies"})
+MATERIALS = json.dumps({"query": "materials"})
+APPEARANCES = json.dumps({"query": "appearances"})
+SOURCE_README = f"""# Feet
+
+## Mount frames
+
+### Foot Left
+
+| Frame | Kind | Mates with | Geometry | geometry.py |
+|---|---|---|---|---|
+| `foot` | rigid | Tibia Right `foot` | the screw hole's axis | `frame((*FOOT_HOLE, 0), sub((*FOOT_POST, 0), (*FOOT_HOLE, 0)), Z)` |
+
+### Foot Right
+
+| Frame | Kind | Mates with | Geometry | geometry.py |
+|---|---|---|---|---|
+| `foot` | rigid | Tibia Left `foot` | the screw hole's axis | `frame((2 * FOOT_MIRROR_X - FOOT_HOLE[0], FOOT_HOLE[1] + FOOT_RIGHT_OFFSET_Y, 0), neg(X), Z)` |
+"""
+
+
 class Flow(Temp):
     def setUp(self):
         super().setUp()
         self.group(steps=[component("Foot Left"), SKETCH, component("Foot Right")])
+        (self.root / SOURCE / "README.md").write_text(SOURCE_README)
         self.paths = build.Paths(self.repo)
 
     def build(self, mitcad: FakeMitcad, **kw):
+        kw.setdefault("geometry_path", NO_GEOMETRY)
         return quiet(build.main, [], root=self.root, repo_root=self.repo, locate=lambda _repo: mitcad, **kw)
 
     def test_a_passing_build_writes_every_design_and_the_stamp(self):
@@ -626,7 +704,8 @@ class Flow(Temp):
         opened = mitcad.opened()
         self.assertEqual(opened, {"finish/feet.json": self.paths.finish_copy("feet"),
                                   "checks/feet.json": self.paths.check_copy("feet"),
-                                  "save/feet.json": self.paths.save_copy("feet")})
+                                  "save/feet.json": self.paths.save_copy("feet"),
+                                  "frames/feet.json": self.paths.frames_copy("feet")})
         for p in opened.values():
             self.assertNotIn(p, (self.paths.model("feet"), self.paths.group("feet")))
         # Each design, once written by its own run --save, never changes.
@@ -669,7 +748,8 @@ class Flow(Temp):
         self.assertEqual(code, 0, out)
         runs = {Path(c[1]) for c in mitcad.calls if c[0] == "run"}
         self.assertEqual(runs, {self.paths.script("feet"), self.paths.script("feet", "finish"),
-                                self.paths.script("feet", "checks"), self.paths.save_script("feet")})
+                                self.paths.script("feet", "checks"), self.paths.save_script("feet"),
+                                self.paths.frames_script("feet")})
         for kind in committed:
             self.assertEqual(self.paths.script("feet", kind).read_bytes(), scanned[kind], kind)
         self.assertEqual(json.loads(self.paths.stamp.read_text())["scripts"],
@@ -691,6 +771,412 @@ class Flow(Temp):
         infos = [Path(c[1]) for c in mitcad.calls if c[0] == "info"]
         self.assertEqual(infos, [self.paths.group("feet"), self.paths.part("Foot Left"), self.paths.part("Foot Right")])
 
+    def test_the_frame_checks_read_a_root_active_copy_through_the_read_only_server(self):
+        mitcad = FakeMitcad()
+        code, out = self.build(mitcad)
+        self.assertEqual(code, 0, out)
+        run = next(c for c in mitcad.calls if c[0] == "run" and Path(c[1]) == self.paths.frames_script("feet"))
+        self.assertEqual(run[run.index("--open") + 1], str(self.paths.frames_copy("feet")))
+        self.assertEqual(json.loads(self.paths.frames_script("feet").read_text()),
+                         [{"cmd": "activate_component", "component": "C0"}])
+        self.assertIn(["mcp", str(self.paths.cad)], mitcad.calls)
+
+    def test_a_frame_missing_from_the_table_fails_the_build_and_leaves_no_stamp(self):
+        (self.root / SOURCE / "README.md").write_text(SOURCE_README.split("### Foot Right")[0])
+        code, out = self.build(FakeMitcad())
+        self.assertEqual(code, 1)
+        self.assertIn("groups/feet.mitcad: part 'Foot Right': frame 'foot' is not in the source README's frame "
+                      "table", out)
+        self.assertIn("parts/Foot Right.mitcad: part 'Foot Right' has no row in the source README's frame table",
+                      out)
+        self.assertFalse(self.paths.stamp.exists())
+
+    def test_a_wrong_material_fails_the_build(self):
+        answers = recorded_mcp()
+        for body in answers["groups/feet"][BODIES]:
+            body["material"] = "petg_black"
+        code, out = self.build(FakeMitcad(mcp_answers=answers))
+        self.assertEqual(code, 1)
+        self.assertIn("groups/feet.mitcad: part 'Foot Left': body 'Foot Left' (F2.b0) is 'PETG Black', not PETG "
+                      "Orange", out)
+
+
+# --- 3.1 the frame table and the frame checks ---------------------------------
+
+GEOMETRY = part_checks.load_geometry(build.GEOMETRY)
+README = HERE / SOURCE / "README.md"
+REFERENCE_STLS = {p.stem for p in (build.REPO / "hardware" / SOURCE / "stl").glob("*.stl")}
+
+
+def committed_rows() -> dict:
+    rows, failures = part_checks.parse_frame_table(README.read_text(), f"{SOURCE}/README.md")
+    assert not failures, failures
+    return rows
+
+
+def feet_context(required=None, geometry=True) -> build.FrameContext:
+    """The committed frame table's `foot` rows of the two feet (the frames
+    the spike's design carries), with their geometry.py frames and the
+    frames geometry.py requires of them."""
+    rows = {k: r for k, r in committed_rows().items() if k in (("Foot Left", "foot"), ("Foot Right", "foot"))}
+    expected = part_checks.expected_frames(rows, GEOMETRY)[0] if geometry else {}
+    if required is None:
+        required = {k for k in part_checks.required_frames(GEOMETRY, {"Foot Left", "Foot Right"})[0]}
+    return build.FrameContext(rows, expected, required)
+
+
+def check_feet(answers: dict, ctx: build.FrameContext | None = None) -> list[str]:
+    """Every check of the feet group design and its two per-part designs on
+    (recorded) answers."""
+    ctx = ctx or feet_context()
+    info = recorded("info-feet-group.json")
+    occs, comps = build.part_maps(info, ["Foot Left", "Foot Right"])
+    failures = build.design_failures("groups/feet.mitcad", FakeDocument(answers["groups/feet"]),
+                                     ["Foot Left", "Foot Right"], ctx, occs, comps)
+    for part in ("Foot Left", "Foot Right"):
+        failures += build.design_failures(f"parts/{part}.mitcad", FakeDocument(answers[f"parts/{part}"]), [part],
+                                          ctx, single_part=part)
+    return failures
+
+
+def frame_of(answers: dict, design: str, occurrence: str) -> dict:
+    return next(f for f in answers[design][MOUNT_FRAMES]["frames"] if f["occurrence"] == occurrence)
+
+
+def frame_top_answers(rows: dict, expected: dict) -> FakeDocument:
+    """Frame Top's per-part design as geometry.py would have it: one frame
+    per row of its table, each a joint origin on a sketch circle on xy, and
+    a PETG Black body."""
+    frames, answers = [], {}
+    for i, ((part, name), m) in enumerate(sorted((k, v) for k, v in expected.items() if k[0] == "Frame Top")):
+        uid, sketch = f"F{2 * i + 10}", f"F{2 * i + 11}"
+        frames.append({"feature": uid, "name": name, "occurrence": "", "path": "",
+                       "frame": {"origin": [m[r][3] for r in range(3)], "x_axis": [m[r][0] for r in range(3)],
+                                 "y_axis": [m[r][1] for r in range(3)], "z_axis": [m[r][2] for r in range(3)]}})
+        answers[json.dumps({"query": "feature", "uid": uid}, sort_keys=True)] = {
+            "type": "joint_origin", "def": {"type": "joint_origin", "geometry": {"sketch": sketch, "curve": "c1"},
+                                            "mount": {"name": name, "kind": "face"}}}
+        answers[json.dumps({"query": "feature", "uid": sketch}, sort_keys=True)] = {
+            "type": "sketch", "def": {"type": "sketch", "plane": "xy", "entities": [], "constraints": [],
+                                      "dimensions": []}}
+    answers[MOUNT_FRAMES] = {"component": "C0", "frames": frames}
+    answers[BODIES] = [{"uid": "F1.b0", "name": "Frame Top", "material": "petg_black", "appearance": "filament_black"}]
+    group = recorded_mcp()["groups/feet"]
+    answers[MATERIALS], answers[APPEARANCES] = group[MATERIALS], group[APPEARANCES]
+    return FakeDocument(answers)
+
+
+class FrameTable(unittest.TestCase):
+    def test_the_committed_table_parses_and_names_only_reference_parts(self):
+        rows = committed_rows()
+        self.assertTrue(rows)
+        self.assertEqual({p for p, _ in rows} - REFERENCE_STLS, set())
+
+    def test_every_committed_expression_gives_a_frame(self):
+        expected, failures = part_checks.expected_frames(committed_rows(), GEOMETRY)
+        self.assertEqual(failures, [])
+        self.assertEqual(set(expected), set(committed_rows()))
+
+    def test_the_committed_table_holds_every_frame_geometry_py_requires(self):
+        required, failures = part_checks.required_frames(GEOMETRY, REFERENCE_STLS)
+        self.assertEqual(failures, [])
+        self.assertEqual(sorted(required - set(committed_rows())), [])
+        # Each reference part geometry.py places has its placing frame; the
+        # pivots and both cradles have their receiving frames.
+        for key in [("Frame Top", f"coxa_cradle_{n}") for n in range(6)] + [("Frame Top", f"leg_{n}")
+                                                                             for n in range(6)]:
+            self.assertIn(key, required)
+        self.assertIn(("Coxa Horn Side", "hip_cradle"), required)
+        self.assertIn(("Tibia Right", "knee_cradle"), required)
+        self.assertIn(("Foot Right", "foot"), required)
+
+    def test_both_frames_of_a_rigid_mate_coincide_in_the_assembly(self):
+        # Foot Left on Tibia Right and Foot Right on Tibia Left, through the
+        # placements geometry.py gives them in the knee frame.
+        e = part_checks.expected_frames(committed_rows(), GEOMETRY)[0]
+        g = GEOMETRY
+        for placed, receiving, plate, placement in (
+                (("Foot Left", "foot"), ("Tibia Right", "foot"), "Tibia Right", g.foot_left_in_knee()),
+                (("Foot Right", "foot"), ("Tibia Left", "foot"), "Tibia Left", g.foot_right_in_knee()),
+                (("Tibia Support", "support"), ("Tibia Right", "support"), "Tibia Right", g.support_in_knee())):
+            a = g.chain(placement, e[placed])
+            b = g.chain(g.plate_in_knee(plate), e[receiving])
+            for i in range(3):
+                for j in range(4):
+                    self.assertAlmostEqual(a[i][j], b[i][j], places=9, msg=(placed, receiving))
+
+    def test_a_malformed_table_fails_naming_the_row(self):
+        text = "## Mount frames\n\n| Frame | Kind | Mates with | Geometry | geometry.py |\n|---|---|---|---|---|\n" \
+               "### Foot Left\n\n| Frame | Kind | Mates with | Geometry | geometry.py |\n|---|---|---|---|---|\n" \
+               "| `foot` | sliding | x | y | `IDENTITY` |\n| `post` | rigid | x | y | IDENTITY |\n" \
+               "| `tip` | rigid | x | y | `IDENTITY` |\n| `tip` | rigid | x | y | `IDENTITY` |\n"
+        rows, failures = part_checks.parse_frame_table(text, "README.md")
+        self.assertEqual(list(rows), [("Foot Left", "tip")])
+        for needle in ("a frame table outside a '### <part>' heading", "kind 'sliding'",
+                       "frame 'post': the geometry.py expression is one code span", "frame 'tip' is listed twice"):
+            self.assertTrue(any(needle in f for f in failures), (needle, failures))
+        self.assertEqual(part_checks.parse_frame_table("# Feet\n", "README.md")[1],
+                         ["README.md: no frame table (no '## Mount frames' section)"])
+
+    def test_an_expression_may_name_only_geometry_py_without_attributes_or_builtins(self):
+        ns = part_checks.namespace(GEOMETRY)
+        for expression in ("math.pi", "__import__('os')", "open('x')", "[IDENTITY][0]", "(lambda: IDENTITY)()"):
+            with self.subTest(expression=expression):
+                with self.assertRaises(ValueError):
+                    part_checks.evaluate(expression, ns)
+        row = part_checks.FrameRow("Foot Left", "foot", "rigid", "", "", "mirror(X, (0, 0, 0))", 7, "README.md")
+        _, failures = part_checks.expected_frames({("Foot Left", "foot"): row}, GEOMETRY)
+        self.assertEqual(failures, ["README.md:7: Foot Left: frame 'foot': `mirror(X, (0, 0, 0))`: it is a "
+                                    "reflection, not a frame"])
+
+
+class Frames(unittest.TestCase):
+    def test_the_recorded_feet_pass(self):
+        self.assertEqual(check_feet(recorded_mcp()), [])
+
+    def test_a_frame_moved_1e_5_mm_fails_naming_the_part_and_the_frame(self):
+        answers = recorded_mcp()
+        frame_of(answers, "groups/feet", "Foot Left:1")["frame"]["origin"][0] += 1e-5
+        failures = check_feet(answers)
+        self.assertEqual(len(failures), 1, failures)
+        self.assertIn("groups/feet.mitcad: part 'Foot Left': frame 'foot' deviates from `frame((*FOOT_HOLE, 0)",
+                      failures[0])
+        self.assertIn("origin 1e-05 mm (limit 1e-06)", failures[0])
+
+    def test_a_missing_frame_fails(self):
+        answers = recorded_mcp()
+        frames = answers["groups/feet"][MOUNT_FRAMES]["frames"]
+        frames.remove(frame_of(answers, "groups/feet", "Foot Left:1"))
+        self.assertEqual(check_feet(answers),
+                         ["groups/feet.mitcad: part 'Foot Left': frame 'foot', which geometry.py requires, is missing"])
+
+    def test_a_frame_in_the_table_only_is_missing_when_geometry_py_does_not_require_it(self):
+        failures = check_feet(recorded_mcp(), feet_context(required=set()))
+        self.assertEqual(failures, [])
+        answers = recorded_mcp()
+        answers["parts/Foot Left"][MOUNT_FRAMES]["frames"] = []
+        self.assertEqual(check_feet(answers, feet_context(required=set())),
+                         ["parts/Foot Left.mitcad: part 'Foot Left': frame 'foot' (in the frame table) is missing"])
+
+    def test_a_frame_on_a_fixed_plane_fails(self):
+        for kind, mutate in (
+                ("its sketch on a fixed plane",
+                 lambda a: a[json.dumps({"query": "feature", "uid": "F26"}, sort_keys=True)]["def"].update(
+                     plane={"origin": [0, 0, 0], "normal": [0, 0, 1]})),
+                ("the frame on a fixed point",
+                 lambda a: a[json.dumps({"query": "feature", "uid": "F31"}, sort_keys=True)]["def"].update(
+                     geometry={"point": [110.064, 97.811, 0]})),
+                ("a fixed construction plane",
+                 lambda a: a[json.dumps({"query": "feature", "uid": "F26"}, sort_keys=True)]["def"].update(
+                     plane="F99") or a.update({json.dumps({"query": "feature", "uid": "F99"}, sort_keys=True): {
+                         "type": "construction_plane", "def": {"type": "fixed", "origin": [0, 0, 0],
+                                                               "normal": [0, 0, 1]}}}))):
+            with self.subTest(kind=kind):
+                answers = recorded_mcp()
+                mutate(answers["groups/feet"])
+                failures = check_feet(answers)
+                self.assertTrue(failures, kind)
+                for f in failures:
+                    self.assertIn("groups/feet.mitcad: part 'Foot Left': frame 'foot' is placed on a fixed "
+                                  "reference", f)
+
+    def test_a_frame_on_a_body_face_is_not_followed_into_the_body(self):
+        answers = recorded_mcp()
+        group = answers["groups/feet"]
+        group[json.dumps({"query": "feature", "uid": "F31"}, sort_keys=True)]["def"]["geometry"] = {
+            "face": "F{F27:side(c3)}"}
+        group[json.dumps({"query": "feature", "uid": "F27"}, sort_keys=True)] = {
+            "type": "extrude", "def": {"type": "extrude", "start": {"type": "fixed", "origin": [0, 0, 0]}}}
+        self.assertEqual(check_feet(answers), [])
+
+    def test_frame_top_coxa_cradle_2_with_its_z_axis_reversed_fails_naming_the_deviation(self):
+        rows = {k: r for k, r in committed_rows().items() if k[0] == "Frame Top"}
+        expected = part_checks.expected_frames(rows, GEOMETRY)[0]
+        required = {k for k in part_checks.required_frames(GEOMETRY, {"Frame Top"})[0]}
+        ctx = build.FrameContext(rows, expected, required)
+        doc = frame_top_answers(rows, expected)
+        self.assertEqual(build.design_failures("parts/Frame Top.mitcad", doc, ["Frame Top"], ctx,
+                                               single_part="Frame Top"), [])
+        frame = next(f for f in doc.answers[MOUNT_FRAMES]["frames"] if f["name"] == "coxa_cradle_2")["frame"]
+        frame["z_axis"] = [-c for c in frame["z_axis"]]
+        failures = build.design_failures("parts/Frame Top.mitcad", doc, ["Frame Top"], ctx, single_part="Frame Top")
+        self.assertEqual(len(failures), 1, failures)
+        self.assertIn("parts/Frame Top.mitcad: part 'Frame Top': frame 'coxa_cradle_2' deviates from "
+                      "`chain(leg_placement(2), coxa_cradle_in_leg())`", failures[0])
+        self.assertIn("z axis 2 (limit 1e-09)", failures[0])
+
+    def test_coxa_cradle_3_missing_from_the_part_and_the_table_fails_naming_frame_top(self):
+        rows = {k: r for k, r in committed_rows().items() if k[0] == "Frame Top" and k[1] != "coxa_cradle_3"}
+        expected = part_checks.expected_frames(rows, GEOMETRY)[0]
+        required = part_checks.required_frames(GEOMETRY, {"Frame Top"})[0]
+        self.assertIn(("Frame Top", "coxa_cradle_3"), required)
+        ctx = build.FrameContext(rows, expected, required)
+        failures = build.design_failures("parts/Frame Top.mitcad", frame_top_answers(rows, expected), ["Frame Top"],
+                                         ctx, single_part="Frame Top")
+        failures += part_checks.completeness_failures(required, rows, {"Frame Top"})
+        self.assertEqual(failures, [
+            "parts/Frame Top.mitcad: part 'Frame Top': frame 'coxa_cradle_3', which geometry.py requires, is missing",
+            "Frame Top: frame 'coxa_cradle_3', which geometry.py requires, is missing from the frame table"])
+
+    def test_a_required_frame_of_a_part_no_group_builds_fails(self):
+        required = {("Foot Tip", "tip")}
+        rows = {("Foot Tip", "tip"): committed_rows()[("Foot Tip", "tip")]}
+        self.assertEqual(part_checks.completeness_failures(required, rows, {"Foot Left", "Foot Right"}),
+                         ["Foot Tip: frame 'tip', which geometry.py requires, is on no built part (no group script "
+                          "builds 'Foot Tip')"])
+
+    def test_a_per_part_design_missing_a_frame_its_group_design_has_fails(self):
+        answers = recorded_mcp()
+        answers["parts/Foot Left"][MOUNT_FRAMES]["frames"] = []
+        self.assertEqual(check_feet(answers),
+                         ["parts/Foot Left.mitcad: part 'Foot Left': frame 'foot', which geometry.py requires, is "
+                          "missing"])
+
+    def test_a_per_part_design_with_a_hidden_extra_body_passes(self):
+        answers = recorded_mcp()
+        bodies = answers["parts/Foot Right"][BODIES]
+        self.assertEqual([b.get("visible") for b in bodies], [False, None])  # Foot Left (2), frozen
+        bodies[0]["material"] = None
+        self.assertEqual(check_feet(answers), [])
+
+    def test_a_frame_the_table_does_not_name_fails(self):
+        answers = recorded_mcp()
+        extra = copy.deepcopy(frame_of(answers, "groups/feet", "Foot Left:1"))
+        extra["name"] = "post"
+        answers["groups/feet"][MOUNT_FRAMES]["frames"].append(extra)
+        self.assertEqual(check_feet(answers),
+                         ["groups/feet.mitcad: part 'Foot Left': frame 'post' is not in the source README's frame "
+                          "table"])
+
+    def test_a_frame_on_no_part_and_a_frame_list_of_another_component_fail(self):
+        answers = recorded_mcp()
+        group = answers["groups/feet"][MOUNT_FRAMES]
+        group["frames"][0]["path"] = ""
+        group["component"] = "C2"
+        failures = check_feet(answers)
+        self.assertIn("groups/feet.mitcad: mount_frames was answered for component C2, not the root, so other parts' "
+                      "frames are not listed", failures)
+        self.assertIn("groups/feet.mitcad: frame 'foot' (F31) is on no part (the root's own)", failures)
+
+    def test_foot_right_off_its_hole_axis_fails_without_geometry_py(self):
+        ctx = feet_context(geometry=False)
+        answers = recorded_mcp()
+        self.assertEqual(check_feet(answers, ctx), [])
+        frame_of(answers, "groups/feet", "Foot Right:1")["frame"]["origin"][1] += 1e-5
+        failures = check_feet(answers, ctx)
+        self.assertEqual(len(failures), 1, failures)
+        self.assertIn("groups/feet.mitcad: part 'Foot Right': frame 'foot' is off its hole's axis (r 1.6 mm): "
+                      "origin 1e-05 mm from the axis", failures[0])
+
+    def test_foot_right_tilted_off_its_hole_axis_fails_and_either_sign_passes(self):
+        ctx = feet_context(geometry=False)
+        answers = recorded_mcp()
+        frame = frame_of(answers, "parts/Foot Right", "")["frame"]
+        frame["z_axis"] = [0.0, 0.0, -1.0]
+        frame["y_axis"] = [0.0, 1.0, 0.0]
+        self.assertEqual(check_feet(answers, ctx), [])
+        a = 1e-4  # 1 - cos(a) = 5e-9
+        frame["z_axis"] = [math.sin(a), 0.0, math.cos(a)]
+        failures = check_feet(answers, ctx)
+        self.assertEqual(len(failures), 1, failures)
+        self.assertIn("parts/Foot Right.mitcad: part 'Foot Right': frame 'foot' is off its hole's axis", failures[0])
+        self.assertIn("z axis 1 - |z.a| = 5e-09", failures[0])
+
+    def test_foot_right_without_its_hole_fails(self):
+        answers = recorded_mcp()
+        key = next(k for k in answers["groups/feet"] if '"edges"' in k)
+        for e in answers["groups/feet"][key]["edges"]:
+            e["radius"] = 1.7
+        self.assertEqual(check_feet(answers),
+                         ["groups/feet.mitcad: part 'Foot Right': frame 'foot': no circular edge of radius 1.6 mm "
+                          "(its hole)"])
+
+
+# --- 3.2 the material check ---------------------------------------------------
+
+
+class Materials(unittest.TestCase):
+    def setUp(self):
+        group = recorded_mcp()["groups/feet"]
+        self.materials, self.appearances = group[MATERIALS], group[APPEARANCES]
+
+    def check(self, part: str, body: dict, materials=None, appearances=None) -> list[str]:
+        return part_checks.material_failures("groups/g.mitcad", part, [body], materials or self.materials,
+                                             appearances or self.appearances)
+
+    def material(self, mid: str) -> dict:
+        return next(m for m in self.materials if m["id"] == mid)
+
+    def appearance(self, aid: str) -> dict:
+        return next(a for a in self.appearances if a["id"] == aid)
+
+    def test_a_black_and_an_accent_part_pass(self):
+        self.assertEqual(self.check("Foot Tip", {"name": "Foot Tip", "uid": "F1.b0", "material": "petg_black"}), [])
+        self.assertEqual(self.check("Foot Left", {"name": "Foot Left", "uid": "F2.b0", "material": "petg_orange",
+                                                  "appearance": "petg_orange"}), [])
+
+    def test_the_accent_set_is_the_design_s(self):
+        self.assertEqual(part_checks.ACCENT_PARTS, {"Servo Mount", "Femur Support", "Tibia Support", "Foot Left",
+                                                    "Foot Right", "Hubcap"})
+        self.assertEqual(part_checks.ACCENT_PARTS - REFERENCE_STLS, set())
+
+    def test_a_part_without_a_material_fails_naming_it(self):
+        self.assertEqual(self.check("Foot Tip", {"name": "Foot Tip", "uid": "F1.b0"}),
+                         ["groups/g.mitcad: part 'Foot Tip': body 'Foot Tip' (F1.b0) has no material; it is PETG Black"])
+
+    def test_an_accent_part_in_black_fails(self):
+        self.assertEqual(self.check("Foot Left", {"name": "Foot Left", "uid": "F2.b0", "material": "petg_black"}),
+                         ["groups/g.mitcad: part 'Foot Left': body 'Foot Left' (F2.b0) is 'PETG Black', not PETG "
+                          "Orange"])
+
+    def test_petg_orange_in_e2551e_fails(self):
+        self.appearance("petg_orange")["base_color"] = list(part_checks.hex_colour("#e2551e"))
+        self.assertEqual(self.check("Foot Left", {"name": "Foot Left", "uid": "F2.b0", "material": "petg_orange"}),
+                         ["groups/g.mitcad: part 'Foot Left': body 'Foot Left' (F2.b0): PETG Orange has colour "
+                          "#e2551e, not #e2551d"])
+
+    def test_petg_black_at_1_24_g_cm3_fails(self):
+        self.material("petg_black")["density"] = 1.24
+        self.assertEqual(self.check("Foot Tip", {"name": "Foot Tip", "uid": "F1.b0", "material": "petg_black"}),
+                         ["groups/g.mitcad: part 'Foot Tip': body 'Foot Tip' (F1.b0): PETG Black has density 1.24 "
+                          "g/cm³, not 1.27"])
+
+    def test_petg_black_in_another_colour_than_filament_black_s_fails(self):
+        self.material("petg_black")["appearance"] = "filament_orange"
+        failures = self.check("Foot Tip", {"name": "Foot Tip", "uid": "F1.b0", "material": "petg_black"})
+        self.assertEqual(failures, ["groups/g.mitcad: part 'Foot Tip': body 'Foot Tip' (F1.b0): PETG Black has "
+                                    "colour #f47b20, not #1f2022 (filament_black's)"])
+
+    def test_a_body_showing_another_appearance_than_its_material_fails(self):
+        self.assertEqual(self.check("Foot Tip", {"name": "Foot Tip", "uid": "F1.b0", "material": "petg_black",
+                                                 "appearance": "petg_orange"}),
+                         ["groups/g.mitcad: part 'Foot Tip': body 'Foot Tip' (F1.b0) shows appearance 'petg_orange', "
+                          "not its material's 'filament_black'"])
+
+    def test_a_per_part_design_without_its_material_fails_naming_the_part(self):
+        answers = recorded_mcp()
+        for body in answers["parts/Foot Right"][BODIES]:
+            body.pop("material")
+        self.assertEqual(check_feet(answers),
+                         ["parts/Foot Right.mitcad: part 'Foot Right': body 'Foot Right' (F4.b0) has no material; it "
+                          "is PETG Orange"])
+
+    def test_only_visible_bodies_are_checked_and_a_missing_visible_key_counts_as_visible(self):
+        bodies = [{"uid": "F1.b0", "name": "Foot Left (2)", "visible": False},
+                  {"uid": "F4.b0", "name": "Foot Right", "material": "petg_orange"}]
+        self.assertEqual([b["uid"] for b in part_checks.bodies_by_part(bodies, {}, "Foot Right")["Foot Right"]],
+                         ["F4.b0"])
+        bodies[1].pop("material")
+        by_part = part_checks.bodies_by_part(bodies, {}, "Foot Right")
+        self.assertEqual(len(part_checks.material_failures("parts/Foot Right.mitcad", "Foot Right",
+                                                           by_part["Foot Right"], self.materials,
+                                                           self.appearances)), 1)
+
+    def test_a_part_with_no_visible_body_fails(self):
+        self.assertEqual(part_checks.material_failures("groups/g.mitcad", "Foot Tip", [], self.materials,
+                                                       self.appearances),
+                         ["groups/g.mitcad: part 'Foot Tip' has no visible body"])
+
 
 class Paths(Temp):
     def test_every_path_the_build_writes_or_clears_lies_inside_build(self):
@@ -709,7 +1195,8 @@ class Paths(Temp):
         parts = self.repo / "build" / "cad" / "parts"
         keep = [parts / "MG996R.mitcad", self.repo / "build" / "cad" / "spooder.mitcad"]
         gone = [parts / "Foot Left.mitcad", parts / "sources.json", paths.model("feet"), paths.replay("feet"),
-                paths.group("feet"), paths.finish_copy("feet"), paths.check_copy("feet"), paths.save_copy("feet")]
+                paths.group("feet"), paths.finish_copy("feet"), paths.check_copy("feet"), paths.save_copy("feet"),
+                paths.frames_copy("feet")]
         for p in keep + gone:
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_text("x")

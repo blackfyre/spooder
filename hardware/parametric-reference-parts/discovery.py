@@ -164,6 +164,39 @@ def writing_failures(step, label: str) -> list[str]:
     return failures
 
 
+def node_fixed_failures(node: dict, label: str) -> list[str]:
+    """The fixed references one dict holds itself (not its children)."""
+    failures = []
+    if is_coordinates(node.get("origin")) or ("origin" in node and ("normal" in node or "direction" in node)):
+        # A frame_override's origin too: frames take their origins from
+        # geometry (design.md, "Named mount frames").
+        failures.append(f"{label}: a fixed plane, axis or frame (an origin written as numbers) is refused; "
+                        "place it on the model's faces, origin planes or construction geometry")
+    if is_coordinates(node.get("point")):
+        failures.append(f"{label}: a fixed point (written as numbers) is refused; place it on the model's "
+                        "geometry")
+    if is_coordinates(node.get("start")) or is_coordinates(node.get("end")):
+        failures.append(f"{label}: a fixed line (start or end written as numbers) is refused; place it on "
+                        "the model's geometry")
+    for key in ("helix", "fixed_curves"):
+        if key in node:
+            failures.append(f"{label}: a fixed path ({key}) is refused; place it on the model's geometry")
+    if isinstance(node.get("type"), str) and normalise(node["type"]) == "fixed":
+        failures.append(f"{label}: a reference of type 'fixed' is refused; place it on the model's geometry")
+    return failures
+
+
+def fixed_reference_failures(tree, label: str) -> list[str]:
+    """Every fixed reference under `tree` (a step or a feature's definition),
+    outside a sketch's own geometry, a face sketch's `placed` and
+    expectations."""
+    failures = []
+    for node, _, exempt in walk(tree):
+        if not exempt:
+            failures += node_fixed_failures(node, label)
+    return failures
+
+
 def step_failures(step, label: str) -> list[str]:
     """The refused commands and fixed references in one step of a group script."""
     failures = writing_failures(step, label)
@@ -177,24 +210,8 @@ def step_failures(step, label: str) -> list[str]:
             if isinstance(value, str) and refused_name(value):
                 failures.append(f"{label}: {key} {value!r} is refused (it imports, inserts, pastes, links, "
                                 "converts a mesh or makes a base feature)")
-        if exempt:
-            continue
-        if is_coordinates(node.get("origin")) or ("origin" in node and ("normal" in node or "direction" in node)):
-            # A frame_override's origin too: frames take their origins from
-            # geometry (design.md, "Named mount frames").
-            failures.append(f"{label}: a fixed plane, axis or frame (an origin written as numbers) is refused; "
-                            "place it on the model's faces, origin planes or construction geometry")
-        if is_coordinates(node.get("point")):
-            failures.append(f"{label}: a fixed point (written as numbers) is refused; place it on the model's "
-                            "geometry")
-        if is_coordinates(node.get("start")) or is_coordinates(node.get("end")):
-            failures.append(f"{label}: a fixed line (start or end written as numbers) is refused; place it on "
-                            "the model's geometry")
-        for key in ("helix", "fixed_curves"):
-            if key in node:
-                failures.append(f"{label}: a fixed path ({key}) is refused; place it on the model's geometry")
-        if isinstance(node.get("type"), str) and normalise(node["type"]) == "fixed":
-            failures.append(f"{label}: a reference of type 'fixed' is refused; place it on the model's geometry")
+        if not exempt:
+            failures += node_fixed_failures(node, label)
     return failures
 
 
