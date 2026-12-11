@@ -1,3 +1,5 @@
+> **On hold (2026-12-11, user decision).** Spooder's CAD is moving to the top-down structure of VeryADR ADR 0148 (change `top-down-cad-scaffold`, the first of four). Its third change, the assembly in the robot's one design with only the 18 posing joints, replaces this plan's rigid joints between separate group designs. Do not apply this change. Revise or supersede it once `top-down-cad-scaffold` and the parts rebuild have landed.
+
 ## Why
 
 The user has decided that Spooder's parametric CAD work is done in MitCad, and (2026-11-30) that the MitCad assembly must be properly parametric all the way: native parametric parts, MitCad-native mates and a live pose. The whole-robot assembly (`hardware/spooder-assembly/`) is still a FreeCAD document, built by driving FreeCAD's GUI under `xvfb-run` from placements computed in Python (`geometry.py`). With the reference parts ported to MitCad designs with named mount frames (`mitcad-reference-parts`), the assembly can mate them in MitCad itself, so that a changed part dimension or a changed pose parameter moves the robot in MitCad.
