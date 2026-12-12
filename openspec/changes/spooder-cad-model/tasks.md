@@ -35,4 +35,4 @@ Each part as design D4. Verify each part against its reference design (volume wi
 
 ## 6. User check
 
-- [ ] 6.1 The user opens `hardware/spooder-cad/spooder.mitcad` in MitCad. It shows the whole robot in black and orange. Changing `leg0_femur` moves leg 0's femur and tibia only.
+- [x] 6.1 The user opens `hardware/spooder-cad/spooder.mitcad` in MitCad. It shows the whole robot in black and orange. Changing `leg0_femur` moves leg 0's femur and tibia only.
