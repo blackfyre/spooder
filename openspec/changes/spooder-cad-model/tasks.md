@@ -13,7 +13,7 @@
 - [x] 2.4 Tibia group: Tibia Right, Tibia Left, Tibia Support.
 - [x] 2.5 Feet group: Foot Left, Foot Right, Foot Shaft, Foot Tip.
 
-Each part as design D4. Verify each part against its reference design (volume within 1 %, mount frame distances within 0.05 mm).
+Each part as design D4. Verify each part against its reference design (volume within 1 %, mount frame distances within 0.1 mm).
 
 ## 3. Assembly
 
@@ -31,7 +31,7 @@ Each part as design D4. Verify each part against its reference design (volume wi
 - [x] 5.2 Replace the fixed axis vectors (`frame_override`) of the mount frames and the foot joints with axes on scaffold or part geometry where the geometry exists. Record each one that stays, with the reason.
 - [x] 5.3 Resolve the 0.09 mm difference between the tibia `foot` frames and `geometry.py`, so that the feet joints need no offset. Give the MG996R bodies a material.
 - [x] 5.4 Run the checks of design D7 again and record them in the README.
-  - Open finding: Tibia Right's `support`–`foot` frame distance differs from the reference by 0.0513 mm (limit 0.05), after its foot holes moved 0.092 mm onto the scaffold's `foot_screw` and `foot_post`. The user decides whether the reference or the scaffold position is right (README, Known limitations).
+  - Decision (user, 2026-12-12): the scaffold's `foot_screw` and `foot_post` govern the tibia foot holes, 0.092 mm and 0.094 mm from the reference tibia's. The frame distance limit is 0.1 mm for every part, so Tibia Right's 0.0513 mm passes.
 
 ## 6. User check
 

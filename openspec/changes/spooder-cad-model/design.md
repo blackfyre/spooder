@@ -67,7 +67,7 @@ Each part is a component that:
 4. removes the derived bodies at the end of its history;
 5. sets its material, PETG Black or PETG Orange, as in the reference.
 
-A part must match its reference design: its volume within 1 %, and the distances between its mount frames within 0.05 mm. A larger difference is listed with its cause, not hidden.
+A part must match its reference design: its volume within 1 %, and the distances between its mount frames within 0.1 mm. The limit allows the tibia foot holes on the leg scaffold, which lie up to 0.094 mm from the reference tibia's holes. A larger difference is listed with its cause, not hidden.
 
 ### D5. The assembly places and moves only
 

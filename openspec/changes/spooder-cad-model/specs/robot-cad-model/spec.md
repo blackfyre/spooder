@@ -27,7 +27,7 @@ Each shared dimension SHALL be defined once, in a parameter or a scaffold. A par
 - **THEN** the holes of Frame Top, Frame Bottom and the Bearing Axle Mount move together
 
 ### Requirement: Parts match their drafts
-Each of the 19 part models SHALL match its reference design in `hardware/parametric-reference-parts/`: its volume within 1 %, its mount frames with the same names, and the distances between its mount frames within 0.05 mm. Each SHALL be one solid with its reference material.
+Each of the 19 part models SHALL match its reference design in `hardware/parametric-reference-parts/`: its volume within 1 %, its mount frames with the same names, and the distances between its mount frames within 0.1 mm. Each SHALL be one solid with its reference material.
 
 #### Scenario: Part compared
 - **WHEN** a part model is compared with its reference design

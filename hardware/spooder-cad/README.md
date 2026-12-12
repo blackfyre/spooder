@@ -87,7 +87,7 @@ The second run of the checks took place on 2026-12-11 against the saved document
 
 | Check | Result | Passed |
 |---|---|---|
-| Parts against their references | All 19 parts: volume within 4.4e-11 % of the reference and the same mount frame names. Frame distances agree within 0.0019 mm for 18 parts. Tibia Right's `support` to `foot` distance differs by 0.0513 mm, over the 0.05 mm limit. | No |
+| Parts against their references | All 19 parts: volume within 4.4e-11 % of the reference and the same mount frame names. Frame distances agree within 0.0019 mm for 18 parts, and within 0.0513 mm for Tibia Right (limit 0.1 mm). | Yes |
 | Feet at the default pose | All six foot tips are 190.0158 to 190.0164 mm out and 119.9927 mm below their pivots (limit 0.1 mm). | Yes |
 | Agreement with `geometry.py` | Every placed occurrence of the six legs is within 0.0058 mm of `geometry.py` at the default pose (translation plus rotation weighted at 300 mm). The tibia and feet occurrences are within 0.0036 mm. Frame Top and Frame Bottom are at the identity. The electronics-mount placements equal those of the first run, which equalled `layout.json`. | Yes |
 | Interference at the default pose | 226 placements, 699 pairs whose bounding boxes meet. 42 overlaps over 1 mm³, all expected servo fits within their `geometry.EXPECTED_OVERLAPS` bounds. No unexpected overlap. | Yes |
@@ -98,7 +98,7 @@ The second run of the checks took place on 2026-12-11 against the saved document
 
 ### Details
 
-**Parts.** Tibia Right fails the frame distance limit. Its foot screw hole moved 0.092 mm and its peg hole 0.094 mm onto the leg scaffold's `foot_screw` and `foot_post`, which follow `geometry.py`'s feet. After the move, the `support` to `foot` distance is 52.3136 mm against the reference's 52.2624 mm. The `knee` to `support` distance differs by 0.0311 mm, within the limit. Tibia Left's frame distances now equal the reference's (0.0137 mm at the first run). Frame Top's largest difference is 0.0019 mm. Two parts have the reference's frame distances but other frame axes. Foot Shaft's `collar` and `tip` frames are parallel, where the reference's are turned 90° against each other. Foot Left's `collar` x axis is opposite its `foot` x axis, where the reference's are perpendicular. The joints place these parts correctly, as the agreement check shows.
+**Parts.** Tibia Right has the largest frame distance difference. Its foot screw hole moved 0.092 mm and its peg hole 0.094 mm onto the leg scaffold's `foot_screw` and `foot_post`, which follow `geometry.py`'s feet. After the move, the `support` to `foot` distance is 52.3136 mm against the reference's 52.2624 mm. The limit is 0.1 mm for every part, because the user decided on 2026-12-12 that the scaffold's foot holes govern. The `knee` to `support` distance differs by 0.0311 mm, within the limit. Tibia Left's frame distances now equal the reference's (0.0137 mm at the first run). Frame Top's largest difference is 0.0019 mm. Two parts have the reference's frame distances but other frame axes. Foot Shaft's `collar` and `tip` frames are parallel, where the reference's are turned 90° against each other. Foot Left's `collar` x axis is opposite its `foot` x axis, where the reference's are perpendicular. The joints place these parts correctly, as the agreement check shows.
 
 **Agreement.** The largest difference is 0.0058 mm, at the knee Servo Mount of legs 0, 2, 3 and 5: 0.0038 mm translation and 6.5e-6 rad rotation. The rotation is common to all legs. It probably comes from Frame Top's `leg_N` axes, which now follow the part's own hole pairs. This was not traced.
 
@@ -122,7 +122,6 @@ A replay of `spooder.json` alone (`cli run`) builds every other body. All 175 no
 
 ## Known limitations
 
-- Tibia Right's `support` to `foot` frame distance differs from the reference by 0.0513 mm, over the 0.05 mm limit (see [Details](#details)). Someone must decide whether the reference or the leg scaffold's foot holes are right.
 - Fixed axis vectors (`frame_override`) remain at the four knee frames `F24060`, `F24125`, `F24247` and `F24256`. They point at `geometry.py`'s tibia post hole (1.7767°), where the scaffold's `foot_post` gives 1.7635°. A change of the knee geometry leaves these axes behind.
 - 23 frames keep fixed axes along their own component's x, y or z axis: coxa `F23033`, `F23036`, `F23039`, `F23042`, `F23045`, `F23048`, `F23505`, `F23506`, `F23516`, `F23518`, `F23536`, `F23538`, femur `F24058`, `F24059`, `F24124`, `F24126`, MG996R `F92`, `F93`, and `F7161`, `F7274`, `F7071`, `F7030`, `F7011`.
 - Foot Right is built on Foot Left's scaffold frames and mirrored about `knee_mid_plane`, but it keeps its own copy of the features. A change to Foot Left's features must be made in Foot Right too.
